@@ -48,6 +48,14 @@ spans fitted); normals quantised.
 | `real/ah64.glb` | "AH-64 Apache Attack Helicopter Low Poly" | A Certain Duck (@TheOminousDuck) | https://sketchfab.com/3d-models/34986214decd4b3db90e91f12e624d78 |
 | `real/vh3d.glb` | "Agusta Westland Merlin AW101" | CloudHubOmniTeam (@cloudhub) | https://sketchfab.com/3d-models/10ce28cff53d40d5b7feb9a017a02806 |
 | `real/vehicles.glb` (fuel truck) | "Airport Fuel Truck" | Nguyentuannghia 64 (@nguyentuannghia17a) | https://sketchfab.com/3d-models/15a96ac34ece464480a9b8620dc3a3d3 |
+| `real/skylark.glb` | "Cessna 172 (WIP)" | Meee (@Meee) | https://sketchfab.com/3d-models/731b2971c64d42fd9205bb8324f37dc3 |
+
+The Skylark 172 (`tools/real-models/lightplanes.py`: `skylark`, worn by the Skylark Speedster
+too): scaled and moved onto the game's undercarriage; the cabin's inner walls and furniture, the
+undercarriage and the propeller removed (the game draws its own); window panes added; sorted
+into fuselage, wing, fin and seven control surfaces, which the game turns; ambient occlusion
+baked from the shape alone. The source has no images and no markings, and none ships: the paint,
+the stripes and the registration are the game's own, put on at run time.
 
 The helicopters (`tools/real-models/helis.py`: `uh60`, `ch47`, `ah64`, and `vh3d`, Marine
 One worn as the AW101 Merlin): every texture sampled to one colour per triangle and repainted

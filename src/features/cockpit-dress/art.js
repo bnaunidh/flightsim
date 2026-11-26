@@ -293,3 +293,54 @@ export function paintDoorCard(g, W, H, base, dark) {
   txt(g, 'DOOR', W * 0.85, H * 0.21, H * 0.03, '#26282b');
   txt(g, 'LOCK', W * 0.85, H * 0.25, H * 0.03, '#26282b');
 }
+
+/**
+ * Where paintOverhead() puts each switch, for the parts that stand out of the
+ * print (features/cockpit-deep/switchgear.js): the same sums, on the same
+ * sheet, as fractions of it. `aspect` is the sheet's height over its width.
+ * Each: { u, v (0..1, v down the canvas), w, h, kind: 'button' | 'toggle', up }.
+ */
+export function overheadSpots(aspect, square, rows, seed = 0) {
+  const W = 512;
+  const H = W * aspect;
+  const out = [];
+  const rowH = H / rows;
+  const cols = 4;
+  const cw = W / cols;
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const items = OVERHEAD[(r * cols + c + seed) % OVERHEAD.length][1];
+      const x = c * cw;
+      const y = r * rowH;
+      const n = items.length;
+      const bw = Math.min(26, (cw - 14) / n - 3);
+      const bh = Math.max(12, Math.min(bw * 0.86, rowH - 42));
+      const lines = Math.max(1, Math.floor((rowH - 24) / (bh + 19)));
+      for (let l = 0; l < lines; l++) {
+        const y0 = y + 20 + l * ((rowH - 24) / lines);
+        for (let i = 0; i < n; i++) {
+          const bx = x + 7 + i * ((cw - 14) / n) + ((cw - 14) / n - bw) / 2;
+          if (square) out.push({ u: (bx + bw / 2) / W, v: (y0 + bh / 2) / H, w: bw / W, h: bh / H, kind: 'button' });
+          else out.push({ u: (bx + bw / 2) / W, v: (y0 + bh * 0.62) / H, w: 8 / W, h: 8 / H, kind: 'toggle', up: (i + r + c + l) % 3 !== 0 });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/** Where paintPedestal() puts its knobs and keys, the same way: { u, v, r | w, h, kind }. */
+export function pedestalSpots(aspect, { engines = 2 } = {}) {
+  const W = 256;
+  const H = W * aspect;
+  const out = [];
+  for (let i = 0; i < 2; i++) {
+    const y = 8 + i * 62;
+    for (const x of [26, 96]) out.push({ u: x / W, v: (y + 42) / H, r: 7 / W, kind: 'knob' });
+    for (let k = 0; k < 4; k++) out.push({ u: (142 + k * 26 + 11) / W, v: (y + 8 + 9) / H, w: 22 / W, h: 18 / H, kind: 'button' });
+  }
+  const yE = H - 62;
+  for (let i = 0; i < Math.min(engines, 4); i++) out.push({ u: (40 + i * 34) / W, v: (yE + 24) / H, r: 9 / W, kind: 'master' });
+  out.push({ u: 208 / W, v: (yE + 24) / H, r: 12 / W, kind: 'knob' });
+  return out;
+}

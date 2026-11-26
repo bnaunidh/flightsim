@@ -77,6 +77,31 @@ const tris = (g) => (g.index ? g.index.count : g.attributes.position.count) / 3;
   }
   ok('cars: every better kind builds, fits its box, stands on its wheels, 250-700 triangles', bad.length === 0, bad.length ? bad.join('; ') : counts.join(', '));
   ok('cars: an estate and an SUV are kinds of their own, with a box', !!CARS.KINDS.estate && !!CARS.KINDS.suv && CARS.KINDS.estate.vary && CARS.KINDS.suv.vary);
+  // The airport's own (leftovers lane): the forecourt's shuttle, the airside bus and the follow-me van, paint baked in.
+  {
+    const badA = [];
+    for (const [name, [kind, d]] of Object.entries(CM.AIRPORT_KINDS)) {
+      const g = CM.airportVehicleGeometry(name);
+      if (!g) { badA.push(`${name}: none`); continue; }
+      g.computeBoundingBox();
+      const b = g.boundingBox;
+      const n = tris(g);
+      if (g.attributes.aFixed) badA.push(`${name}: still carries aFixed`);
+      if (b.max.z - b.min.z > d.L + 0.3 || b.max.z - b.min.z < d.L - 0.3) badA.push(`${name}: ${(b.max.z - b.min.z).toFixed(2)} long for ${d.L}`);
+      if (b.max.x - b.min.x > d.W + 0.32) badA.push(`${name}: ${(b.max.x - b.min.x).toFixed(2)} wide for ${d.W}`);
+      if (Math.abs(b.min.y) > 0.02) badA.push(`${name}: wheels at ${b.min.y.toFixed(3)}`);
+      if (n > 900 || n < 250) badA.push(`${name}: ${n} triangles`);
+      // Painted: no vertex left pure white where the paint goes (the shuttle is blue, the van yellow).
+      const col = g.attributes.color;
+      let white = 0;
+      for (let i = 0; i < col.count; i++) if (col.getX(i) > 0.99 && col.getY(i) > 0.99 && col.getZ(i) > 0.99) white++;
+      if (white) badA.push(`${name}: ${white} unpainted vertices`);
+      if (kind === 'van' && b.max.y < d.H + 0.3) badA.push(`${name}: no board on its roof (${b.max.y.toFixed(2)} high)`);
+    }
+    ok('airport vehicles: the shuttle, the airside bus and the follow-me van are built in the town cars\' shapes, to their sizes, paint baked in', badA.length === 0, badA.join('; ') || Object.keys(CM.AIRPORT_KINDS).join(', '));
+    const src = await import('node:fs').then((fs) => fs.readFileSync(new URL('../../src/features/life/vans.js', import.meta.url), 'utf8'));
+    ok('airport vehicles: the forecourt\'s cars and taxis wear the better shapes, and Low keeps the boxes', /low \? null : betterCarGeometry\(k, CAR_KINDS\[k\]\)/.test(src) && /low \? null : airportVehicleGeometry\(name\)/.test(src));
+  }
   ok('cars: a tractor and a fire engine keep their own shapes', CM.betterCarGeometry('tractor', CARS.KINDS.tractor) === null && CM.betterCarGeometry('firetruck', CARS.KINDS.firetruck) === null);
 
   // A layer: one lane, a few cars. Asked for nothing (Low): the boxes it always built. Asked for better: these.

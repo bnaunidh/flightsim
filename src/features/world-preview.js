@@ -1228,7 +1228,11 @@ function buildCard(sim) {
     if (e.target.closest('[data-wp-fly]')) {
       menus.hooks && menus.hooks.onClick && menus.hooks.onClick('map');
       if (S.pin) flyToPin(sim);
-      else choosePreview(sim, S.pick);
+      else {
+        choosePreview(sim, S.pick);
+        // Back to the Fly button, as the other map cards do.
+        if (menus.current === 'maps' && menus.show) menus.show('main');
+      }
     }
   });
   card.addEventListener('keydown', (e) => {

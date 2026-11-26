@@ -90,7 +90,7 @@ export class JetSound {
     // --- Compressor whine ---
     this.n2 = ctx.createOscillator();
     this.n2.type = 'sawtooth';
-    this.n2Filter = band(3200, 2.4);
+    this.n2Filter = band(3200, 1.5);
     this.n2Gain = level();
     this.n2.connect(this.n2Filter);
     this.n2Filter.connect(this.n2Gain);
@@ -154,6 +154,12 @@ export class JetSound {
     gate.connect(this.crackGate.gain);
 
     for (const o of [this.fan, this.fan2, this.buzz, this.n2]) o.start();
+    // A fan's speed wanders a few cents, each engine its own: a whine that never moves is a test tone.
+    const w = m.drift(6, 1.6);
+    w.connect(this.fan.detune);
+    w.connect(this.buzz.detune);
+    m.drift(6, 1.3).connect(this.fan2.detune);
+    m.drift(10, 2).connect(this.n2.detune);
     this.built = true;
   }
 
@@ -226,9 +232,10 @@ export class JetSound {
     const push = 1 + rev * 0.8;
 
     this.fan2Gain.gain.setTargetAtTime(this.engines > 1 ? 1 : 0, t, 0.3);
-    this.out.gain.setTargetAtTime(on * (0.62 + n1 * 0.62) * (inside ? F.inside : 1) * v.gain * v.synth, t, 0.3);
+    // Quieter at idle than it was (0.62 + 0.62 n1): a jet at the gate is a calm hum, and take-off is the event.
+    this.out.gain.setTargetAtTime(on * (0.5 + n1 * 0.75) * (F.gain || 1) * (inside ? F.inside : 1) * v.gain * v.synth, t, 0.3);
     this.fanGain.gain.setTargetAtTime(on * whine * 0.13 * (inside ? 0.3 : 1), t, 0.3);
-    this.n2Gain.gain.setTargetAtTime(on * whine * 0.035 * (inside ? 0.25 : 1), t, 0.3);
+    this.n2Gain.gain.setTargetAtTime(on * whine * 0.026 * (inside ? 0.25 : 1), t, 0.3);
     this.buzzGain.gain.setTargetAtTime(on * shock * 0.3 * (inside ? 0.3 : 1), t, 0.4);
     this.buzzBand.frequency.setTargetAtTime(F.rot * 16 * v.pitch, t, 0.4);
     this.coreGain.gain.setTargetAtTime(on * (0.14 + blast * 0.34), t, 0.3);

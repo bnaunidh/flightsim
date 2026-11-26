@@ -283,3 +283,139 @@ anyone sits in a cockpit (never in the first-load bundle) and only touches the c
 
 Cost (tests/features/cockpit-plus.mjs, every roster type): High at most 3 draws more, Low at most 2 and under 4,000
 triangles more. Per frame: the pilot's ~20 bones (matrix sums), no upload.
+
+## 9. Cockpits, deeper (feat/cockpits-v3, 2026-11-17): window light, fittings, proud switches, sun in the cabin
+
+The owner: "make better cockpits". `src/features/cockpit-deep/` comes with cockpit-plus (its index.js calls
+`deep()` first, so the pilot sits in the finished room and the night dims all of it); never in the first-load
+bundle; it only touches the cockpit in view.
+
+| part | file | what |
+|---|---|---|
+| bake | bake.js | Daylight comes in through the room's own panes and falls off: for every vertex of every opaque surface, what it sees of sample points on the glass meshes (a dome over the seat under a bubble canopy), by distance and facing, plus a footwell term under the glareshield; written into vertex colours once. Coarse meshes (a coaming's top) are lit evenly, so no bright wedge. `BAKE.gain`: an airliner's liner was authored light grey and drawn through the dark panel map with no gain, so every flight deck was charcoal; the bake gives it the gain. Nothing a frame, no light, no texture. |
+| fittings | fittings.js | Per family, placed by the room itself (pane vertices, a ray to the wall, the printed sheet): airliner standby compass, grab handles, eye-reference beads, MASTER WARN/CAUT caps, air outlets, sliding-window handles, a cup; light door handles, window latches, a headset on the coaming, hand mic, dome light; jet AoA indexer, standby compass, coaming grab rails, canopy handle and lock, mask hose; helicopter overhead levers, compass, door handles. `gaskets()`: a rubber seal along every pane's outline. A part whose place cannot be found is left out. |
+| switchgear | switchgear.js | Every printed toggle, knob and push-button on the overhead, pedestal, a fighter's consoles and the EFIS panels gets its solid part where the print has it: `art.js overheadSpots / pedestalSpots` for sheets the dress reprinted (`userData.printed.dressed`), `gridSpots` (kit.js switchPanelMaterial's generator, replayed) for the rest. The test paints each sheet into a recording canvas and holds every spot to the paint. |
+| parts | parts.js | All of the above is ONE vertex-coloured mesh: one draw. |
+| rain | rain.js | The panes' droplet layer redrawn as water (dark lens edge, glint, the big drops run with a tail). Same material and panes; not on Low. |
+
+Also: `world/sky.js setShadowReach` now draws the shadow DEPTH in round the seat too (`SEAT_DEPTH`). The depth
+bias is a fraction of near..far, and -0.0006 of 1,399 m was 84 cm: nothing nearer than that to a surface ever
+shaded it, so from the seat nothing cast a shadow on anything (measured: toggling the sun's shadows changed no
+pixel of the cockpit). Now the window posts, the roof and the glareshield shade the cabin and the sun comes in
+through the panes, and moves as the aeroplane turns. High/Medium/Ultra only (Low has no shadow map, as before).
+And cockpit-dress's padded sidewall print was upside down and mirrored on the captain's wall; fixed.
+
+Cost (tests/features/cockpit-deep.mjs, every roster type): one draw; at most `DEEP.triangles` (22,000; an
+airliner is ~11,000) on High and `DEEP.lowTriangles` (6,500; push-button rims left out, bar toggles) on Low.
+Checks: inside the room, nothing within 12 cm of the eye, nothing in the view ahead or in front of a screen,
+switches on the pilot's side of their sheet and right side out, the bake leaves no surface without a colour.
+
+## 10. Each maker's own deck (feat/cockpits-v3 pass 2, 2026-11-18)
+
+From the seat every airliner was the same room in a different colour: one flat glareshield, one strip of an
+autopilot panel, one outboard box of knobs, the same wheel under the picture. `cockpit-deep/decks.js` re-models,
+over the shared plan and from its numbers (`userData.layout`, `userData.controls`), what makes a deck its maker's
+(`makerOf(C)`: airbus / boeing / plain):
+
+| kit | forward view | hands-free view |
+|---|---|---|
+| airbus (A320, A321, A350, A380, Beluga XL) | pale padded coaming with the raised middle over a framed FCU (each window in its recess, keys, a lip); CHRONO / priority caps by the MASTER WARN/CAUT; a loudspeaker grille outboard, or on the wide decks the information terminal's screen in its frame | disc lever heads with red disconnect buttons, trim wheels either side of the levers, flap and speed-brake gates, a keypad on each CDU, side-stick heads with the take-over button; keyboards on the A350/A380 tables |
+| boeing (737, 747, 777, 787, Dreamlifter, AF1, Meridian) | deep dark brow; a tall MCP with its row of mode keys and selector knobs; six-pack annunciators; the outboard clock (running) and nose-wheel placard; the control wheel's horns standing either side of the pilot's two screens | the whole wheel: hub, checklist plate under its clip, grips, trim switches; round lever heads with reverser levers; gates; keypads |
+| plain (Q400, Concorde, An-225, C-5, C-17, B-1B) | the coaming and the framed autopilot unit in the maker's colour | quadrant housing and gates |
+| light | a full-size control wheel whose grips stand in the view either side of the six-pack; a padded roll and piping along the coaming | the wheel on its shaft |
+| jet / racer | (already type-correct: HUD combiner, UFC, MFDs, bow per type) | stick and throttle heads: trim hat, release, trigger, switches; UFC keys |
+
+Rules it keeps:
+- **Nothing is driven here.** Every control is the builder's own group, turned by the builder from the sim's
+  inputs. `movers.js` binds the new pieces to that group as a bone, all in ONE skinned draw; the builder's own
+  pieces under a re-modelled control are folded to a point in its batch (`Movers.retire`). A hidden-layer copy of
+  each piece stays under its control so cockpit-plus's pilot finds the new grips. Input and controller code is
+  untouched.
+- **A control wheel never stands in front of the pilot's screens**: the hub (and its clip) is held under the line
+  from the eye to the screens' foot, taken at the hub's far face; the wheel is made wide enough that each horn
+  stands outboard of the screen pair as the eye sees it.
+- Low: plain boxes for the bevelled blocks, fewer sides, no keys or keypads (`DEEP.lowTriangles`, `DEEP.lowMoving`).
+- The outboard panel art per maker is cockpit-dress's (`deckPanel`), which also says where a terminal's screen is
+  (`layout.oit`) and asks for the Boeing clocks (`layout.clocks`).
+
+Also fixed: `gaskets()` fitted a seal along every pane edge; where two panes meet with no frame between (the 737's
+windscreen and side pane) two black bars stood in the glass. A seal is now only fitted where something solid is
+behind the edge. Checks added (cockpit-deep.mjs): per-type deck present; the re-modelled controls move exactly
+with their groups under roll / pitch / throttle; the wheel clear of the captain's screens; nothing stray in the
+windscreen (a ray grid of the view; every fitting met before the room must have the room right behind it, or be
+one that hangs in the view by design); every seal within 9 cm of something solid, with a teeth check that the
+unfiltered 737 fails it.
+
+## 11. The pilot's hands (pass 3, 2026-11-18: "please fix hands")
+
+`cockpit-plus/hand.js` replaces the mitt (a ball, four rings, a capsule) with a hand: palm, wrist, four fingers
+of three phalanges and a thumb on its mound, a knuckle at each joint, BUILT CLOSED ROUND ITS GRIP: every joint lies
+on a circle `CLEAR` outside the grip's radius, so fingers wrap and never enter it. `restHand` is the same hand
+open; `forearm` ends its sleeve in a cuff short of a bare (or gloved: jets, helicopters, the racer) wrist.
+
+`pilot.js`, same rig, same frame (hand bone on the grip's axis, wrist joint at z = r + WRIST):
+- the palm faces the ELBOW round the grip's axis (three passes of the two-bone IK), so the forearm arrives
+  straight into the wrist; a grip out of reach leans the shoulder in, and no bone is ever scaled (no stretch);
+- elbows hang down and a little out (`poleArm`); which end of a level grip the forefinger is at is decided
+  per hand (inboard under a hand laid across, the far end of a fore-and-aft one);
+- where a control says where it is held (`userData.grips[how]`, set by cockpit-deep/decks.js for the modelled
+  wheels, stick heads and lever heads) the hand closes round exactly that; otherwise `gripOf`'s geometry guess;
+- `update(dt, realistic, resting)`: with the autopilot engaged the hand that flies (wheel, stick, cyclic) comes
+  off its control in an arc and lies open on the thigh, eased both ways; the hand on the power stays. One hand
+  bone is drawn at a time (the other scaled to a point). Not on Low (one closed hand per arm there).
+- skin: no pilot/avatar skin setting exists in the game, so the neutral default per outfit is kept.
+
+Checks (cockpit-plus.mjs): the hand's anatomy and nothing inside the grip for four radii, both sides, both
+tiers; the hand exactly on its grip, the forearm's end on the wrist (< 1 mm) and both arm bones unscaled, at
+rest and deflected; over seven deflections no arm or hand vertex inside any control's piece (each mesh boxed in
+its own frame, merged ones in slabs) or behind the panel's sheet (the Apache's and the Nightjar's panels aside:
+their builders put a control at the sheet); the rest pose reached, the wrist still joined, back again, no jump.
+
+## 12. The rooms, moulded (feat/cockpit-rooms, 2026-11-23: cockpits improved "alot")
+
+Three passes gave the rooms light, fittings, each maker's deck and hands; the rooms themselves were still the
+shells they were cut as. From the default view: every window post a flat dark slab, the side wall one tone, the
+glareshield's top a bare shelf. `src/features/cockpit-rooms/` moulds them. cockpit-deep's index.js calls it FIRST
+(so the fittings that find their place by a ray into the wall land on the moulded wall, and the window light is
+baked into the mouldings with the rest); never in the first-load bundle.
+
+| part | file | what |
+|---|---|---|
+| surface | surface.js | The hull as something to mould on: `at(z, s, t)` is the point `t` metres in from the outside skin at the hull's own (z, s). Everything on a wall is written that way, so it follows the wall round its curve and cannot come through the hull (the A320's padded wall, extended by hand in pass 2, did). `Room`: Parts plus `sheet()`, a smooth surface with a colour per vertex. |
+| liner | liner.js | A pane's SURROUND: black sealant at the glass, the liner's edge, a dark welt of piping on the pad's shoulder, the pad, and a joint where two surrounds meet on a post. Swept round any outline in (z, s), each edge with its own width (none where two panes touch with no post: the 737). Thinned over the view ahead (`K`) and near the eye. |
+| wall | wall.js | Under the side windows: a padded sill rail, panels in bays (upper and lower rows, a rail between, a rib at each joint). The wall's top carries the sill's HEIGHT across posts and ahead of the first side window, so it runs level. |
+| airliner | airliner.js | Surrounds on all six panes (the windscreen's head gets a wide, thin header), the side walls with a mask box, a document pocket and a torch each side, the glareshield's seams and demist outlets (slots: Airbus; round nozzles: Boeing; a grille: the others), and the overhead's BROW: the fairing the overhead ends in, forward, with its dome lights and knobs. `DECKS` / `MAKERS`: colours, how proud, the outlets, and how low the brow's lip comes (737: 12.5 degrees over the eye line; the top of the default view is about 19, so on the 737 it is in the picture. The 747's overhead ends too high for that: brought down into the view it was a blob over the standby compass, so it keeps a shallow lip seen head-up). A post's surround takes half the post's own width at each point along it, so a tapering post is covered whole with one seam down its middle. cockpit-dress's printed strip of padded wall is not drawn where the wall is moulded (one draw back). |
+| light | light.js | The same surrounds on the cabin's windows (from `glazing.windows` and its lines), a door card each side: arm rest, panels, a map pocket. **OFF** (`ROOMS.light = false`): looked at beside the shipped cabin in the default view (Skylark, Courier) it was different, not plainly better, so light aeroplanes keep the room they shipped with. The code and its checks stay (the node suite builds it with `force`). |
+| jet | jet.js | Not a new room: detail on the one it has. The canopy's seal (from the panel aft) and lock hooks on each sill rail, a forearm pad, the bow's seal, fasteners and shoes. (Piping on the coaming's edges was tried and taken out: two thin lines over the coaming.) |
+
+The builders publish what this needs and nothing else changed in them: `layout.room` (flightdeck.js, light.js:
+the hull, the panes, the skin's thickness) and `userData.canopyRoom` (jet.js: the canopy's own functions).
+cockpit-deep: `fitFittings` fits no pane seal where the panes are moulded (the surround has its own), and what
+hangs on the centre post stands 4 cm further in; `bake.js` reads `userData.bakeWell` (a side wall is lit by its
+own window: it takes 0.4 of the footwell's shade).
+
+Cost: ONE mesh, one draw, vertex-coloured, no texture, no shadow cast, nothing a frame. `ROOMS.triangles`
+16,000 (an airliner is 5,400-10,200, a jet 1,900-3,200), `ROOMS.lowTriangles` 4,500
+(fewer steps, a four-ring section, no piping ring, no torch). Checks (tests/features/cockpit-rooms.mjs, every
+roster type, High and Low): one draw, in budget, every vertex a number, what each kind of room has, inside the
+room, nothing within 12 cm of the eye or in front of a screen, the clear band straight ahead loses at most 1.5
+degrees over or under the eye line, makers differ, no second seal, every surround sits on the room (this stands in for cockpit-deep.mjs's "every pane seal sits in a frame", which has nothing to look at on the 18 airliners whose seals the surrounds replaced: cockpit-deep reports 920 checks where it reported 938). Browser: cockpit-rooms.browser.js.
+
+What it learned the hard way (each is a rule in the code and a check in cockpit-rooms.mjs):
+- A surround is laid only where the skin really is (a ray through the wall under the pad): the panes as
+  published and the holes as cut differ round the 737's lap. Its runs end square, stubs under 30 cm are left
+  out, a header that cannot run the windscreen's whole head is left off, and a post under 9 cm gets none.
+  Checks: "nothing moulded stands in open glass" (rays over the view; every part of the mesh but the wall of an
+  opening) and "no bead, piping or edge ... stands in open glass" (every 10th vertex the eye can see: thin
+  things slip between rays). Both fail on the commits that had the 737's shard and the jets' piping.
+- The side wall runs `ahead` of the panel only as far as it is seen past the panel's end (0.8 m on an airliner,
+  0.45 m round a blunt transport's nose) and under the glareshield there. Check: no wall moulding on the nose
+  above the glareshield without a side window over it (fails on the commit with the C-17's two bars).
+- The centre post's pad is thin (`K` 0.3) and the standby compass hangs as low as it must (fittings.js, up to
+  16 cm) for the captain's eye to have a line to it. Check: 9+ of 13 points of the compass in sight (the C-5's and
+  Concorde's are hidden by their own shipped frames and overhead, 0 of 13 before this lane too).
+
+Honest limits: helicopters, the Nightjar and (by choice) light aeroplanes, the An-225 and the C-5 are not moulded (`ROOMS.light`, `DECKS` `off`: on those two the side window's top surround stopped in mid-air beside the open pane). The A320 and A321 are one deck (they are in life).
+The instrument panel itself has no new recesses (its face is a painted sheet the lamps and dials live on). A
+fighter's change is detail, not shape. The 737's eyebrow windows are not modelled (the roof there is out of the
+default view); its overhead brow is.

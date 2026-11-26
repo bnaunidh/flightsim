@@ -141,6 +141,12 @@ export class EngineSound {
     this.starterGain.connect(m.bus('engine'));
 
     for (const o of [this.firing, this.blade, this.blade2, this.bladeLfo, this.whine, this.starter]) o.start();
+    // The engine's speed is never dead still: a few cents of slow wander, each propeller its own.
+    this.wander = m.drift(7, 2.2);
+    this.wander.connect(this.firing.detune);
+    this.wander.connect(this.blade.detune);
+    m.drift(7, 1.7).connect(this.blade2.detune);
+    m.drift(12, 3).connect(this.whine.detune);
 
     this.setProfile(this.family, this.twin);
     this.built = true;
@@ -212,7 +218,7 @@ export class EngineSound {
 
     // Load: more throttle and more airspeed both open the sound up.
     const load = clamp(rpm * 0.75 + ac.controls.throttle * 0.25, 0, 1);
-    const level = (running ? 0.15 + load * 0.24 : 0) * (F.turbo ? 0.72 : 1) * (this.interior ? F.inside : 1) * v.gain * v.synth;
+    const level = (running ? 0.15 + load * 0.24 : 0) * (F.turbo ? 0.72 : 1) * (F.gain || 1) * (this.interior ? F.inside : 1) * v.gain * v.synth;
 
     // Rough running when the tank is nearly dry, and a cough when it quits.
     const stumble = ac.fuel > 0 && ac.fuel < 8 && Math.sin(t * 9) > 0.86 ? 0.5 : 1;

@@ -108,15 +108,17 @@ MODELS = {
         dropProps=True,
         cabinWindows='drop',
     ),
-    # NOT SHIPPED (src/aircraft/real-models.js leaves it out): the download has an
-    # airline's titles and tail stripes modelled into the fuselage and fin geometry.
+    # NOT SHIPPED (src/aircraft/real-models.js leaves it out). The airline's titles and tail
+    # stripes are faces set into the skin ('M_0102_RoyalBlue', 'Color_A01'): kept, as skin and fin,
+    # they close the fin and are painted away. But the result is worse than the game's own
+    # Concorde (README: flat-faced, a wavy fin, the cabin windows open holes).
     'concorde': dict(
         ship=False,
         src='concorde/scene.gltf', rot='x-nose',
         credit='"Concorde free with interior" by Zihan Chi (@zihanchi), CC BY 4.0, ' + SF + '16bd3e8a17b345caace9449331709f2e',
         # The download is mostly its cabin (seats, carpet, walls) and wears British
         # Airways' stripes: only the airframe's own materials are kept.
-        keep=['FrontColor', 'Color_000', 'black', 'LightGray', 'M_96_96_96', 'M_0135_DarkGray', 'Color_C01'],
+        keep=['FrontColor', 'Color_000', 'black', 'LightGray', 'M_96_96_96', 'M_0135_DarkGray', 'Color_C01', 'M_0102_RoyalBlue', 'Color_A01'],
         fit='wing',
         interiorD=0.8,
         # four engines in two box nacelles: not round, and the game's are where they are

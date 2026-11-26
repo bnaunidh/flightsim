@@ -28,7 +28,7 @@ import * as THREE from '../vendor/three.module.js';
 import { registerExtension } from '../game/extensions.js';
 import { clamp, lerp } from '../core/noise.js';
 import { roundGauge } from '../aircraft/cockpit/paint.js';
-import { styleOf, plate, txt, knob, pushButton, paintOverhead, paintPedestal, paintSidewall, paintDoorCard } from './cockpit-dress/art.js';
+import { styleOf, plate, txt, rr, knob, pushButton, paintOverhead, paintPedestal, paintSidewall, paintDoorCard } from './cockpit-dress/art.js';
 
 export const DRESS = Object.freeze({
   /** Bounce, as a share of each surface's own colour, in full daylight; at night the panel lights do the work. */
@@ -66,7 +66,7 @@ export function fillLevel(weather) {
 }
 
 /** A sheet following the room's curve: `at(u, v, out)` for u, v in 0..1. One mesh, its uv the sheet. */
-function surface(mat, at, nu = 10, nv = 4, list = [0]) {
+function surface(mat, at, nu = 10, nv = 4, list = [0], mirror = false) {
   const pos = [];
   const uv = [];
   const idx = [];
@@ -77,7 +77,8 @@ function surface(mat, at, nu = 10, nv = 4, list = [0]) {
       for (let i = 0; i <= nu; i++) {
         at(i / nu, j / nv, P, side);
         pos.push(P.x, P.y, P.z);
-        uv.push(i / nu, j / nv);
+        // `mirror`: seen from inside, the wall on the left runs the other way (a print would read backwards).
+        uv.push(mirror && side < 0 ? 1 - i / nu : i / nu, j / nv);
       }
     }
     const row = nu + 1;
@@ -196,21 +197,109 @@ function deckPanel(L, knobs) {
         bay(x0, vt - 0.03, x1, vBot);
         const cx = (x0 + x1) / 2;
         txt(g, sideName, P.px(cx), P.py(vt - 0.05), P.pr(0.0095), S.ink);
-        // As many columns of audio knobs as the sheet has room for, then a row of switch lights.
-        const n = Math.max(1, Math.min(3, Math.floor((o1 - o0) / 0.075)));
-        for (let c = 0; c < n; c++) {
-          const kx = cx + (c - (n - 1) / 2) * 0.075;
-          for (const [i, t] of [['VHF', 'HF', 'INT'][c], ['LOUD', 'MIC', 'ID'][c]].entries()) {
-            const y = vt - 0.105 - i * 0.075;
-            knobs.push([kx, y]);
-            txt(g, t, P.px(kx), P.py(y - 0.027), P.pr(0.0085), S.dim);
+        const bw = o1 - o0;
+        const kit = C.maker === 'airbus' ? 'airbus' : C.maker === 'boeing' && C.stick === 'yoke' ? 'boeing' : 'plain';
+        const wide = C.du >= 0.22 && bw > 0.16;
+        if (kit === 'airbus' && bw > 0.12) {
+          /*
+           * Airbus: the outboard panel is nearly bare. The loudspeaker's grille and its volume, the
+           * console lighting; on the wide decks (A350, A380) the onboard information terminal's
+           * screen, a page up.
+           */
+          let ky = vt - 0.215;
+          if (wide) {
+            const sw = Math.min(bw - 0.03, 0.2);
+            const sh = sw * 0.78;
+            const sy = vt - 0.075;
+            ky = sy - sh - 0.05;
+            g.fillStyle = '#0a0c0e';
+            rr(g, P.px(cx - sw / 2 - 0.008), P.py(sy + 0.008), P.pr(sw + 0.016), P.pr(sh + 0.016), P.pr(0.006));
+            g.fill();
+            g.fillStyle = '#10202c';
+            g.fillRect(P.px(cx - sw / 2), P.py(sy), P.pr(sw), P.pr(sh));
+            g.fillStyle = '#1d4a66';
+            g.fillRect(P.px(cx - sw / 2), P.py(sy), P.pr(sw), P.pr(sh * 0.11));
+            txt(g, 'OIS  FLT OPS', P.px(cx), P.py(sy - sh * 0.055), P.pr(0.0085), '#d7ecf7');
+            for (let i = 0; i < 6; i++) {
+              g.fillStyle = i % 3 === 0 ? 'rgba(127,231,255,0.75)' : 'rgba(215,236,247,0.5)';
+              g.fillRect(P.px(cx - sw / 2 + 0.012), P.py(sy - sh * (0.2 + i * 0.085)), P.pr(sw * (i % 3 === 0 ? 0.3 : 0.44 - (i % 2) * 0.1)), P.pr(0.004));
+            }
+            // An aerodrome chart: a runway, its taxiway, the apron.
+            g.strokeStyle = 'rgba(215,236,247,0.7)';
+            g.lineWidth = P.pr(0.0022);
+            g.beginPath();
+            g.moveTo(P.px(cx - sw * 0.02), P.py(sy - sh * 0.92));
+            g.lineTo(P.px(cx + sw * 0.4), P.py(sy - sh * 0.3));
+            g.moveTo(P.px(cx + sw * 0.1), P.py(sy - sh * 0.92));
+            g.lineTo(P.px(cx + sw * 0.44), P.py(sy - sh * 0.42));
+            g.stroke();
+            g.strokeRect(P.px(cx + sw * 0.16), P.py(sy - sh * 0.72), P.pr(sw * 0.16), P.pr(sh * 0.14));
+            // Where it is, for the frame that stands round it (cockpit-deep/decks.js).
+            L.oit = (L.oit || []).concat([[cx, sy - sh / 2, sw, sh]]);
+          } else {
+            // The grille: rings of holes.
+            const gy = vt - 0.115;
+            const gr = Math.min(0.042, bw / 2 - 0.03);
+            g.fillStyle = '#20262c';
+            g.beginPath();
+            g.arc(P.px(cx), P.py(gy), P.pr(gr + 0.008), 0, Math.PI * 2);
+            g.fill();
+            g.fillStyle = '#07090b';
+            for (let ring = 0; ring < 4; ring++) {
+              const n = ring ? ring * 7 : 1;
+              for (let i = 0; i < n; i++) {
+                const a = (i / n) * Math.PI * 2 + ring * 0.4;
+                g.beginPath();
+                g.arc(P.px(cx + Math.cos(a) * gr * (ring / 3.4)), P.py(gy + Math.sin(a) * gr * (ring / 3.4)), P.pr(0.0036), 0, Math.PI * 2);
+                g.fill();
+              }
+            }
           }
-        }
-        const rows = Math.floor((vt - 0.26 - vBot) / 0.052);
-        for (let r = 0; r < rows; r++) {
+          for (const [i, t] of ['LOUD SPKR', 'CONSOLE'].entries()) {
+            const kx = cx + (i - 0.5) * Math.min(0.09, bw * 0.42);
+            if (ky - 0.04 > vBot) {
+              knobs.push([kx, ky]);
+              txt(g, t, P.px(kx), P.py(ky - 0.028), P.pr(0.008), S.dim);
+            }
+          }
+          if (ky - 0.1 > vBot) for (const [i, lab] of [['ON', 'GPWS'], ['ON', 'TERR']].entries()) pushButton(g, P.px(cx + (i - 1) * 0.062 + 0.004), P.py(ky - 0.06), P.pr(0.054), P.pr(0.04), lab[0], lab[1], S);
+        } else if (kit === 'boeing' && bw > 0.12) {
+          /*
+           * Boeing: the clock, big, outboard of each pilot's screens (painted and run below), the
+           * panel and map light knobs under it, the nose-wheel steering placard.
+           */
+          L.clocks = (L.clocks || []).concat([[cx, vt - 0.118, Math.min(0.05, bw / 2 - 0.035)]]);
+          const ky = vt - 0.215;
+          for (const [i, t] of ['PANEL', 'MAP'].entries()) {
+            const kx = cx + (i - 0.5) * Math.min(0.09, bw * 0.42);
+            if (ky - 0.04 > vBot) {
+              knobs.push([kx, ky]);
+              txt(g, t, P.px(kx), P.py(ky - 0.028), P.pr(0.0085), S.dim);
+            }
+          }
+          if (ky - 0.085 > vBot) {
+            g.fillStyle = '#d8d4c8';
+            rr(g, P.px(cx - 0.05), P.py(ky - 0.052), P.pr(0.1), P.pr(0.026), P.pr(0.003));
+            g.fill();
+            txt(g, 'NOSE WHEEL STEERING', P.px(cx), P.py(ky - 0.065), P.pr(0.0068), '#26282b');
+          }
+        } else {
+          // As many columns of audio knobs as the sheet has room for, then a row of switch lights.
+          const n = Math.max(1, Math.min(3, Math.floor((o1 - o0) / 0.075)));
           for (let c = 0; c < n; c++) {
-            const lab = [['ON', 'SPLR'], ['ON', 'BLOW'], ['AUTO', 'MODE'], ['ON', 'DOME'], ['ON', 'NAV'], ['DIM', 'ANN'], ['ON', 'WIPER'], ['ON', 'RAIN'], ['ON', 'BRT']][(r * 3 + c) % 9];
-            pushButton(g, P.px(cx + (c - n / 2) * 0.062 + 0.004), P.py(vt - 0.26 - r * 0.052), P.pr(0.054), P.pr(0.04), lab[0], lab[1], S);
+            const kx = cx + (c - (n - 1) / 2) * 0.075;
+            for (const [i, t] of [['VHF', 'HF', 'INT'][c], ['LOUD', 'MIC', 'ID'][c]].entries()) {
+              const y = vt - 0.105 - i * 0.075;
+              knobs.push([kx, y]);
+              txt(g, t, P.px(kx), P.py(y - 0.027), P.pr(0.0085), S.dim);
+            }
+          }
+          const rows = Math.floor((vt - 0.26 - vBot) / 0.052);
+          for (let r = 0; r < rows; r++) {
+            for (let c = 0; c < n; c++) {
+              const lab = [['ON', 'SPLR'], ['ON', 'BLOW'], ['AUTO', 'MODE'], ['ON', 'DOME'], ['ON', 'NAV'], ['DIM', 'ANN'], ['ON', 'WIPER'], ['ON', 'RAIN'], ['ON', 'BRT']][(r * 3 + c) % 9];
+              pushButton(g, P.px(cx + (c - n / 2) * 0.062 + 0.004), P.py(vt - 0.26 - r * 0.052), P.pr(0.054), P.pr(0.04), lab[0], lab[1], S);
+            }
           }
         }
       }
@@ -227,6 +316,8 @@ function deckPanel(L, knobs) {
       }
     }
   });
+  // Boeing's outboard clocks (the bays above asked for them): the sim's own time, running.
+  for (const [u, v, r] of L.clocks || []) chrono(panel, u, v, r, 'CLOCK');
   // Live: standby speed and height under the captain's map, brake pressure and flaps under the first officer's.
   const R = Math.min(0.036, (vTop - vBot) * 0.42);
   if (vTop - vBot > 0.07) {
@@ -256,6 +347,8 @@ function dressAirliner(cp, low) {
     reprint(ud.printed.a, 512 * scale, 384 * scale, (g, w, h) => paintOverhead(g, w, h, S, 3, 0));
     reprint(ud.printed.b, 512 * scale, 512 * scale, (g, w, h) => paintOverhead(g, w, h, S, 4, 5));
     reprint(ud.printed.top, 256 * scale, 512 * scale, (g, w, h) => paintPedestal(g, w, h, S, { airbus, engines: C.engines, turboprop: C.levers === 'turboprop' }));
+    // What is printed now, for the switches that stand out of it (cockpit-deep/switchgear.js).
+    ud.printed.dressed = { a: [384 / 512, S.square, 3, 0], b: [1, S.square, 4, 5], top: [2, { engines: C.engines }] };
   }
   let draws = 0;
   // The padded walls, both sides, one draw.
@@ -263,10 +356,11 @@ function dressAirliner(cp, low) {
   const z0 = zPanel + 0.14;
   const z1 = Math.min(E.z + 0.55, zBack - 0.1);
   const wall = surface(wallMat, (u, v, P, side) => {
-    const y = E.y - 0.3 - v * 0.34;
+    // v up the wall (a canvas's top is v = 1): the print was upside down, the oxygen box's lettering on its head.
+    const y = E.y - 0.64 + v * 0.34;
     const z = lerp(z0, z1, u);
     P.set(cx + side * (wallX(z, y) - 0.03), y, z);
-  }, 12, 3, [-1, 1]);
+  }, 12, 3, [-1, 1], true);
   wall.name = 'padded sidewall';
   cp.add(wall);
   draws++;
@@ -328,7 +422,7 @@ function dressHeli(cp, low) {
   const L = ud.layout;
   if (!L) return 0;
   const scale = low ? 1 : 2;
-  if (ud.printed && ud.printed.top) reprint(ud.printed.top, 256 * scale, 384 * scale, (g, w, h) => paintOverhead(g, w, h, { ...styleOf('light'), square: false }, 4, 8));
+  if (ud.printed && ud.printed.top && reprint(ud.printed.top, 256 * scale, 384 * scale, (g, w, h) => paintOverhead(g, w, h, { ...styleOf('light'), square: false }, 4, 8))) ud.printed.dressed = { top: [384 / 256, false, 4, 8] };
   if (L.tandem) return 0;
   const { E, cx, halfW, panelZ, yFloor, trim } = L;
   const mat = canvasMaterial(512, 256, (g, w, h) => paintDoorCard(g, w, h, trim.low, trim.floor));

@@ -366,6 +366,7 @@ export function floraOf(mapDef) {
  */
 const treeSources = [];
 let realTrees = null;
+let drawnTrees = null;
 let realTreesAsked = false;
 function realTreesLod(viewerPos) {
   if (!realTrees) {
@@ -447,6 +448,8 @@ function addTrees(group, spots, height = 9, mix = [0.7, 0.15, 0.05, 0.1], solid 
     inst.name = `trees:${snow ? 'snow-' : ''}${['palm', 'broadleaf', 'conifer', 'scrub', 'birch', 'thorn'][kind]}`;
     // The real trees close up (world/real-trees.js; Medium and up). Not under snow: the downloads are summer trees.
     if (!snow) treeSources.push([inst, ['palm', 'broadleaf', 'conifer', 'scrub', 'birch', 'thorn'][kind]]);
+    inst.userData.treeKind = kind;
+    if (!snow && drawnTrees) drawnTrees.push(inst);
     inst.castShadow = true;
     inst.receiveShadow = false;
     // How tall this species is relative to the grove's nominal height.
@@ -3652,10 +3655,13 @@ function addEstate(group, cfg) {
 export class Scenery {
   constructor(scene, quality = 'high') {
     treeCache = new Map();
+    this.quality = quality;
+    this.trees = drawnTrees = [];
     try {
       this.build(scene, quality);
     } finally {
       treeCache = null;
+      drawnTrees = null;
     }
   }
 
@@ -3855,6 +3861,12 @@ export class Scenery {
   lod(viewerPos) {
     // The real trees nearest the camera (world/real-trees.js): every frame, cheap unless it moved.
     if (viewerPos) realTreesLod(viewerPos);
+    // The woods (world/woods.js): a module of their own, fetched once the world is drawn.
+    if (viewerPos && this.woods) this.woods.update(viewerPos);
+    else if (viewerPos && this.woods === undefined) {
+      this.woods = null;
+      import('./woods.js').then((m) => { this.woods = new m.Woods(this.group, this.trees, this.quality); }, () => {});
+    }
     const rt = this.town && this.town.rooftops;
     if (!rt || !rt.meshes.length || !viewerPos) return;
     if (!this._townCentre) {

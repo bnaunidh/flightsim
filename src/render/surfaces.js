@@ -238,6 +238,21 @@ export function metalMaterial({ map = null, normalMap = null, normalScale = 0.6,
     vertexColors,
   });
   if (low) fakeSkyReflection(mat, 0.55);
+  else if (normalMap) {
+    /*
+     * Ribs and seams finer than a pixel (a hangar's cladding past a few hundred
+     * metres) glitter as the eye moves: each pixel's normal is a different rib
+     * from frame to frame. Far off the ribs are let go and the roughness takes
+     * up what the pixel spans, so the sheet reads as one soft sheen.
+     */
+    mat.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+normal = normalize(mix(normal, nonPerturbedNormal, smoothstep(160.0, 520.0, length(vViewPosition))));
+vec3 ribDn = fwidth(normal);
+roughnessFactor = min(1.0, sqrt(roughnessFactor * roughnessFactor + min(2.0 * dot(ribDn, ribDn), 0.3)));`);
+    };
+    mat.customProgramCacheKey = () => 'metal-far';
+  }
   remember(mat, { kind: 'metal' });
   mat.envMapIntensity = mat.userData.surface.envMapIntensity * (1 + 0.9 * glint);
   glass.push(mat);

@@ -79,7 +79,17 @@ export async function check(sim, r, say) {
       const dome = sim.sky && sim.sky.mesh;
       const inDome = dome ? Math.hypot(c.x - dome.position.x, c.z - dome.position.z) < dome.scale.x * 0.9 : false;
       const sea = sim.ocean && sim.ocean.deep;
-      const half = sea && sea.geometry && sea.geometry.parameters ? sea.geometry.parameters.width / 2 : 0;
+      // The sea's half-width: a PlaneGeometry's `parameters` until the swell (world/sea-state.js, 11 Nov) gave the
+      // sea its own grid, which has none -- read as 0 here, that made "over the sea" false wherever the lens was.
+      let half = 0;
+      if (sea && sea.geometry) {
+        const g = sea.geometry;
+        if (g.parameters) half = g.parameters.width / 2;
+        else {
+          if (!g.boundingBox) g.computeBoundingBox();
+          half = (g.boundingBox.max.x - g.boundingBox.min.x) / 2;
+        }
+      }
       const onSea = sea ? Math.max(Math.abs(c.x - sea.position.x), Math.abs(c.z - sea.position.z)) < half * 0.9 : false;
       const towers = (sim.rig.towers || []).length;
       r.ok('shake: World Map — Preview, Harrison 44 km out, Tower view: a lens within 12 km of him, inside the sky dome, over the sea',

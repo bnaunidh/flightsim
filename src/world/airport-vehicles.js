@@ -34,26 +34,61 @@ const GREEN = 0x2f8f5b;
 
 const _m = new THREE.Matrix4();
 
-/** Four (or six) tyres, lying on their sides. */
-function tyres(b, halfTrack, axles, r, width = 0.35) {
+/** Four (or six) tyres, lying on their sides, each with its wheel and the wing over it. */
+function tyres(b, halfTrack, axles, r, width = 0.35, wing = null) {
   for (const z of axles) {
     for (const s of [-1, 1]) {
-      b.cyl(r, r, width, s * halfTrack, r - width / 2, z, TYRE, 10, {
+      b.cyl(r, r, width, s * halfTrack, r - width / 2, z, TYRE, 14, {
         matrix: trse(s * halfTrack, r, z, 0, 0, Math.PI / 2, 1, 1, 1, _m),
       });
+      // The wheel: a steel disc a little proud of the sidewall, and its hub.
+      b.cyl(r * 0.62, r * 0.62, 0.04, s * (halfTrack + width / 2), r, z, STEEL, 12, {
+        matrix: trse(s * (halfTrack + width / 2), r, z, 0, 0, Math.PI / 2, 1, 1, 1, _m),
+      });
+      b.cyl(r * 0.22, r * 0.22, 0.08, s * (halfTrack + width / 2 + 0.02), r, z, GREY, 8, {
+        matrix: trse(s * (halfTrack + width / 2 + 0.02), r, z, 0, 0, Math.PI / 2, 1, 1, 1, _m),
+      });
+      if (wing !== null) {
+        // The mudguard: a dark lip over the tyre's top, the body's colour above it.
+        const x0 = s > 0 ? halfTrack - width / 2 - 0.04 : -halfTrack - width / 2 - 0.06;
+        b.slab(x0, x0 + width + 0.1, r * 2 + 0.04, r * 2 + 0.12, z - r * 1.1, z + r * 1.1, DARK);
+      }
     }
   }
 }
 
-/** A truck cab: box, windscreen, roof. `front` is its forward face (z). */
+/** A truck cab: lower body, glasshouse, raked windscreen, bumper, grille, lamps, mirrors, roof. `front` is its forward face (z). */
 function cab(b, w, h, len, front, color, y0 = 0.7) {
-  b.slab(-w / 2, w / 2, y0, y0 + h, front, front + len, color);
-  // Windscreen and side windows as dark insets.
-  b.slab(-w / 2 + 0.12, w / 2 - 0.12, y0 + h * 0.5, y0 + h - 0.12, front - 0.02, front + 0.05, GLASS);
-  for (const s of [-1, 1]) b.slab(s * (w / 2) - 0.02, s * (w / 2) + 0.02, y0 + h * 0.5, y0 + h - 0.15, front + 0.2, front + len - 0.3, GLASS);
-  b.slab(-w / 2 - 0.05, w / 2 + 0.05, y0 + h, y0 + h + 0.08, front - 0.05, front + len + 0.05, DARK);
+  const waist = y0 + h * 0.5;
+  // The lower body, and the cabin on it a little narrower, its front set back for the rake.
+  b.slab(-w / 2, w / 2, y0, waist, front, front + len, color);
+  b.slab(-w / 2 + 0.05, w / 2 - 0.05, waist, y0 + h, front + 0.22, front + len, color);
+  // The windscreen, leaning back from the waist to the roof.
+  const ws = new THREE.BoxGeometry(w - 0.22, h * 0.5 / Math.cos(0.38), 0.05);
+  b.add(ws, trse(0, waist + h * 0.25, front + 0.12, -0.38, 0, 0, 1, 1, 1, _m), GLASS);
+  ws.dispose();
+  // Pillars either side of it.
+  for (const sd of [-1, 1]) b.tube(sd * (w / 2 - 0.08), waist, front + 0.02, sd * (w / 2 - 0.08), y0 + h, front + 0.24, 0.05, color, 4);
+  // Side windows, door shut lines, a step under the door.
+  for (const sd of [-1, 1]) {
+    b.slab(sd * (w / 2 - 0.05) - 0.02, sd * (w / 2 - 0.05) + 0.02, waist + 0.08, y0 + h - 0.12, front + 0.35, front + len - 0.35, GLASS);
+    b.slab(sd * (w / 2) - 0.012, sd * (w / 2) + 0.012, y0 + 0.08, waist, front + len - 0.32, front + len - 0.28, DARK);
+    b.slab(sd * (w / 2) - 0.1, sd * (w / 2) + 0.06, y0 - 0.22, y0 - 0.16, front + 0.4, front + len - 0.4, DARK);
+    // The mirror on its arm.
+    b.tube(sd * (w / 2), waist + 0.25, front + 0.3, sd * (w / 2 + 0.22), waist + 0.3, front + 0.25, 0.02, DARK, 4);
+    b.slab(sd * (w / 2 + 0.2) - 0.05, sd * (w / 2 + 0.2) + 0.05, waist + 0.1, waist + 0.45, front + 0.2, front + 0.3, DARK);
+  }
+  // Bumper, grille and lamps across the front.
+  b.slab(-w / 2 - 0.03, w / 2 + 0.03, y0 - 0.12, y0 + 0.18, front - 0.14, front + 0.04, DARK);
+  b.slab(-w * 0.32, w * 0.32, y0 + 0.24, waist - 0.12, front - 0.02, front + 0.02, DARK);
+  for (const sd of [-1, 1]) {
+    b.slab(sd * w * 0.36 - 0.13, sd * w * 0.36 + 0.13, y0 + 0.26, y0 + 0.42, front - 0.03, front + 0.02, 0xe8ecf0);
+    b.slab(sd * w * 0.36 - 0.13, sd * w * 0.36 + 0.13, y0 + 0.44, y0 + 0.5, front - 0.03, front + 0.02, ORANGE);
+  }
+  // The roof, with a lip.
+  b.slab(-w / 2 + 0.02, w / 2 - 0.02, y0 + h, y0 + h + 0.07, front + 0.18, front + len + 0.03, DARK);
   // A beacon on the roof. Its glow is a separate Points in apron.js.
-  b.cyl(0.1, 0.12, 0.16, 0, y0 + h + 0.08, front + len / 2, ORANGE, 8);
+  b.cyl(0.1, 0.12, 0.16, 0, y0 + h + 0.07, front + len / 2, ORANGE, 8);
 }
 
 /* ------------------------------------------------------------------ */
@@ -145,7 +180,10 @@ export function cateringTruckGeometry() {
   const b = new Batch();
   b.slab(-1.2, 1.2, 0.6, CATER_BED_Y, -2.6, 4.2, GREY);
   cab(b, 2.3, 1.6, 1.8, -4.3, WHITE, 0.65);
-  tyres(b, 1.05, [-3.1, 2.9], 0.5);
+  tyres(b, 1.05, [-3.1, 2.9], 0.5, 0.35, true);
+  // The chassis rails and the lift's hydraulic rams under the bed.
+  for (const sd of [-0.55, 0.55]) b.slab(sd - 0.08, sd + 0.08, 0.45, 0.62, -2.6, 4.2, DARK);
+  for (const z of [-1.2, 2.6]) b.cyl(0.09, 0.09, 0.7, 0, CATER_BED_Y - 0.35, z, STEEL, 8);
   // Stabiliser legs at the corners, down on the ground while it is lifted.
   for (const [x, z] of [[-1.3, -2.2], [1.3, -2.2], [-1.3, 3.8], [1.3, 3.8]]) {
     b.slab(x - 0.12, x + 0.12, 0.05, 0.9, z - 0.12, z + 0.12, STEEL);
@@ -199,10 +237,24 @@ export function fuelTruckGeometry() {
   }
   b.slab(-1.27, 1.27, 1.9, 2.25, -2.6, 4.2, RED); // band
   b.slab(0.6, 1.3, 0.9, 1.9, 3.1, 4.3, GREY); // hose cabinet
+  // The walkway along the top with its fold-down rail, the manway domes, a ladder up the back.
+  b.slab(-0.35, 0.35, 3.18, 3.22, -2.2, 3.8, STEEL);
+  for (const sd of [-0.42, 0.42]) {
+    b.tube(sd, 3.2, -2.2, sd, 3.7, -2.2, 0.025, YELLOW, 4);
+    b.tube(sd, 3.2, 3.8, sd, 3.7, 3.8, 0.025, YELLOW, 4);
+    b.tube(sd, 3.7, -2.2, sd, 3.7, 3.8, 0.025, YELLOW, 4);
+  }
+  for (const z of [-1.0, 0.8, 2.6]) b.cyl(0.32, 0.36, 0.14, 0, 3.2, z, STEEL, 10);
+  for (const sd of [-0.3, 0.3]) b.tube(sd, 0.7, 4.75, sd, 3.15, 4.4, 0.03, STEEL, 4);
+  for (let i = 0; i < 6; i++) b.tube(-0.3, 1.0 + i * 0.37, 4.7 - i * 0.05, 0.3, 1.0 + i * 0.37, 4.7 - i * 0.05, 0.02, STEEL, 4);
+  // Chassis rails and the cabinet's doors.
+  for (const sd of [-0.55, 0.55]) b.slab(sd - 0.08, sd + 0.08, 0.45, 0.62, -3.0, 4.4, DARK);
+  b.slab(1.29, 1.31, 1.0, 1.8, 3.15, 3.68, DARK);
+  b.slab(1.29, 1.31, 1.0, 1.8, 3.72, 4.25, DARK);
   b.cyl(0.5, 0.5, 0.35, FUEL_HOSE_REEL[0], FUEL_HOSE_REEL[1] - 0.18, FUEL_HOSE_REEL[2], DARK, 12, {
     matrix: trse(FUEL_HOSE_REEL[0] + 0.25, FUEL_HOSE_REEL[1], FUEL_HOSE_REEL[2], 0, 0, Math.PI / 2, 1, 1, 1, _m),
   });
-  tyres(b, 1.05, [-3.6, 2.2, 3.6], 0.5);
+  tyres(b, 1.05, [-3.6, 2.2, 3.6], 0.5, 0.35, true);
   return b.geometry();
 }
 
@@ -240,15 +292,23 @@ export function beltGeometry() {
 
 /* ------------------------------------------------------------------ */
 
-/** Baggage tractor. */
+/** Baggage tractor: a low bonnet, an open cab under a roof on four posts, a tow hitch. */
 export function baggageTractorGeometry() {
   const b = new Batch();
-  b.slab(-0.8, 0.8, 0.35, 1.05, -1.3, 1.3, BLUE);
-  b.slab(-0.75, 0.75, 1.05, 1.9, 0.0, 1.2, BLUE);
-  b.slab(-0.72, 0.72, 1.35, 1.85, -0.02, 0.02, GLASS);
-  b.slab(-0.85, 0.85, 1.9, 2.0, -0.1, 1.3, DARK);
-  b.cyl(0.08, 0.1, 0.14, 0, 2.0, 0.6, ORANGE, 8);
-  tyres(b, 0.72, [-0.85, 0.85], 0.36, 0.26);
+  b.slab(-0.8, 0.8, 0.32, 0.62, -1.3, 1.3, DARK); // the chassis
+  b.slab(-0.72, 0.72, 0.62, 1.12, -1.3, -0.15, BLUE); // the bonnet
+  b.slab(-0.6, 0.6, 1.12, 1.16, -1.25, -0.25, 0x1e3e68); // its louvred top
+  b.slab(-0.6, 0.6, 0.66, 1.0, -1.32, -1.28, DARK); // grille
+  for (const sd of [-1, 1]) b.slab(sd * 0.55 - 0.08, sd * 0.55 + 0.08, 0.86, 0.98, -1.33, -1.29, 0xe8ecf0);
+  b.slab(-0.78, 0.78, 0.62, 0.95, -0.15, 1.3, BLUE); // the deck the seat stands on
+  b.slab(-0.3, 0.3, 0.95, 1.45, 0.45, 1.05, DARK); // the seat
+  b.tube(0, 1.05, -0.1, 0, 1.45, 0.25, 0.03, DARK, 4); // the steering column
+  b.cyl(0.2, 0.2, 0.03, 0, 1.47, 0.27, DARK, 12, { matrix: trse(0, 1.47, 0.27, 0.9, 0, 0, 1, 1, 1, _m) });
+  for (const [x, z] of [[-0.7, -0.1], [0.7, -0.1], [-0.7, 1.2], [0.7, 1.2]]) b.tube(x, 0.95, z, x, 1.95, z, 0.035, DARK, 4);
+  b.slab(-0.82, 0.82, 1.95, 2.02, -0.2, 1.3, DARK); // the roof
+  b.slab(-0.68, 0.68, 1.15, 1.9, -0.13, -0.09, GLASS); // the screen
+  b.cyl(0.08, 0.1, 0.14, 0, 2.02, 0.6, ORANGE, 8);
+  tyres(b, 0.72, [-0.85, 0.85], 0.36, 0.26, true);
   b.tube(0, 0.45, 1.3, 0, 0.45, 1.9, 0.05, STEEL, 4);
   return b.geometry();
 }

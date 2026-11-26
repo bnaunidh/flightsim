@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v81.2';
+const CACHE_VERSION = 'island-flight-v81.4';
 
 const PRECACHE = [
   './',
@@ -32,6 +32,7 @@ const PRECACHE = [
   'src/world/weather.js',
   'src/world/sky.js',
   'src/world/terrain.js',
+  'src/world/land-look.js',
   'src/world/maps.js',
   'src/world/water.js',
   'src/world/airport.js',
@@ -543,6 +544,7 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/world/real-scenery.js',
   'src/world/real-trees.js',
+  'src/world/woods.js',
   // Added by tools/sync-precache.mjs.
   'src/world/real-buildings.js',
   'src/world/atmos.js',
@@ -633,10 +635,26 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/features/cockpit-dress.js',
   'src/features/cockpit-dress/art.js',
+  'src/features/cockpit-deep/bake.js',
+  'src/features/cockpit-deep/decks.js',
+  'src/features/cockpit-deep/fittings.js',
+  'src/features/cockpit-deep/index.js',
+  'src/features/cockpit-deep/movers.js',
+  'src/features/cockpit-deep/parts.js',
+  'src/features/cockpit-deep/rain.js',
+  'src/features/cockpit-deep/switchgear.js',
   'src/features/cockpit-plus/bezels.js',
+  'src/features/cockpit-plus/hand.js',
   'src/features/cockpit-plus/index.js',
   'src/features/cockpit-plus/night.js',
   'src/features/cockpit-plus/pilot.js',
+  'src/features/cockpit-rooms/airliner.js',
+  'src/features/cockpit-rooms/index.js',
+  'src/features/cockpit-rooms/jet.js',
+  'src/features/cockpit-rooms/light.js',
+  'src/features/cockpit-rooms/liner.js',
+  'src/features/cockpit-rooms/surface.js',
+  'src/features/cockpit-rooms/wall.js',
   'src/world/worldmap/biome-trees.js',
   'src/world/worldmap/biomes.js',
   'src/features/terminal/atlas.js',
@@ -687,6 +705,7 @@ const PRECACHE = [
   'src/features/studio/studio-ui.js',
   'src/features/studio/studio.js',
   'src/aircraft/real-fit.js',
+  'src/aircraft/real-light.js',
   'src/vendor/three.module.js',
   'src/vendor/three.LICENSE',
 

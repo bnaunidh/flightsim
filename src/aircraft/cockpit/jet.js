@@ -713,6 +713,8 @@ export function buildJetCockpit(ctx) {
   group.userData.canopy = { z0: q.z0, z1: q.z1, width: q.width, height: q.height, baseY: q.baseY, source: q0 ? 'pack' : 'default', rail: railMat.color.getHex(), frame: M.frame.color.getHex() };
   group.userData.eye = E.clone();
   group.userData.controls = { stick, throttle, pedals };
+  // The canopy as built, for what is moulded onto it later (features/cockpit-rooms).
+  group.userData.canopyRoom = { cx, ySill, yGlare, zPanel, zLip, zMeet, zFront, zBack, railZ0, railZ1, rim, glassHalf, canopyAt, bowZ: C.bow ? E.z - C.bow : null };
   return group;
 }
 

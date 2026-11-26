@@ -536,6 +536,8 @@ function off(sim) {
   if (S.ui) {
     S.ui.lightsShown = false;
     S.ui.lights.classList.remove('is-shown');
+    // The ATC button goes with the flight: it was left standing on the menus and over the crash card.
+    S.ui.atcBtn.classList.remove('is-shown');
   }
 }
 
@@ -652,6 +654,11 @@ registerExtension({
       if (!S.ui) return;
     }
     updateUi(sim);
+  },
+  // Every frame, crashed or not (update stops when the flight does): the ATC button only while there is a flight to talk for.
+  camera(sim) {
+    if (S.ui && sim.state !== 'flying' && S.ui.atcBtn.classList.contains('is-shown')) S.ui.atcBtn.classList.remove('is-shown');
+    return false;
   },
   key(sim, code, down, e) {
     return handleKey(sim, code, down, e);

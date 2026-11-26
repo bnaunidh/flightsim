@@ -47,7 +47,7 @@ import { Aircraft, EVENTS, UNITS, SPEC, applyAircraft, frameSteps } from './airc
 import { showSafetyIntro, shouldShowAtBoot } from './ui/safety-intro.js';
 import { getAircraft, specFor, isHelicopter } from './aircraft/types.js';
 import { createAircraftModel, syncAircraftModel, crashAircraftModel, clampSinking, eyeFor, groundOffsetFor, setFleetModels } from './aircraft/model-adapter.js';
-import { realModelInterior, setRealModelCamera, setRealModelRenderer, setRealModels, warmRealSkin } from './aircraft/real-models.js';
+import { realModelInterior, realSkinAside, setRealModelCamera, setRealModelRenderer, setRealModels, warmRealSkin } from './aircraft/real-models.js';
 import { setModelQuality } from './aircraft/model-quality.js';
 import { createCockpit } from './aircraft/cockpit.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
@@ -1369,7 +1369,8 @@ class Game {
       this.rig.kick(0.25 + impact * 0.6);
       // Tyre smoke at the main wheels, by sink rate and ground speed (aircraft/tyre-smoke.js).
       if (this.tyreSmoke && !g.crashed && !g.water) this.tyreSmoke.touchdown(ac, g, this.model, fieldWetness(), SPEC.wingSpan || 11);
-      if (g.crashed || g.bounce) return;
+      // (A skip in the take-off run, a second or two off the ground, is not a landing to grade.)
+      if (g.crashed || g.bounce || g.airS < 3) return;
       this.progress = recordLanding(this.progress, g);
       this.menus.syncProgress(this.progress);
       /*
@@ -1695,6 +1696,7 @@ class Game {
     this.menus.showDebrief({
       title: 'Crashed',
       kind: 'bad',
+      wreck: true,
       body: `<p class="debrief-reason">${reason}</p><p>No harm done — this is a simulator. Reset and try again.</p>`,
       actions: [
         { label: goesOn ? 'Try again' : 'Reset on the runway', onClick: () => this.restart(), primary: true },
@@ -3463,7 +3465,17 @@ class Game {
       /* The follow view's standoff, fitted to the aeroplane just drawn (see chaseScaleFor): */
       const stretch = airlinerViewScale(this.aircraftType.id);
       // The drawn vertices once, for all three fits below (camera.js drawnPoints).
+      /*
+       * Of the BUILT-IN model, any real skin stood aside while they are read (real-models.js
+       * realSkinAside). A real skin was only there to be counted when its file was already in
+       * memory (a second flight of a type; never the first, when it arrives after this), so the
+       * same aeroplane was framed two ways. The Skylark's real tail ends 0.8 m further aft and its
+       * propeller sits 0.6 m further back: the follow camera stood 0.73 m further off and 5 cm
+       * higher on a second flight than on the first.
+       */
+      const skinBack = realSkinAside(this.model);
       const pts = drawnPoints(this.model);
+      skinBack();
       const fit = stretch > 1 ? chaseScaleFor(this.model, stretch, 1.4, pts) : chaseScaleFor(this.model, 1, 1, pts);
       const tune = VIEW_TUNE[this.aircraftType.id] || null;
       const nearer = (tune && tune.chase) || 1;
@@ -6250,6 +6262,13 @@ class Game {
    */
   renderFrame(live = false) {
     this.keepBackdropRoundLens();
+    // The front page draws the aeroplane under its panels, not behind them.
+    const cam = this.camera;
+    const hero = this.state === 'menu' && this.menus.current === 'main' && innerWidth > innerHeight;
+    if (hero !== !!(cam.view && cam.view.enabled)) {
+      if (hero) cam.setViewOffset(innerWidth, innerHeight, innerWidth * 0.12, -innerHeight * 0.27, innerWidth, innerHeight);
+      else cam.clearViewOffset();
+    }
     const post = this.post;
     // The floating origin for the draw (render/render-origin.js): off unless the map asked for it.
     const shifted = beginRender(this.scene, this.camera);
@@ -6381,8 +6400,11 @@ class Game {
       if (Math.hypot(c.x - dome.position.x, c.z - dome.position.z) > R * 0.5) dome.position.set(c.x, 0, c.z);
     }
     const sea = this.ocean && this.ocean.deep;
-    if (sea && sea.geometry && sea.geometry.parameters) {
-      const half = (sea.geometry.parameters.width || 56000) / 2;
+    if (sea && sea.geometry) {
+      // The swell's grid (world/sea-state.js) is not a PlaneGeometry: no `parameters`, so its size is read off its box.
+      const g = sea.geometry;
+      if (!g.parameters && !g.boundingBox) g.computeBoundingBox();
+      const half = g.parameters ? (g.parameters.width || 56000) / 2 : g.boundingBox ? (g.boundingBox.max.x - g.boundingBox.min.x) / 2 || 28000 : 28000;
       if (Math.max(Math.abs(c.x - sea.position.x), Math.abs(c.z - sea.position.z)) > half * 0.5) this.ocean.follow(c);
     }
   }
@@ -6482,7 +6504,7 @@ class Game {
     if (!dashing && kts > Math.max(150, 0.8 * SPEC.vne * KTS)) return 'Far too fast — ease the power right off with <kbd>Ctrl</kbd> and level the wings';
     if (kts < (B ? B.tooSlowAir(r.flapStep > 0) : 52)) return 'Too slow! Add power with <kbd>Shift</kbd> and lower the nose with <kbd>W</kbd>';
     if (ac.stalled) return 'Push the nose down with <kbd>W</kbd> and add power';
-    if (ac.airborneTime < 8) return 'Climbing — keep the nose just above the horizon';
+    if (ac.airborneTime < 8) return ac.vs < -1.5 ? 'Sinking — ease back on <kbd>S</kbd> and keep the power on' : 'Climbing — keep the nose just above the horizon';
 
     // On final approach to runway 09.
     const onFinal =

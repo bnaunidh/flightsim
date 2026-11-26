@@ -1,0 +1,16 @@
+{
+ "baked": {
+  "occlusion": "1024 px, from the airframe's shape only (Blender Cycles AO, 256 samples, 1.0 m)"
+ },
+ "bytes": {
+  "packed (KTX2 + meshopt)": 224680,
+  "raw (PNG, float)": 478616
+ },
+ "dropped": [
+  "nothing: the source has no images"
+ ],
+ "id": "skylark",
+ "kept": [],
+ "source": "cessna172/scene.gltf",
+ "triangles": 6942
+}

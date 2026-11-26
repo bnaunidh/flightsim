@@ -14,6 +14,7 @@ image data only.
     python3 tools/real-models/vehicles.py          # -> assets/models/real/vehicles.glb
     python3 tools/real-models/helis.py [id ...]    # -> assets/models/real/{uh60,ch47,ah64,vh3d}.glb
     python3 tools/real-models/scenery.py [id ...]  # -> assets/models/real/scenery/<id>.glb (trees, buildings, scenery)
+    python3 tools/real-models/lightplanes.py [id ...]  # -> assets/models/real/skylark.glb (the light aeroplanes)
     node tests/features/real-models.mjs            # hold the files to their rules
 
 `models.py` says, per type, where the download is, how to turn it to the
@@ -67,17 +68,16 @@ paint, so nothing of its own is kept; the AO is baked.
 
 Not shipped, and why:
 - Concorde: the download has an airline's titles and tail stripes modelled
-  into the geometry (no repaint removes them).
+  into the geometry. Looked at again 2026-11-17: the titles and stripes are faces set INTO the
+  skin (`M_0102_RoyalBlue`, `Color_A01`), so keeping them as skin and fin closes the fin and
+  paints them away (models.py `keep`). Still not shipped, for another reason: in the game it is
+  worse than the game's own Concorde -- 9,600 triangles of flat-faced SketchUp, a wavy fin, a
+  faceted wing, the cabin windows open holes you see the grass through
+  (~/Desktop/irl-models-review/REJECTED-concorde-old-vs-download.png).
 - F-16: no type in the roster it would stand for.
-- Cessna 172 (the Skylark): looked at again for v75 and still not shipped.
-  The download is a work in progress ("Cessna 172 (WIP)"): one material, no
-  glazing to tell apart, so the Skylark's per-plane liveries (stripes,
-  registration) would come out as one flat paint and its windows as body.
-  And the Skylark is drawn by the game's oldest model (model.js), not the
-  fleet kit: it has no fleet bridge, fuselage profile or hidden layer for
-  real-models.js to wear a skin over (ref.mjs reads nothing from it), so
-  shipping it means new plumbing in the first-flight plane. Not clearly
-  better than the procedural Skylark, so it keeps its own.
+- Cessna 172 (the Skylark): turned down for v75 (one material, no glazing, no plumbing in the
+  civil builder's aeroplane). SHIPPED 2026-11-17: see "The light aeroplanes" below, which is
+  what it took to mend each of those.
 - ATR 72: no ATR in the roster (the Q400 is the turboprop).
 
 Batch 3 (2026-10-31): the fighters and the helicopters.
@@ -157,3 +157,54 @@ files fetched then and never precached).
 - Left out of the batch on purpose (BATCH-6-SCP.md): anything ripped from other
   games, gore, and the heavy containment chambers and keycards.
 
+Batch 9 (2026-11-17): the light aeroplanes (`lightplanes.py`; run time in
+`src/aircraft/real-light.js`, loaded only when the file arrives).
+
+    python3 tools/real-models/lightplanes.py skylark            # bake (Blender) and pack
+    python3 tools/real-models/lightplanes.py skylark --plain    # no Blender: no AO, not packed
+    python3 tools/real-models/lightplanes.py skylark --view /tmp/x_%.png
+
+- The Skylark 172 wears the inbox's "Cessna 172 (WIP)" (the Speedster too: it is drawn as a
+  Skylark in its own paint). What was wrong with the download, and what was done:
+  - ONE MATERIAL: sorted by shape instead -- fuselage left/right, wing (wings, tailplane,
+    struts), fin (cut along the line of the tail cone's top, so a scheme's tail colour ends on a
+    straight edge). No paint in the file. At run time it wears the built-in Skylark's OWN
+    materials, taken off the model it is worn over, so every scheme the hangar offers (stripes,
+    tail colour, registration, the glass that follows the paint) carries over with no new paint
+    code: the fuselage is mapped as civil-kit.js hull() maps its own (u along the body, v round
+    it from one straight middle line), everything else on the texture's plain band.
+  - NO GLAZING: the airframe is a closed thick-walled shell with an inner hull. The inner hull,
+    its firewall face and the aft bulkhead are removed; each window is then an open edge loop at
+    the back of its frame, closed with a pane (side windows flat; the windscreen and the rear
+    window ruled between their upper and lower edges). The cabin furniture goes: the game's glass
+    is opaque from outside.
+  - NO PLUMBING: `REAL_MODELS.skylark.light`; real-models.js hands it to real-light.js with its
+    own hooks (damage, the seat, the hold while programs compile), so the cockpit view, a crash,
+    the hangar, Low and a failed fetch behave as for every other real model.
+  - The game keeps what moves: its propeller (moved to the real nose), its undercarriage (the
+    file is scaled 0.95 and placed so the source's wheels are on the flight model's contact
+    points; the source's legs and spats are cut out and the holes capped) and its lamps (moved
+    to the real tips, tail and fin). The source's own ailerons, flaps, elevators and rudder are
+    separate pieces: each ships as its own node with its hinge line in `extras.light.surfaces`,
+    and turns by the built-in surface's angle.
+  - AO: `IFS_UV_ANGLE` (bake_ao_blender.py, default 60 as before) is 82 for it. At 60 this
+    faceted mesh unwrapped into hundreds of thumbnail islands whose shade bled into each other
+    at a distance (grey blotches on the wing and tail). The registration's patches are left out
+    of the bake (they cast a grey box under the letters).
+  - THE WINGS REACH THE FLIGHT MODEL'S WING-STRIKE POINTS (`wingFit`, 2026-11-17). At a 172's own
+    span the file was 10.4 m across and the strike points (types.js pointsFor: x 6.14, y 0.95)
+    were a metre outside each tip: a wing would have hit a tree through thin air. Outboard of
+    the cabin's side the wing, its struts, flaps and ailerons are stretched along the span
+    (x1.20) to 12.28 m and raised 0.19 m at the tip; hinges and lamp places are worked out
+    after the stretch, so they follow. The tips' undersides are 0.29 m under the strike points
+    (all the way up was 6.5 degrees of dihedral). The fuselage, cabin and tail are unstretched.
+  - Its tail ends 0.8 m aft of the built-in drawing's, and lower: the drawn tail would touch at
+    about 12 degrees nose-up on the wheels, the flight model's tail-strike point at 21.
+    Measured in the game with the stick held fully back through a take-off: the aeroplane
+    reaches 11.4 degrees on the ground and the drawn tail clears the runway by 0.11 m. The
+    strike point was left alone (moving it would make the trainer easier to crash).
+- Source maps awaiting a person's approval by digest: none. The Cessna download has no images.
+- Not shipped (looked at for this batch; BATCH-9.md in the inbox has the list and the reasons):
+  the ATR 72 and F-16 (no such type in the roster), the Harrier (the roster's 'harrier' is a
+  helicopter), and everything found on the account-free sources (Smithsonian, NASA, Poly Pizza,
+  OpenGameArt): toys, CC BY 3.0, or no type to stand for.

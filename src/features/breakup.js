@@ -3009,15 +3009,27 @@ function fxSeek(t) {
   if (t < 0) return;
   let at = 0;
   const ev = r.fx;
-  while (R.fxCursor < ev.length && ev[R.fxCursor].t <= t) {
-    const e = ev[R.fxCursor];
-    if (e.t - at > 1 / 60) {
-      stepFx(e.t - at);
-      at = e.t;
+  /*
+   * The effects draw their sparks' and dust's lives and speeds from Math.random (breakup/fx.js): sought
+   * twice to the same moment the dust was a different dust, and whether any of it was still in the air
+   * near its end a toss of a coin (the replay QA's "the same world at the same time", now and then). A
+   * seek deals them from the crash's own seed, as the wreck is (wreckSeek): the same time, the same world.
+   */
+  const dice = Math.random;
+  Math.random = seeded(((r.wreck && r.wreck.seed) || 1) ^ 0x2f6e2b1);
+  try {
+    while (R.fxCursor < ev.length && ev[R.fxCursor].t <= t) {
+      const e = ev[R.fxCursor];
+      if (e.t - at > 1 / 60) {
+        stepFx(e.t - at);
+        at = e.t;
+      }
+      fxEmitUpTo(e.t);
     }
-    fxEmitUpTo(e.t);
+    if (t - at > 1e-6) stepFx(t - at);
+  } finally {
+    Math.random = dice;
   }
-  if (t - at > 1e-6) stepFx(t - at);
 }
 
 /**

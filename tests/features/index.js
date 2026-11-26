@@ -129,6 +129,7 @@ import { check as airspace } from './airspace.browser.js';
 import { check as cockpitCam } from './cockpit-cam.browser.js';
 import { check as cockpitDress } from './cockpit-dress.browser.js';
 import { check as cockpitPlus } from './cockpit-plus.browser.js';
+import { check as cockpitDeep } from './cockpit-deep.browser.js';
 import { check as hudReadouts } from './hud-readouts.browser.js';
 import { check as realTime } from './real-time.browser.js';
 import { check as give } from './give.browser.js';
@@ -344,6 +345,7 @@ export const CHECKS = [
   { id: 'cockpit-cam', check: cockpitCam },
   { id: 'cockpit-dress', check: cockpitDress },
   { id: 'cockpit-plus', check: cockpitPlus },
+  { id: 'cockpit-deep', check: cockpitDeep },
   { id: 'hud-readouts', check: hudReadouts },
   { id: 'real-time', check: realTime },
   { id: 'give', check: give },

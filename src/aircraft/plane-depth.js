@@ -34,7 +34,7 @@
  * vertex, and every part sits inside the aeroplane's own outline.
  */
 import * as THREE from '../vendor/three.module.js';
-import { REAL_MODELS, realModelsOn } from './real-models.js';
+import { REAL_MODELS, realModelsOn, realSkinAside } from './real-models.js';
 import { airframeNormal } from '../render/textures.js';
 
 /** Not airframe: the look of a moment, or something that spins. */
@@ -1050,9 +1050,13 @@ export function deepen(model, type) {
   const ud = model && model.userData;
   if (!ud || ud.depth) return model;
   const id = (type && type.id) || 'unknown';
-  if (REAL_MODELS[id] && realModelsOn()) return model;
+  // (a light aeroplane's real skin -- the Skylark's -- is worn over a civil model that is still
+  // what the cockpit view, a crash and a Low parked aeroplane show: it keeps its depth, worked out
+  // with the skin stood aside, and what is hung on it goes under the skin with the rest)
+  if (REAL_MODELS[id] && !REAL_MODELS[id].light && realModelsOn()) return model;
   const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
   ud.depth = { ao: 0, relief: 0, parts: null, ms: 0, cached: false };
+  const skinBack = realSkinAside(model);
   try {
     model.updateMatrixWorld(true);
     const sv = survey(model);
@@ -1081,6 +1085,8 @@ export function deepen(model, type) {
     if (typeof ud.onRealSkin === 'function' && ud.depthParts) for (const p of ud.depthParts) ud.onRealSkin(p);
   } catch (e) {
     console.warn(`Plane depth: ${id} keeps its plain look.`, e);
+  } finally {
+    skinBack();
   }
   ud.depth.ms = typeof performance !== 'undefined' ? +(performance.now() - t0).toFixed(1) : 0;
   return model;

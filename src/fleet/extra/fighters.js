@@ -35,6 +35,7 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { addInstanced } from '../common.js';
+import { dressGear } from '../aircraft-combat.js';
 
 /* ------------------------------------------------------------------ *
  * Geometry helpers. All non-indexed with flat normals: these are hard-
@@ -701,9 +702,9 @@ const massimo = {
     [2.9, 1.0, 0.55, 0], [5.2, 0.95, 0.48, 0], [7.0, 0.85, 0.42, 0], [7.8, 0.75, 0.38, 0],
   ],
   wing: { rootX: 0.8, span: 4.0, rootZ: -4.0, rootY: -0.12, rootChord: 8.4, tipChord: 2.1, sweep: 6.3,
-    dihedral: -0.05, thickness: 0.32, tipThickness: 0.05, flaps: true, struts: false },
+    dihedral: -0.05, thickness: 0.32, tipThickness: 0.05, flaps: true, struts: false, chordSegments: 8 },
   tail: null,
-  fin: { x: 0.9, rootZ: 2.1, rootY: 0.35, height: 2.1, rootChord: 3.6, tipChord: 1.0, sweep: 2.4, mirror: true, thickness: 0.14 },
+  fin: { x: 0.9, rootZ: 2.1, rootY: 0.35, height: 2.1, rootChord: 3.6, tipChord: 1.0, sweep: 2.4, mirror: true, thickness: 0.14, chordSegments: 5 },
   canopy: { kind: 'bubble', z0: -8.3, z1: -4.6, width: 0.44, height: 0.5, baseY: 0.5 },
   gear: { nose: [0, -1.82, -5.6], main: [1.4, -1.72, 1.4], noseRadius: 0.28, mainRadius: 0.38, retractable: true, dualMain: false, doors: true },
   engines: [
@@ -714,6 +715,7 @@ const massimo = {
   decorate(ctx) {
     const { parts, materials: m, tube, box } = ctx;
     cantFins(ctx, 18);
+    dressGear(ctx, { lean: true });
     const flames = [];
     for (const s of [-1, 1]) {
       const side = s < 0 ? 'left' : 'right';

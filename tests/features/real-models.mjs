@@ -90,7 +90,7 @@ let totalBytes = 0;
 
 for (const id of IDS) {
   const def = R.REAL_MODELS[id];
-  if (def.heli) continue; // the helicopters: their own block below
+  if (def.heli || def.light) continue; // the helicopters and the light aeroplanes: their own blocks below
   const path = `assets/models/real/${def.file}`;
   ok(`${id}: ${path} is shipped`, existsSync(new URL(path, ROOT)));
   if (!existsSync(new URL(path, ROOT))) continue;
@@ -418,6 +418,204 @@ for (const id of IDS.filter((k) => R.REAL_MODELS[k].heli)) {
   m.userData.update(0.016, { crashed: false, controls: {} }, {});
   R.realModelInterior(m, false);
   ok(`${id}: ...until the flight is restarted (not crashed): the skin back on`, rm.on && rm.skin.visible);
+}
+
+/*
+ * THE LIGHT AEROPLANES (tools/real-models/lightplanes.py, real-light.js dressLight): the Skylark,
+ * worn over the civil builder's own. No paint in the file: it wears the built-in Skylark's own
+ * materials; the game's propeller, undercarriage and lamps stay; its control surfaces turn.
+ */
+const LIGHT_ROLES = ['skin_l', 'skin_r', 'wing', 'fin', 'glass', 'reg_l', 'reg_r', 'rudder', 'elevator_l', 'elevator_r', 'flap_l', 'flap_r', 'aileron_l', 'aileron_r'];
+for (const id of IDS.filter((k) => R.REAL_MODELS[k].light)) {
+  const def = R.REAL_MODELS[id];
+  const path = `assets/models/real/${def.file}`;
+  ok(`${id}: ${path} is shipped`, existsSync(new URL(path, ROOT)));
+  if (!existsSync(new URL(path, ROOT))) continue;
+  const buf = read(path);
+  const bytes = statSync(new URL(path, ROOT)).size;
+  totalBytes += bytes;
+  const j = glbJson(buf);
+  ok(`${id}: under 400 KB (a light aeroplane: well inside the airliners' 2-3 MB)`, bytes < 400 * 1024, `${(bytes / 1024).toFixed(0)} KB`);
+  const imgs = j.images || [];
+  ok(`${id}: packed, and its only image is the AO baked from its shape (KTX2), none PNG/JPEG/WebP`,
+    isPacked(j) && imgs.length === 1 && imgs[0].mimeType === 'image/ktx2' && /_ao_baked$/.test(imgs[0].name || '') && !/image\/(png|jpeg|webp)/.test(buf.toString('latin1')),
+    imgs.map((im) => `${im.name} ${im.mimeType}`).join(', '));
+  const texKeys = (j.materials || []).flatMap((m) => [...Object.keys(m.pbrMetallicRoughness || {}).filter((k) => /Texture$/.test(k)), ...['normalTexture', 'occlusionTexture', 'emissiveTexture'].filter((k) => m[k])]);
+  ok(`${id}: no colour, glow or source map: occlusion only, on the atlas's own UVs (2)`, texKeys.length > 0 && texKeys.every((k) => k === 'occlusionTexture') &&
+    (j.materials || []).map((m) => m.occlusionTexture).filter(Boolean).every((t) => t.texCoord === 2), [...new Set(texKeys)].join(', '));
+  ok(`${id}: no paint in the file (no COLOR_0, no TEXCOORD_0: the game's own Skylark paint goes on at run time)`,
+    (j.meshes || []).flatMap((m) => m.primitives).every((p) => p.attributes.COLOR_0 === undefined && p.attributes.TEXCOORD_0 === undefined));
+  const names = [...(j.materials || []).map((m) => m.name), ...(j.nodes || []).map((n) => n.name), ...(j.meshes || []).map((m) => m.name)].filter((n) => n !== undefined);
+  ok(`${id}: only its own part names`, names.every((n) => n === id || LIGHT_ROLES.includes(String(n).replace(/^rm_/, '').replace(/_\d+$/, ''))), [...new Set(names)].join(', '));
+  const extras = (j.nodes.find((n) => n.name === id) || {}).extras || {};
+  const LX = extras.light || {};
+  ok(`${id}: the CC BY credit is in the file`, extras.license === 'CC BY 4.0' && String(extras.credit).includes(def.url.split('/').pop()));
+  ok(`${id}: nothing in the file but its credit names a real maker or airline`, !REAL_NAMES.test(JSON.stringify({ ...j, nodes: j.nodes.map((n) => (n.extras ? { ...n, extras: { ...n.extras, credit: '' } } : n)) })));
+  const author = def.author.split(' (')[0];
+  ok(`${id}: credited on the Credits screen and in LICENSES.md`, credits.includes(author) && credits.includes(def.url.split('/').pop()) && licences.includes(def.file) && licences.includes(author));
+  const parsed = await parseAny(buf);
+  const roles = new Set();
+  parsed.scene.traverse((o) => { if (o.isMesh) roles.add(o.parent && o.parent.name !== id ? o.parent.name : o.name); });
+  ok(`${id}: every role is there (fuselage sides, wing, fin, glass, the label patches, seven control surfaces)`, LIGHT_ROLES.every((r) => roles.has(r)), LIGHT_ROLES.filter((r) => !roles.has(r)).join(', '));
+  const box = new THREE.Box3().setFromObject(parsed.scene);
+  const type = T.getAircraft(id);
+  const span = box.max.x - box.min.x;
+  const len = box.max.z - box.min.z;
+  // The wings reach the flight model's wing-strike points (lightplanes.py wingFit), so a tip that
+  // hits a tree or the ground is the tip that is drawn; the fuselage is a 172's own length.
+  const hard = T.specFor(id).hardPoints;
+  const strikeR = hard.find((h) => h.part === 'rightWing').pos;
+  const tipLow = (() => { let lo = Infinity; const v = new THREE.Vector3(); parsed.scene.updateMatrixWorld(true); parsed.scene.traverse((o) => { if (!o.isMesh) return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); if (v.x > box.max.x - 0.15) lo = Math.min(lo, v.y); } }); return lo; })();
+  ok(`${id}: the drawn wing tips are the flight model's wing-strike points (span within 3 cm a side)`, Math.abs(box.max.x - strikeR.x) < 0.03 && Math.abs(box.min.x + strikeR.x) < 0.03, `tips ${box.min.x.toFixed(2)}..${box.max.x.toFixed(2)}, strike points +-${strikeR.x.toFixed(2)}`);
+  ok(`${id}: ...and no more than 0.35 m under them (the tip's underside against the strike point's height)`, strikeR.y - tipLow >= -0.02 && strikeR.y - tipLow < 0.35, `tip underside ${tipLow.toFixed(2)}, strike point ${strikeR.y.toFixed(2)}`);
+  ok(`${id}: a 172's own fuselage (7.85 m without its spinner, at the file's 0.95: within 3%)`, Math.abs(len / (7.85 * 0.95) - 1) < 0.03, `${len.toFixed(2)} m`);
+  ok(`${id}: inside the game's own plan (the stands it is parked on fit it)`, span <= type.plan.span && box.min.z >= type.plan.nose - 0.05, `span ${span.toFixed(2)} of ${type.plan.span}, nose ${box.min.z.toFixed(2)} of ${type.plan.nose}`);
+  const m = A.createAircraftModel({ type, realModel: true, livery: L.schemeFor(type, 'house') });
+  const contacts = m.userData.parts.contacts;
+  const ground = Math.min(...contacts.map((c) => c.y));
+  ok(`${id}: nothing of it below the game's wheels`, box.min.y > ground, `${box.min.y.toFixed(2)} against ${ground}`);
+  // Placed on the game's undercarriage: where the source's own wheels stood is where the flight model's contacts are.
+  const wheelOff = (LX.wheels || []).map((w) => Math.min(...contacts.map((c) => Math.hypot(Math.abs(w[0]) < 0.1 ? c.x : 0, c.z - w[2]))));
+  ok(`${id}: the real wheels' stations are the flight model's contact points (fore and aft, within 6 cm)`, wheelOff.length === 3 && wheelOff.every((d) => d < 0.06), wheelOff.map((d) => d.toFixed(3)).join(' '));
+  ok(`${id}: ...and their tyres stood on the same ground (within 8 cm: the game's legs reach the real belly)`, (LX.wheels || []).every((w) => Math.abs(w[1] - ground) < 0.08), `${(LX.wheels || []).map((w) => w[1]).join(' ')} against ${contacts.map((c) => c.y).join(' ')}`);
+  await R.loadRealModel(id);
+  const rm = m.userData.realModel;
+  ok(`${id}: the skin goes on over the civil model`, !!(rm && rm.on && rm.skin && rm.skin.parent === m && m.userData.realSkin === rm.skin), rm ? rm.state : 'none');
+  if (!rm || !rm.skin) continue;
+  const keptHidden = rm.hidden.some(([o]) => { for (let n = o; n; n = n.parent) if (/^(propeller|main gear|nose gear)$/.test(n.name)) return true; return false; });
+  ok(`${id}: its own propeller and undercarriage stay in view, the rest of its outside hidden`, !keptHidden && rm.hidden.length > 10 && rm.hidden.every(([o]) => o.layers.mask === (1 << 31) >>> 0), `${rm.hidden.length} hidden`);
+  const hull = m.getObjectByName('fuselage');
+  const skinMats = {};
+  let uvOk = true;
+  let skinV = [1, 0];
+  let regUv = [1, 0, 1, 0];
+  rm.skin.traverse((o) => {
+    if (!o.isMesh) return;
+    const role = o.parent && o.parent.name && !/hinge$/.test(o.parent.name) && o.parent !== rm.skin ? o.parent.name : o.name;
+    skinMats[role] = o.material;
+    const uv = o.geometry.attributes.uv;
+    if (!uv || uv.count !== o.geometry.attributes.position.count) uvOk = false;
+    else if (/^skin_/.test(role)) for (let i = 0; i < uv.count; i++) { skinV[0] = Math.min(skinV[0], uv.getY(i)); skinV[1] = Math.max(skinV[1], uv.getY(i)); }
+    else if (/^reg_/.test(role)) for (let i = 0; i < uv.count; i++) { regUv = [Math.min(regUv[0], uv.getX(i)), Math.max(regUv[1], uv.getX(i)), Math.min(regUv[2], uv.getY(i)), Math.max(regUv[3], uv.getY(i))]; }
+  });
+  ok(`${id}: every part is mapped for the game's paint (uv), the fuselage round from keel (0) to roof (1)`, uvOk && skinV[0] >= 0 && skinV[0] < 0.1 && skinV[1] <= 1 && skinV[1] > 0.9, skinV.map((v) => v.toFixed(2)).join('..'));
+  ok(`${id}: the registration's patches take the whole label once (0..1 both ways)`, Math.abs(regUv[0]) < 0.01 && Math.abs(regUv[1] - 1) < 0.01 && Math.abs(regUv[2]) < 0.01 && Math.abs(regUv[3] - 1) < 0.01, regUv.map((v) => v.toFixed(2)).join(' '));
+  const sameMap = (a, b) => !!a && !!b && a.map === b.map && a.color.equals(b.color);
+  ok(`${id}: it wears the built-in Skylark's own paint and glass (the same stripes, whatever the scheme)`,
+    sameMap(skinMats.skin_l, hull.material[0]) && sameMap(skinMats.skin_r, hull.material[0]) && sameMap(skinMats.wing, hull.material[0]) && skinMats.glass === hull.material[1] && !!hull.material[0].map);
+  const reg = m.getObjectByName('Airframe registration');
+  ok(`${id}: the game's own registration on its tail cone`, !!reg && skinMats.reg_l === reg.material && skinMats.reg_r === reg.material);
+  const prop = m.getObjectByName('propeller');
+  const hubNow = m.worldToLocal(m.userData.parts.props[0].spin.getWorldPosition(new THREE.Vector3()));
+  ok(`${id}: the game's propeller on the real nose`, hubNow.distanceTo(new THREE.Vector3(...LX.hub)) < 1e-4, hubNow.toArray().map((v) => v.toFixed(2)).join(' '));
+  const lamps = m.userData.parts.lamps;
+  ok(`${id}: the lamps on the real wing tips, tail and fin`, Math.abs(lamps.navL.position.x + LX.lamps.tip[0]) < 1e-6 && Math.abs(lamps.navR.position.x - LX.lamps.tip[0]) < 1e-6 &&
+    lamps.navL.position.x > box.min.x - 0.01 && lamps.tail.position.distanceTo(new THREE.Vector3(...LX.lamps.tail)) < 1e-6 && lamps.beacon.position.distanceTo(new THREE.Vector3(...LX.lamps.beacon)) < 1e-6);
+  // The control surfaces turn with the built-in ones, about their own hinges.
+  for (let i = 0; i < 120; i++) m.userData.update(1 / 60, { controls: { pitch: 1, roll: 1, yaw: 1 }, pitch: 1, roll: 1, yaw: 1, flaps: 1, engineOn: true, rpm: 0.5, onGround: false, agl: 100 }, {});
+  const turned = (rm.turns || []).map((t) => [t.pivot.name, 2 * Math.acos(Math.min(1, Math.abs(t.pivot.quaternion.w))), Math.abs(t.src.userData.angle || 0)]);
+  ok(`${id}: all seven control surfaces turn, each by the built-in surface's own angle`, turned.length === 7 && turned.every(([, a, b]) => b > 0.1 && Math.abs(a - b) < 1e-3), turned.map(([n, a]) => `${n.replace(' hinge', '')} ${a.toFixed(2)}`).join(', '));
+  {
+    // each surface's hinge lies on the surface itself (its leading edge), and the surface is on the airframe
+    const bad = [];
+    for (const t of rm.turns || []) {
+      const b = new THREE.Box3().setFromObject(t.pivot.children[0]);
+      t.pivot.quaternion.identity();
+      t.pivot.updateMatrixWorld(true);
+      const b0 = new THREE.Box3().setFromObject(t.pivot.children[0]).expandByScalar(0.03);
+      if (!b0.containsPoint(t.pivot.getWorldPosition(new THREE.Vector3()))) bad.push(t.pivot.name);
+      void b;
+    }
+    ok(`${id}: every hinge is on its own surface`, bad.length === 0, bad.join(', '));
+  }
+  // An up-elevator's trailing edge rises; a right roll raises the right aileron's and lowers the left's.
+  {
+    const te = (name) => {
+      const t = rm.turns.find((q) => q.pivot.name === `${name} hinge`);
+      t.pivot.updateMatrixWorld(true);
+      const b = new THREE.Box3();
+      const pos = t.pivot.children[0].isMesh ? t.pivot.children[0] : t.pivot.children[0].children[0];
+      let best = null;
+      const v = new THREE.Vector3();
+      const p = pos.geometry.attributes.position;
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(pos.matrixWorld); m.worldToLocal(v); if (!best || v.z > best.z) best = v.clone(); }
+      void b;
+      return best.y;
+    };
+    const at = (c) => { for (let i = 0; i < 200; i++) m.userData.update(1 / 60, { controls: c, ...c, flaps: 0, engineOn: true, rpm: 0.5, onGround: false, agl: 100 }, {}); return { aL: te('aileron_l'), aR: te('aileron_r'), e: te('elevator_l'), f: te('flap_l') }; };
+    const n0 = at({ pitch: 0, roll: 0, yaw: 0 });
+    const up = at({ pitch: 1, roll: 0, yaw: 0 });
+    const rr = at({ pitch: 0, roll: 1, yaw: 0 });
+    const proc = (kind) => m.userData.parts.surfaces.find((q) => q.kind === kind);
+    // (the sense is the built-in model's: checked against ITS trailing edges, not assumed)
+    const procTe = (kind) => { const o = proc(kind).obj; o.updateMatrixWorld(true); const g = o.children[0]; const p = g.geometry.attributes.position; const v = new THREE.Vector3(); let best = null; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(g.matrixWorld); m.worldToLocal(v); if (!best || v.z > best.z) best = v.clone(); } return best.y; };
+    for (let i = 0; i < 200; i++) m.userData.update(1 / 60, { controls: { pitch: 0, roll: 0, yaw: 0 }, pitch: 0, roll: 0, yaw: 0, flaps: 0 }, {});
+    const p0 = procTe('aileronL');
+    for (let i = 0; i < 200; i++) m.userData.update(1 / 60, { controls: { pitch: 0, roll: 1, yaw: 0 }, pitch: 0, roll: 1, yaw: 0, flaps: 0 }, {});
+    const p1 = procTe('aileronL');
+    ok(`${id}: the ailerons go opposite ways, the left one the way the built-in left aileron goes`, (rr.aL - n0.aL) * (rr.aR - n0.aR) < 0 && (rr.aL - n0.aL) * (p1 - p0) > 0, `left ${(rr.aL - n0.aL).toFixed(3)}, right ${(rr.aR - n0.aR).toFixed(3)}, built-in left ${(p1 - p0).toFixed(3)}`);
+    ok(`${id}: the elevator moves with the stick`, Math.abs(up.e - n0.e) > 0.03, (up.e - n0.e).toFixed(3));
+  }
+  R.realModelInterior(m, true);
+  ok(`${id}: from the seat, the civil model whole again (propeller and lamps home too)`, !rm.on && !rm.skin.visible && Math.abs(prop.position.z - LX.hub[2]) > 0.3 && lamps.navR.position.distanceTo(new THREE.Vector3(...LX.lamps.tip)) > 0.1 && lamps.beacon.position.distanceTo(new THREE.Vector3(...LX.lamps.beacon)) > 0.3 && rm.hidden.every(([o]) => o.layers.mask !== (1 << 31) >>> 0));
+  R.realModelInterior(m, false);
+  m.userData.update(0.016, { crashed: true, controls: {} }, {});
+  ok(`${id}: a crash hands it back to the civil model`, !rm.on && !rm.skin.visible);
+  R.realModelInterior(m, false);
+  ok(`${id}: ...and stays the civil model through the per-frame seat check`, !rm.on && !rm.skin.visible);
+  m.userData.update(0.016, { crashed: false, controls: {} }, {});
+  R.realModelInterior(m, false);
+  ok(`${id}: ...until the flight is restarted (not crashed): the skin back on`, rm.on && rm.skin.visible);
+  // PLANE DEPTH under the skin (plane-depth.js: the built-in Skylark keeps its shade and small
+  // parts for the cockpit view and a crash): worked out with the skin stood aside, what it hangs
+  // on the built-in model hidden with the rest, and nothing of it on the skin itself.
+  {
+    const PD = await import(SRC + 'aircraft/plane-depth.js');
+    const m5 = A.createAircraftModel({ type, realModel: true, livery: L.schemeFor(type, 'house') });
+    const rm5 = m5.userData.realModel;
+    const before = rm5 ? rm5.hidden.length : 0;
+    delete m5.userData.depth;
+    PD.deepen(m5, type);
+    const parts = [];
+    for (const g of m5.userData.depthParts || []) g.traverse((o) => { if (o.isMesh) parts.push(o); });
+    let onSkin = 0;
+    if (rm5 && rm5.skin) rm5.skin.traverse((o) => { if (o.isMesh && o.geometry.attributes.depthAO) onSkin++; });
+    const all = new Set((rm5 ? rm5.hidden : []).map(([o]) => o));
+    ok(`${id}: the built-in model keeps its depth under the skin (shade worked out, ${parts.length} small-part meshes hung)`, !!rm5 && rm5.on && !!m5.userData.depth && m5.userData.depth.ao > 0 && parts.length > 0, JSON.stringify(m5.userData.depth));
+    ok(`${id}: ...those parts go under the skin with the rest, and the skin itself is left alone`, parts.every((o) => all.has(o) && o.layers.mask === (1 << 31) >>> 0) && rm5.hidden.length > before && onSkin === 0 && rm5.skin.visible,
+      `${rm5 ? rm5.hidden.length : 0} hidden (was ${before}), ${onSkin} skin meshes touched`);
+    R.realModelInterior(m5, true);
+    ok(`${id}: ...and are back in view from the seat`, parts.every((o) => o.layers.mask !== (1 << 31) >>> 0));
+    R.realModelInterior(m5, false);
+  }
+  // Another scheme: the fin in the scheme's tail colour, the body in its own.
+  {
+    const scheme = L.LIVERIES.find((l) => l.tail && !l.house);
+    const m2 = A.createAircraftModel({ type, realModel: true, livery: L.schemeFor ? L.schemeFor(type, scheme.id) : scheme });
+    const rm2 = m2.userData.realModel;
+    const mats2 = {};
+    if (rm2 && rm2.skin) rm2.skin.traverse((o) => { if (o.isMesh) mats2[o.parent && o.parent.name && !/hinge$/.test(o.parent.name) && o.parent !== rm2.skin ? o.parent.name : o.name] = o.material; });
+    const rud = m2.userData.parts.surfaces.find((q) => q.kind === 'rudder').obj.children.find((c) => c.isMesh).material;
+    const hull2 = m2.getObjectByName('fuselage');
+    ok(`${id}: in another scheme (${scheme.id}) the fin and rudder wear its tail colour, the body its own paint`, !!rm2 && rm2.on && sameMap(mats2.fin, rud) && sameMap(mats2.rudder, rud) && sameMap(mats2.skin_l, hull2.material[0]) && !mats2.fin.color.equals(mats2.skin_l.color));
+  }
+  // The Speedster is drawn as a Skylark in its own paint (model-adapter.js variantOf), so it wears
+  // the same airframe in its own colours; the Petrel on floats is its own build and keeps it.
+  {
+    const sp = T.getAircraft('speedster');
+    if (sp && sp.id === 'speedster') {
+      const m3 = A.createAircraftModel({ type: sp, realModel: true });
+      const rm3 = m3.userData.realModel;
+      let body3 = null;
+      if (rm3 && rm3.skin) rm3.skin.traverse((o) => { if (o.isMesh && o.parent && o.parent.name === 'skin_l') body3 = o.material; });
+      ok(`${id}: the Speedster (a Skylark in racing paint) wears it too, in its own paint`, !!rm3 && rm3.on && !!body3 && sameMap(body3, m3.getObjectByName('fuselage').material[0]) && body3.map !== skinMats.skin_l.map);
+    }
+    const pe = T.getAircraft('petrel');
+    if (pe && pe.id === 'petrel') {
+      const m4 = A.createAircraftModel({ type: pe, realModel: true });
+      ok(`${id}: the ${pe.name} keeps its own model`, !m4.userData.realModel && !m4.getObjectByName('Real model'));
+    }
+  }
 }
 
 if (IDS.includes('a10')) {

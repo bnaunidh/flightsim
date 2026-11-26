@@ -258,36 +258,53 @@ const sheetFrag = /* glsl */ `
     vec2 F = vF;
     float K = vK;
     float thr = vThr;
+    float len = length(vRay);
     #ifdef DECK_FINE
       /*
-       * Each pixel of a sheet samples a little up or down its own ray: a ray
-       * march's jitter, which breaks up the rings where the sheets meet a
-       * slope. The fine billows do it close to, the screen dither far off,
-       * where the mipmaps have averaged the billows away. Neither moves
-       * from frame to frame, so it cannot flicker.
+       * A sheet stands for the slab of air up to the next one, and the eye's
+       * ray runs some metres across the field while it is in there: far off
+       * and low down, (kilometres). A sample at one point of that drew every
+       * sheet's own edge, a comb of teeth that a screen dither then made into
+       * dots. So the field is read no finer than the run (the mip), at its
+       * two ends (a slab's width either way, so neighbours overlap), and the
+       * cover is the mean between. No dither: nothing here depends on which
+       * pixel it is.
        */
       float f = texture2D(uDetail, vF / ${(DETAIL_SIZE / 3.7).toFixed(2)}).r;
-      float j = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5;
-      j = ((f - 0.5) * 1.0 + j * 0.65) * vGap;
-      K = clamp(vK + j, 0.0, 1.0);
-      F += vRay.xz * (K - vK) * (uSpan.y - uSpan.x) / max(abs(vRay.y), length(vRay) * 0.1) * sign(vRay.y);
-      float js = K * K * (3.0 - 2.0 * K);
-      thr = 1.0 - uShape.x * (uShape.y + (1.0 - uShape.y) * js);
+      vec2 run = vRay.xz / max(abs(vRay.y), len * 0.1) * (uSpan.y - uSpan.x) * vGap;
+      float grain = max(length(run) * 0.5, max(length(dFdx(vF)), length(dFdy(vF))));
+      float lod = log2(max(1.0, grain / ${(DETAIL_SIZE / DETAIL_N).toFixed(1)}));
+      vec2 F0 = F - run;
+      vec2 F1 = F + run;
+      float lodM = log2(max(1.0, grain / ${(FIELD_SIZE / MACRO_N).toFixed(1)}));
+      float m0 = textureLod(uMacro, F0 / ${FIELD_SIZE.toFixed(1)}, lodM).r;
+      float m = textureLod(uMacro, F1 / ${FIELD_SIZE.toFixed(1)}, lodM).r;
+      float b0 = textureLod(uDetail, F0 / ${DETAIL_SIZE.toFixed(1)}, lod).r;
+      float b = textureLod(uDetail, F1 / ${DETAIL_SIZE.toFixed(1)}, lod).r;
+      // (The threshold falls by about this much over the slab too.)
+      float wide = abs(m - m0 + (b - b0) * ${DETAIL_AMP.toFixed(3)}) + vGap * 1.5 * uShape.x * (1.0 - uShape.y) * 0.5;
+      m = 0.5 * (m + m0);
+      b = 0.5 * (b + b0);
+      float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)} + (f - 0.5) * 0.09 * exp2(-lod);
+      float body = smoothstep(thr - wide * 0.5, thr + vEdge + wide * 0.5, v);
+    #else
+      float m = texture2D(uMacro, F / ${FIELD_SIZE.toFixed(1)}).r;
+      float b = texture2D(uDetail, F / ${DETAIL_SIZE.toFixed(1)}).r;
+      float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)};
+      float body = smoothstep(thr, thr + vEdge, v);
     #endif
-    float m = texture2D(uMacro, F / ${FIELD_SIZE.toFixed(1)}).r;
-    float b = texture2D(uDetail, F / ${DETAIL_SIZE.toFixed(1)}).r;
-    float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)};
-    #ifdef DECK_FINE
-      v += (f - 0.5) * 0.09;
-    #endif
-    float body = smoothstep(thr, thr + vEdge, v);
     if (body <= 0.0) discard;
     float inner = 1.0 - clamp((v - (1.0 - uShape.x)) / clamp(uShape.x, 0.04, 0.3), 0.0, 1.0);
     float top = 1.0 - inner * inner * 0.18 - b * 0.08;
     float rho = vRho * body * (1.0 - smoothstep(top - vSoft, top, K));
     if (rho < 0.004) discard;
-    float len = length(vRay);
-    float a = 1.0 - exp(-rho * uSpan.w * len / max(abs(vRay.y), len * 0.35));
+    float path = uSpan.w * len / max(abs(vRay.y), len * 0.35);
+    #ifdef DECK_FINE
+      // (The cover is how much of the slab is cloud, so it scales what the cloud hides: inside the exponent it would be a hard edge again.)
+      float a = body * (1.0 - exp(-rho / body * path));
+    #else
+      float a = 1.0 - exp(-rho * path);
+    #endif
     a *= smoothstep(uNear.x, uNear.y, len) * (1.0 - smoothstep(0.74, 0.98, len / uSpan.z)) * (1.0 - uVeil * 0.8);
     // The thickness of cloud over this point: its light has come through that.
     float sub = clamp((top - K) * 3.0, 0.0, 1.0);

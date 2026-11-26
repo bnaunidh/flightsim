@@ -39,6 +39,7 @@ import { airportLayout, NOSE_STOP, landsideLevel } from './airport-layout.js';
 import { OFFICE_TILE, officeFloors } from './airport.js';
 import { Batch, vcMaterial, instanced, glowPoints, canvas, canvasTexture, trs, trse, yawOf, bakeModel, layer } from './airport-kit.js';
 import * as V from './airport-vehicles.js';
+import { airportVehicleGeometry } from '../features/ambient/car-models.js';
 import { FOOT as V_FOOT } from './vehicle-footprints.js';
 import { wearRealVehicle } from '../aircraft/real-models.js';
 import { blinkLevel } from '../render/flash-safety.js';
@@ -445,7 +446,8 @@ const KINDS = {
   cart: { geo: V.baggageCartGeometry, colour: true },
   gpu: { geo: V.gpuGeometry },
   cone: { geo: V.coneGeometry, cast: false },
-  followMe: { geo: V.followMeGeometry },
+  // (Not at Low: car-models.js's van, dressed as the follow-me.)
+  followMe: { geo: (quality) => (quality === 'low' ? null : airportVehicleGeometry('followMe')) || V.followMeGeometry() },
 };
 
 /** How fast the spare crew drives out to you, m/s: 29 km/h, brisk for an apron. */
@@ -1619,7 +1621,7 @@ export class Apron {
     for (const [kind, def] of Object.entries(KINDS)) {
       const list = this.slots[kind];
       if (!list.length) continue;
-      const geo = def.geo();
+      const geo = def.geo(this.quality);
       const mat = def.mat === 'hose' ? M.hose : M.vehicle;
       const m = instanced(geo, mat, list.length, { name: `ground:${kind}`, cast: def.cast !== false });
       // REAL MODELS: the tug, the baggage tractor and the carts in their real shapes, when that file is here (aircraft/real-models.js).

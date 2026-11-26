@@ -365,6 +365,24 @@ export function glowPoints(positions, colors, size, { opacity = 0.85, name = 'gl
     blending: THREE.AdditiveBlending,
     sizeAttenuation: true,
   });
+  /*
+   * A halo is a light in the air, but its centre sits on the lamp, a few
+   * centimetres off the pavement, so the ground in front of it cut every one
+   * in half: a row of half discs down the runway at night. The halo is drawn
+   * nearer the eye by just enough that the ground under its lower edge is
+   * behind it: from low down (taxiing, the flare) that is a good part of the
+   * way, from the approach almost nothing. (Its size stays the size it has at
+   * the lamp.)
+   */
+  const r = (size * 0.74).toFixed(2);
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <project_vertex>', `#include <project_vertex>
+  float glowD = length(mvPosition.xyz);
+  float glowUp = max(0.0, cameraPosition.y - (modelMatrix * vec4(transformed, 1.0)).y);
+  float glowPull = min(glowD * 0.6, glowD * ${r} / (glowUp + ${r}) + ${r} * 0.5);
+  gl_Position = projectionMatrix * vec4(mvPosition.xyz * ((glowD - glowPull) / glowD), 1.0);`);
+  };
+  mat.customProgramCacheKey = () => 'glow-pull-' + r;
   const p = new THREE.Points(g, mat);
   p.name = name;
   p.frustumCulled = false;

@@ -22,6 +22,7 @@ import {
 import { cloudShadow, CLOUD_SHADE_GLSL } from './clouds.js';
 import { RENDER_ORIGIN } from '../render/render-origin.js';
 import { SNOW_COVER } from '../render/surfaces.js';
+import { landClimate, landCover, landGlsl, LAND_FRAG_COMMON } from './land-look.js';
 
 /**
  * Airport geometry. Heading 090 means the runway points east (+X).
@@ -2361,12 +2362,23 @@ export function setPavedExtra(fn) {
   pavedExtra = typeof fn === 'function' ? fn : null;
 }
 
+/** How much of the land at (x, z) is kept open (0..1): the airfield, made ground, the approach lanes. What landCover wants. */
+export function openAt(x, z) {
+  const f = FLATS.length ? flatAt(x, z) : null;
+  if (f && f.clear !== false) return 1;
+  const lane = (1 - smoothstep(CORRIDOR.halfWidth - 60, CORRIDOR.halfWidth + 60, Math.abs(z))) * (Math.abs(x) < CORRIDOR.length ? 1 : 0);
+  return Math.max(padWeight(x, z) > 0 ? 1 : 0, lane);
+}
+
 function buildChunk(centerX, centerZ, size, segments, materialFactory) {
   const geo = new THREE.PlaneGeometry(size, size, segments, segments);
   geo.rotateX(-Math.PI / 2);
   const pos = geo.attributes.position;
   const count = pos.count;
   const blend = new Float32Array(count * 3);
+  const climate = landClimate(MAP);
+  const land = climate === null ? null : new Float32Array(count * 3);
+  const cover = [0, 0, 0];
   const arr = pos.array;
 
   // Pass 1: sample the height once per vertex. PlaneGeometry lays vertices out
@@ -2410,9 +2422,14 @@ function buildChunk(centerX, centerZ, size, segments, materialFactory) {
       blend[i * 3] = sand / sum;
       blend[i * 3 + 1] = grass / sum;
       blend[i * 3 + 2] = rock / sum;
+      if (land) {
+        landCover(x, z, h, slope, climate, openAt(x, z), cover);
+        land.set(cover, i * 3);
+      }
     }
   }
 
+  if (land) geo.setAttribute('aLand', new THREE.BufferAttribute(land, 3));
   geo.setAttribute('aBlend', new THREE.BufferAttribute(blend, 3));
   geo.computeVertexNormals();
 
@@ -2502,7 +2519,7 @@ export function seaCut(renderer, scene, camera) {
  * Terrain material: three procedural textures blended per-vertex by
  * height + slope, with a low-frequency tint to hide the tiling.
  */
-export function makeTerrainMaterial(quality = 'high') {
+export function makeTerrainMaterial(quality = 'high', climate = null) {
   const rich = quality !== 'low';
   const grass = grassTexture();
   const sand = sandTexture();
@@ -2610,6 +2627,7 @@ export function makeTerrainMaterial(quality = 'high') {
         blended.rgb *= mix(0.88, 1.10, tint2);
         // Warm the low ground and cool the high ground very slightly.
         blended.rgb *= mix(vec3(1.03, 1.0, 0.94), vec3(0.95, 0.99, 1.05), vBlend.z);
+        /*LAND*/
         // Wet sand. The terrain grid is tens of metres across, so where nearly
         // flat land crosses sea level the waterline lands on polygon edges and
         // reads as a hard staircase from the air. Fading the last few metres
@@ -2628,6 +2646,15 @@ export function makeTerrainMaterial(quality = 'high') {
         diffuseColor *= blended;
         `
       );
+    if (climate !== null) {
+      shader.uniforms.uRenderOrigin = RENDER_ORIGIN;
+      shader.vertexShader = shader.vertexShader
+        .replace('attribute vec3 aBlend;', `attribute vec3 aBlend;\nattribute vec3 aLand;\nvarying vec3 vLand;\nvarying vec2 vLandXZ;${rich ? '' : '\nuniform vec2 uRenderOrigin;'}`)
+        .replace('vBlend = aBlend;', 'vBlend = aBlend;\n  vLand = aLand;\n  vLandXZ = (modelMatrix * vec4(position, 1.0)).xz + uRenderOrigin;');
+      shader.fragmentShader = shader.fragmentShader
+        .replace('uniform float uSeaCut;', 'uniform float uSeaCut;' + LAND_FRAG_COMMON)
+        .replace('/*LAND*/', landGlsl(climate, rich));
+    }
     if (rich) {
       // The shared uniform objects (both textures, the mix, the drift): one update reaches every chunk.
       Object.assign(shader.uniforms, cloudShadow.uniforms);
@@ -2646,7 +2673,7 @@ export function makeTerrainMaterial(quality = 'high') {
     }
   };
   // Low and the richer tiers patch different shaders from this one function.
-  mat.customProgramCacheKey = () => (rich ? 'terrain-rich' : 'terrain');
+  mat.customProgramCacheKey = () => (rich ? 'terrain-rich' : 'terrain') + (climate === null ? '' : climate);
   return mat;
 }
 
@@ -2654,7 +2681,7 @@ export function createTerrain(scene, quality = 'high') {
   const group = new THREE.Group();
   group.name = 'terrain';
   const detail = quality === 'low' ? 0.55 : quality === 'medium' ? 0.78 : quality === 'ultra' ? 1.4 : 1;
-  const mat = makeTerrainMaterial(quality);
+  const mat = makeTerrainMaterial(quality, landClimate(MAP));
   const factory = () => mat;
 
   for (const c of MAP.chunks) {

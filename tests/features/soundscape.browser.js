@@ -167,6 +167,42 @@ export async function check(sim, r, say = () => {}) {
     const wet = await tail(false);
     const dry = await tail(true);
     ok('reverb: a short sound far off leaves a tail', wet > dry + 8, `0.3-1.1 s after: ${wet} dB with, ${dry} dB on Low (no reverb)`);
+    // ...that dies away. The combs' low-passes peaked above 1 (a biquad's Q is in dB), so every comb
+    // grew at 2.6 kHz by about 10 dB a second and rang up to full scale behind every outside view.
+    {
+      const { combReverb } = await import('../../src/features/soundscape/layers.js');
+      const run = async (feed) => {
+        const ctx = new OfflineAudioContext(1, 44100 * 4, 44100);
+        const rv = combReverb(ctx);
+        rv.output.connect(ctx.destination);
+        const src = feed(ctx);
+        src.connect(rv.input);
+        src.start();
+        const d = (await ctx.startRendering()).getChannelData(0);
+        const seg = (a, b) => {
+          let e = 0;
+          for (let i = a * 44100; i < b * 44100; i++) e += d[i] * d[i];
+          return 10 * Math.log10(e / ((b - a) * 44100) + 1e-30);
+        };
+        return [seg(0, 0.5), seg(3, 4)];
+      };
+      const imp = await run((ctx) => {
+        const b = ctx.createBuffer(1, 128, 44100);
+        b.getChannelData(0)[0] = 1;
+        const x = ctx.createBufferSource();
+        x.buffer = b;
+        return x;
+      });
+      ok('reverb: an impulse dies away (60 dB and more in 3 s), it never grows', imp[1] < imp[0] - 60, `${imp[0].toFixed(1)} dB in the first half second, ${imp[1].toFixed(1)} dB at 3-4 s`);
+      const tone = await run((ctx) => {
+        const o = ctx.createOscillator();
+        o.frequency.value = 2600;
+        return o;
+      });
+      // A full-scale sine is -3 dB RMS; at a comb's resonance the reverb may give back a little more, but
+      // it must settle (before: +18 dB at 2-3 s and +30 dB at 3-4 s, still climbing).
+      ok('reverb: a steady tone at its old ringing frequency settles, within 6 dB of what went in', Math.abs(tone[1] - tone[0]) < 1.5 && tone[1] < 3, `${tone[0].toFixed(1)} dB then ${tone[1].toFixed(1)} dB for a full-scale 2.6 kHz sine in`);
+    }
     const { groundEcho } = await import('../../src/features/soundscape/maths.js');
     const over = { near: false, dist: 58, horiz: 0, acAgl: 60, earAgl: 1.7, surface: 'paved', cos: 0 };
     const want = groundEcho(0, 60, 1.7, 'paved');
@@ -371,7 +407,12 @@ export async function check(sim, r, say = () => {}) {
     } });
     const mb = measure(base.data, base.rate, 2, 4);
     const mp = measure(parked.data, parked.rate, 2, 4);
+    // The two renders draw the same seeded noise (sound-lab.js), so this is the soundscape's own share,
+    // not two random noises compared: unseeded, renders wandered by 0.06 dB RMS and 0.3 was a 3-sigma coin.
+    let peakDiff = 0;
+    for (let i = 2 * base.rate; i < 4 * base.rate; i++) peakDiff = Math.max(peakDiff, Math.abs(base.data[i] - parked.data[i]));
     ok('parked (muted): the soundscape adds nothing', Math.abs(mb.rms - mp.rms) < 0.3 && parked.S.parked, `${mb.rms} first-load, ${mp.rms} parked`);
+    ok('parked (muted): ...not a sample of it: the same render, to the bit', peakDiff < 1e-6, `largest difference ${peakDiff.toExponential(2)}`);
     const hushed = await scene({ family: 'narrow', ac: { rpm: 0.7, controls: THROTTLE(0.7), airspeed: 120, ias: 120 }, ear: { near: false, dist: 300 }, buses: ['engine', 'environment'], secs: 3, weather: { cond: { turb: 1, rain: 1, storm: 1, cb: 1 }, windSpeedKts: 10, lightningFlash: 0 }, fire: (a, S, t) => {
       if (Math.abs(t - 1.5) < 0.017) {
         a._menu = true;

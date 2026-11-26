@@ -125,10 +125,15 @@ export class AudioMixer {
     this.subs.connect(this.limiter);
     this.limiter.connect(this.ceiling);
     this.ceiling.connect(this.ctx.destination);
+    // The flight's own beds (engine, environment) come up through one more
+    // stage, so a new flight fades in over a couple of seconds (fadeIn)
+    // instead of starting at full level: the calm-sound rule.
+    this.beds = this.ctx.createGain();
+    this.beds.connect(this.master);
     for (const b of BUSES) {
       const g = this.ctx.createGain();
       g.gain.value = this.volumes[b];
-      g.connect(this.master);
+      g.connect(b === 'engine' || b === 'environment' ? this.beds : this.master);
       this.buses[b] = g;
     }
     this.ready = true;
@@ -194,7 +199,38 @@ export class AudioMixer {
 
   setMuted(m) {
     this.muted = m;
-    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.volumes.master, this.time, 0.04);
+    // Off at once; back on over about a second, never a blast.
+    if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.volumes.master, this.time, m ? 0.04 : 0.3);
+  }
+
+  /** The engine and environment beds from silence over `seconds` (a new flight). */
+  fadeIn(seconds = 2.5) {
+    if (!this.ctx || !this.beds) return;
+    const g = this.beds.gain;
+    const t = this.time;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(0, t);
+    g.linearRampToValueAtTime(1, t + seconds);
+  }
+
+  /**
+   * A slow random wander, for an oscillator's detune: `cents` of it, moving
+   * at about `hz`. A machine that holds one pitch dead still sounds like a
+   * test tone (and a test tone in the dark is the "horror" cue); a real
+   * engine's speed and a real fan's never stand quite still. Already started.
+   */
+  drift(cents = 6, hz = 2.5) {
+    const src = this.noiseSource(true);
+    src.playbackRate.value = 0.25; // the 3 s buffer repeats every 12 s, slower than anyone notices
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = hz;
+    lp.Q.value = -3.0103;
+    const g = this.ctx.createGain();
+    g.gain.value = cents / 0.07; // the filtered pink noise is about 0.07 RMS
+    src.connect(lp);
+    lp.connect(g);
+    return g;
   }
 
   /** Shared white-noise buffer (2 s, looped). */

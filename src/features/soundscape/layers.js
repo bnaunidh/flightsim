@@ -48,6 +48,9 @@ function clickCurve(n = 16385) {
   return c;
 }
 
+/** The low-pass inside each comb's loop: a flat Butterworth (Q in dB for a biquad). */
+export const LOOP_Q = -3.0103;
+
 /** Six comb delays (s), no two in step, so the tail is a wash and not one note ringing. */
 export const COMBS = [0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0611];
 
@@ -57,10 +60,11 @@ export const COMBS = [0.0297, 0.0371, 0.0411, 0.0437, 0.0533, 0.0611];
  * path through the air does. `rt` is the time to fall 60 dB. Two dozen small
  * nodes, cheaper than a convolver and the same on every browser.
  */
-export function combReverb(ctx, rt = 1.6) {
+export function combReverb(ctx, rt = 2.3) {
   const input = ctx.createGain();
   const output = ctx.createGain();
-  output.gain.value = 0.2;
+  // 0.2 was set against a reverb that rang up without end; stable, it needs this much to be heard far off.
+  output.gain.value = 0.66;
   // Nothing under 150 Hz goes in: the combs pile up their lows, and the open air gives little of them back.
   const hp = ctx.createBiquadFilter();
   hp.type = 'highpass';
@@ -76,9 +80,13 @@ export function combReverb(ctx, rt = 1.6) {
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
     lp.frequency.value = 3600;
-    lp.Q.value = 0.5;
+    // A biquad low-pass's Q is in dB: at 0.5 it peaked about 1.2x near its corner, and with the
+    // feedback at 0.88 every comb grew at 2.6 kHz without end (+10 dB a second, measured): the
+    // reverb rang up to full scale behind every outside view and the limiter flattened the mix.
+    // -3.01 dB is the flat (Butterworth) shape: never above 1, so the loop's gain is the feedback's.
+    lp.Q.value = LOOP_Q;
     const fb = ctx.createGain();
-    fb.gain.value = 10 ** ((-3 * d) / rt);
+    fb.gain.value = Math.min(0.9, 10 ** ((-3 * d) / rt));
     pre.connect(dl);
     dl.connect(lp);
     lp.connect(fb);
@@ -209,6 +217,9 @@ export class Soundscape {
     const T = (this.turbo = { out: gain(1) });
     T.howlA = osc(1200);
     T.howlB = osc(4400);
+    // Never a held test tone: each wanders a few cents on its own.
+    m.drift(9, 1.8).connect(T.howlA.detune);
+    m.drift(9, 2.3).connect(T.howlB.detune);
     T.howlAGain = gain(0, T.out);
     T.howlBGain = gain(0, T.out);
     T.howlA.connect(T.howlAGain);
@@ -227,6 +238,9 @@ export class Soundscape {
     const J = (this.jet = { out: gain(1) });
     J.coreA = osc(4000);
     J.coreB = osc(8000);
+    const jd = m.drift(8, 1.5);
+    jd.connect(J.coreA.detune);
+    jd.connect(J.coreB.detune);
     J.coreGain = gain(0, J.out);
     J.coreBGain = gain(0.35, J.coreGain);
     J.coreA.connect(J.coreGain);
@@ -545,7 +559,7 @@ export class Soundscape {
     const ias = ac ? (Number.isFinite(ac.ias) ? ac.ias : ac.airspeed || 0) : 0;
 
     /* ---- the engine bus: level, distance, cockpit ---- */
-    const engLevel = kind ? v.gain * v.synth * (inside ? F.inside : 1) : 0;
+    const engLevel = kind ? v.gain * v.synth * (F.gain || 1) * (inside ? F.inside : 1) : 0;
     set(this.engOut.gain, engLevel, 0.2);
     set(this.engLp.frequency, Math.min(v.cut, inside ? 1500 : 9000), 0.25);
     this._plug('piston', this.piston.out, this.engMix, kind === 'piston');
@@ -595,7 +609,7 @@ export class Soundscape {
         set(T.howlB.frequency, lerp(4200, 8200, ng) * v.pitch, 0.2);
         // Quiet at ground idle, a howl at take-off power: by the square of how far above idle Ng is.
         const howl = ng > 0.02 ? 0.12 + 0.88 * clamp((ng - 0.55) / 0.45, 0, 1) ** 2 : 0;
-        set(T.howlAGain.gain, howl * 0.035 * (inside ? 0.18 : asp.front), 0.2);
+        set(T.howlAGain.gain, howl * 0.033 * (inside ? 0.18 : asp.front), 0.2);
         set(T.howlBGain.gain, howl * 0.012 * (inside ? 0.08 : asp.front), 0.2);
         // The synchrophaser never quite holds: the beat between the two wanders.
         this.wander = clamp(this.wander + (Math.random() - 0.5) * dt * 0.3, 0.15, 0.8);
@@ -696,7 +710,7 @@ export class Soundscape {
     const airliner = kind === 'jet' || kind === 'turbo';
     this._plug('cab', K.out, this.cabOut, inside && (powered || this.gyro > 0.02));
     if (this.on.cab) {
-      set(K.humGain.gain, airliner && powered ? 0.014 : 0, 0.2);
+      set(K.humGain.gain, airliner && powered ? 0.011 : 0, 0.2);
       set(K.gyro.frequency, 30 + 1870 * this.gyro, 0.3);
       set(K.gyroGain.gain, !airliner ? 0.0045 * this.gyro : 0, 0.3);
       set(K.fanGain.gain, powered ? (airliner ? 0.022 : 0.009) : 0, 0.3);
@@ -744,7 +758,7 @@ export class Soundscape {
       set(v.tone.frequency, (k === 'jet' ? 2100 : k === 'rotor' ? 19 : 92) * p, 0.1);
       set(v.slap.frequency, 19 * p, 0.1);
       set(v.band.frequency, (k === 'jet' ? 650 : k === 'rotor' ? 520 : 380) * p, 0.2);
-      set(v.toneGain.gain, k === 'jet' ? 0.12 : k === 'rotor' ? 0.35 : 0.45, 0.2);
+      set(v.toneGain.gain, k === 'jet' ? 0.06 : k === 'rotor' ? 0.35 : 0.45, 0.2);
       set(v.noiseGain.gain, k === 'jet' ? 0.7 : k === 'rotor' ? 0.9 : 0.4, 0.2);
       set(v.lp.frequency, Math.min(at.cut, inside ? 1200 : 20000), 0.2);
       set(v.out.gain, at.gain * (k === 'jet' ? 0.4 : 0.3) * (inside ? 0.35 : 1), 0.15);
@@ -854,7 +868,11 @@ export class Soundscape {
   gear(down) {
     const heavy = this.audio.ambience.heavy || 0;
     const t = this.ctx.currentTime;
-    if (heavy > 0.2) {
+    const rec = this.mixer.samples && this.mixer.samples.has(down ? 'gear.down' : 'gear.up');
+    if (rec) {
+      // The recording is the motor; the doors still thud on an airliner.
+      if (heavy > 0.2) this.burst({ freq: 150, type: 'lowpass', dur: 0.32, gain: 0.26 * heavy, when: t + 2.05, pink: true });
+    } else if (heavy > 0.2) {
       this.motor({ f0: 330, f1: 400, dur: 2.2, gain: 0.03 + heavy * 0.02, band: 800, q: 1.6 });
       this.burst({ freq: 150, type: 'lowpass', dur: 0.3, gain: 0.22 * heavy, when: t + 0.1, pink: true });
       this.burst({ freq: 150, type: 'lowpass', dur: 0.32, gain: 0.26 * heavy, when: t + 2.05, pink: true });
@@ -870,7 +888,7 @@ export class Soundscape {
   flaps() {
     const heavy = this.audio.ambience.heavy || 0;
     const dur = 1.1 + heavy * 1.2;
-    this.motor({ f0: lerp(260, 140, heavy), f1: lerp(280, 150, heavy), dur, gain: 0.03, band: lerp(780, 450, heavy), q: 2.5, wave: 'square' });
+    if (!(this.mixer.samples && this.mixer.samples.has('flaps'))) this.motor({ f0: lerp(260, 140, heavy), f1: lerp(280, 150, heavy), dur, gain: 0.03, band: lerp(780, 450, heavy), q: 2.5, wave: 'square' });
     this.thud({ f0: 120, f1: 70, dur: 0.12, gain: 0.12, when: this.ctx.currentTime + dur - 0.04 });
   }
 
@@ -882,6 +900,10 @@ export class Soundscape {
   thunder(distance = 0.5) {
     const near = 1 - clamp(distance, 0, 1);
     const t = this.ctx.currentTime;
+    const S = this.mixer.samples;
+    const slot = near > 0.55 ? 'thunder.near' : 'thunder.far';
+    // A recorded roll, never the loudest thing playing: farther is quieter and slower to arrive.
+    if (S && S.play(S.has(slot) ? slot : 'thunder.far', { gain: (0.35 + 0.45 * near) * this.mixer.view.gain, rate: 0.94 + 0.12 * Math.random() })) return 1;
     if (near > 0.55) {
       this.burst({ type: 'highpass', freq: 1800, dur: 0.1, gain: 0.32 * near, attack: 0.002 });
       for (let i = 0; i < 4; i++) this.burst({ freq: 2400 + Math.random() * 2200, q: 2, dur: 0.05 + Math.random() * 0.05, gain: 0.1 * near, when: t + 0.02 + Math.random() * 0.4, verb: false });
@@ -909,7 +931,7 @@ export class Soundscape {
     const speed = 1 + clamp(v / 60, 0, 1.2);
     const inside = amb.interior;
     const t = this.ctx.currentTime;
-    const hiss = rain * (inside ? 0.16 : 0.3) * speed * 0.8 * (inside ? 0.45 : 0.7);
+    const hiss = rain * (inside ? 0.16 : 0.3) * speed * 0.8 * (inside ? 0.45 : 0.7) * (amb.rainDuck == null ? 1 : amb.rainDuck);
     const body = (inside ? rain * 0.16 * speed : rain * 0.07) * (inside ? 0.4 : 0.7);
     amb.rainGain.gain.setTargetAtTime(hiss, t, 0.3);
     amb.rainBodyGain.gain.setTargetAtTime(body, t, 0.3);

@@ -79,7 +79,9 @@ for (const type of T.AIRCRAFT) {
   const id = type.id;
   const m = A.createAircraftModel({ type });
   ok(`${id}: not dressed by the gate in node (no window)`, !m.userData.depth);
-  if (R.REAL_MODELS[id] && realOn) {
+  // (a light aeroplane -- the Skylark -- keeps its depth under its real skin: real-light.js, and
+  // tests/features/real-models.mjs holds the two together)
+  if (R.REAL_MODELS[id] && !R.REAL_MODELS[id].light && realOn) {
     D.deepen(m, type);
     ok(`${id}: a real model's type is left alone`, !m.userData.depthParts && !(m.userData.depth && m.userData.depth.ao));
     continue;

@@ -549,8 +549,10 @@ export function asphaltTexture() {
         ctx.fillRect((i * S) / n, (j * S) / n, S / n, S / n);
       }
     }
-    tileNoise(ctx, S, S, noiseTile(96, 8, { octaves: 4, seed: 61 }), 256 * s, { alpha: 0.6, mode: 'overlay' });
-    tileNoise(ctx, S, S, noiseTile(64, 3, { octaves: 2, seed: 63 }), S, { alpha: 0.25, mode: 'soft-light' });
+    // Aggregate, not blotches: the mottle that was here at 0.6 read as cow hide from the cockpit.
+    tileNoise(ctx, S, S, noiseTile(96, 8, { octaves: 4, seed: 61 }), 256 * s, { alpha: 0.22, mode: 'overlay' });
+    tileNoise(ctx, S, S, noiseTile(128, 32, { octaves: 2, seed: 65 }), 128 * s, { alpha: 0.3, mode: 'overlay' });
+    tileNoise(ctx, S, S, noiseTile(64, 3, { octaves: 2, seed: 63 }), S, { alpha: 0.18, mode: 'soft-light' });
     // Tyre scuffs: a few faint arcs where tugs and aeroplanes turn. Faint,
     // because the tile repeats every 20 m and anything bolder reads as a
     // pattern from the circuit.
@@ -567,7 +569,7 @@ export function asphaltTexture() {
       const y = rnd() * S;
       const r = (6 + rnd() * 22) * s;
       const g = ctx.createRadialGradient(x, y, 0, x, y, r);
-      g.addColorStop(0, `rgba(20,20,22,${0.12 + rnd() * 0.16})`);
+      g.addColorStop(0, `rgba(20,20,22,${0.05 + rnd() * 0.08})`);
       g.addColorStop(1, 'rgba(20,20,22,0)');
       ctx.fillStyle = g;
       ctx.fillRect(x - r, y - r, r * 2, r * 2);

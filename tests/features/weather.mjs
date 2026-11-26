@@ -502,6 +502,7 @@ const { WxSystem, WxTimeline, PHASES, fogFor, visibilityAt, windWords, visibilit
   const glow = (cond, phase) => {
     const sky = new SkyDome(new THREE.Scene(), { shadows: false });
     const w = new Weather();
+    w.dayOfYear = 172; // midsummer: a real winter noon sun is low enough to glow by itself
     w.load({ time: 'day', condition: cond });
     if (cond === 'random') {
       w.beginFlight({ seed: 1 });

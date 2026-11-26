@@ -154,6 +154,8 @@ const fragmentShader = /* glsl */ `
  * camera's heading. Module-level so update() allocates nothing.
  */
 const DUSK_AWAY = new THREE.Color(0x8f86ad);
+/** Metres each side of the pilot's eye the sun's shadow depth covers from the seat (setShadowReach). */
+export const SEAT_DEPTH = 60;
 const _fwd = new THREE.Vector3();
 const _awayFog = new THREE.Color();
 const _hazeFog = new THREE.Color();
@@ -375,6 +377,19 @@ export class SkyDome {
     cam.right = d;
     cam.top = d;
     cam.bottom = -d;
+    /*
+     * And the depth with it. The depth bias is a fraction of near..far:
+     * -0.0006 of 1,399 m is 84 cm, so whatever stood less than that over a
+     * surface (a window post over the glareshield, the glareshield over the
+     * screens, the roof over a head) threw no shadow on it, and the cockpit
+     * was all in sun whatever the map's reach. From the seat the depth is
+     * drawn in to SEAT_DEPTH each side of the eye (the light stands 800 m
+     * off, followTarget), where a bias of 3 cm can be asked for.
+     */
+    const seated = d < 150;
+    cam.near = seated ? 800 - SEAT_DEPTH : 1;
+    cam.far = seated ? 800 + SEAT_DEPTH : 1400;
+    this.sun.shadow.bias = seated ? -0.03 / (2 * SEAT_DEPTH) : -0.0006;
     cam.updateProjectionMatrix();
     this.sun.shadow.normalBias = d >= 150 ? 0.6 : Math.max(0.025, 0.6 * (d / 150) * 0.6);
   }

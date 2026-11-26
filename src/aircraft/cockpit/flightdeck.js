@@ -851,5 +851,7 @@ export function buildFlightDeck(ctx) {
   group.userData.controls = { levers, conds, sticks, yokes, pedals, gear: gearHandle, flap, sb };
   group.userData.printed = printed;
   group.userData.layout = { C, E, cx, side0, pilotU, du, dv, vt, gapU, gu, uMax, yG, zLip, zPanel, yBot, yFloor, pedW, pedTop, pedZ0, pedZ1, roomHalf, wallX, zBack, panel };
+  // The hull the room was cut from, for what is moulded onto it later (features/cockpit-rooms).
+  group.userData.layout.room = { id, h, quads, inset, k, ext, z0, z1, sMax };
   return group;
 }

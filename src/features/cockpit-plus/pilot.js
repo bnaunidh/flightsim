@@ -10,6 +10,7 @@
  * are named the usual way gets a pilot, and one whose are not gets none.
  */
 import * as THREE from '../../vendor/three.module.js';
+import { gripHand, restHand, forearm, WRIST } from './hand.js';
 
 const COCKPIT_FIRST = -100;
 const _v = new THREE.Vector3();
@@ -20,10 +21,10 @@ const _m = new THREE.Matrix4();
 /** What each kind of cockpit's crew wears: sleeve, glove (or hand), trouser, boot, torso, strap. */
 export const OUTFIT = {
   light: { sleeve: '#5d6f86', hand: '#b9876a', leg: '#6f6754', boot: '#3a2b21', torso: '#5d6f86', strap: '#2a2b2e' },
-  airliner: { sleeve: '#d4d8dc', hand: '#b9876a', leg: '#23262c', boot: '#121315', torso: '#d4d8dc', strap: '#33363b', tie: '#1d2230' },
-  jet: { sleeve: '#5c6652', hand: '#9f8a66', leg: '#4b5443', boot: '#141414', torso: '#3d4436', strap: '#24272a' },
-  racer: { sleeve: '#8e2020', hand: '#1b1c1e', leg: '#8e2020', boot: '#151515', torso: '#8e2020', strap: '#1b1c1e' },
-  heli: { sleeve: '#676650', hand: '#2a2a2a', leg: '#5c5b47', boot: '#1b1a18', torso: '#4a4a3a', strap: '#25262a' },
+  airliner: { sleeve: '#d4d8dc', cuff: '#c2c7cc', hand: '#b9876a', leg: '#23262c', boot: '#121315', torso: '#d4d8dc', strap: '#33363b', tie: '#1d2230' },
+  jet: { sleeve: '#5c6652', hand: '#9f8a66', gloved: true, leg: '#4b5443', boot: '#141414', torso: '#3d4436', strap: '#24272a' },
+  racer: { sleeve: '#8e2020', hand: '#1b1c1e', gloved: true, leg: '#8e2020', boot: '#151515', torso: '#8e2020', strap: '#1b1c1e' },
+  heli: { sleeve: '#676650', hand: '#2a2a2a', gloved: true, leg: '#5c5b47', boot: '#1b1a18', torso: '#4a4a3a', strap: '#25262a' },
 };
 
 /** Every mover the cockpit batched (kit.js batchMovers), with its name. */
@@ -72,6 +73,9 @@ function boxOf(pts, pick) {
  *   end   a collective: round its far (forward) end
  */
 export function gripOf(o, how) {
+  // A control that says where it is held (cockpit-deep's modelled wheels, sticks and levers) is held there.
+  const said = o.userData.grips && o.userData.grips[how];
+  if (said) return { c: said.c.clone(), a: said.a.clone().normalize(), r: said.r };
   const pts = pointsOf(o);
   if (!pts.length) return null;
   const all = boxOf(pts, () => true);
@@ -153,38 +157,6 @@ function limb(len, r0, r1, hex, seg, ball = true) {
   t.translate(0, len / 2, 0);
   parts.push(colour(clean(t), hex));
   if (ball) parts.push(colour(clean(new THREE.SphereGeometry(r0 * 1.02, seg, Math.max(4, seg >> 1))), hex));
-  return parts;
-}
-
-/**
- * A gloved fist round a grip of radius r, in the hand's frame: y along the grip,
- * +z towards the wrist (the palm side), the fingers wrapped round the far side.
- */
-function fist(r, hex, cuff, seg) {
-  const parts = [];
-  // The back of the hand: rounded, lying along the grip on the palm side.
-  const back = new THREE.SphereGeometry(1, seg, Math.max(4, seg >> 1));
-  back.scale(0.04, 0.048, 0.026);
-  back.translate(0, -0.004, r + 0.02);
-  parts.push(colour(clean(back), hex));
-  // Four fingers curled round the far side, touching each other.
-  for (let i = 0; i < 4; i++) {
-    const f = new THREE.TorusGeometry(r + 0.012, 0.0122 - i * 0.0006, seg > 6 ? 5 : 4, seg, Math.PI * 1.25);
-    // In the xz plane round y, the open side towards the palm (+z).
-    f.rotateX(Math.PI / 2);
-    f.rotateY(Math.PI * 1.125);
-    f.translate(0, -0.03 + i * 0.0195, 0);
-    parts.push(colour(clean(f), hex));
-  }
-  // The thumb, over the top of the grip.
-  const thumb = new THREE.CapsuleGeometry(0.0125, 0.034, 3, 6);
-  thumb.rotateZ(Math.PI / 2 - 0.25);
-  thumb.translate(0.004, 0.046, r * 0.55);
-  parts.push(colour(clean(thumb), hex));
-  const wrist = new THREE.CylinderGeometry(0.03, 0.033, 0.05, seg, 1, true);
-  wrist.rotateX(Math.PI / 2);
-  wrist.translate(0, 0, r + 0.06);
-  parts.push(colour(clean(wrist), cuff));
   return parts;
 }
 
@@ -341,22 +313,29 @@ export function buildPilot(cp, family, { low = false } = {}) {
     const ua = new THREE.Bone();
     const fa = new THREE.Bone();
     const hb = new THREE.Bone();
-    for (const b of [ua, fa, hb]) bones.push(b);
+    // The same hand, open: laid on the thigh while the autopilot flies (shown in place of the closed one).
+    const hr = new THREE.Bone();
+    for (const b of [ua, fa, hb, hr]) bones.push(b);
     let g;
     if (grip.group) {
       // Over a pair of thrust levers: the grip across their knobs.
       const tops = grip.group.map((lv) => ({ lv, g: gripOf(lv, 'top') })).filter((x) => x.g);
       if (!tops.length) continue;
-      g = { multi: tops, r: 0.016 };
+      g = { multi: tops, r: tops[0].g.r && tops[0].lv.userData.grips ? tops[0].g.r : 0.016 };
     } else {
       const found = gripOf(grip.o, grip.how);
       if (!found) continue;
       g = { o: grip.o, ...found };
     }
-    add(bones.length - 3, limb(ARM.upper, 0.058, 0.048, o.sleeve, seg));
-    add(bones.length - 2, limb(ARM.fore, 0.048, 0.038, o.sleeve, seg));
-    add(bones.length - 1, fist(g.r, o.hand, family === 'airliner' || family === 'light' ? o.sleeve : o.hand, seg));
-    hands.push({ side, g, ua, fa, hb });
+    const look = { side, low, skin: o.hand, glove: o.gloved ? o.hand : null };
+    add(bones.length - 4, limb(ARM.upper, 0.058, 0.048, o.sleeve, seg));
+    add(bones.length - 3, forearm(ARM.fore, { sleeve: o.sleeve, skin: o.hand, glove: look.glove, seg, cuff: o.cuff || null }));
+    add(bones.length - 2, gripHand(g.r, look));
+    // A hand that flies (a wheel, a stick) may rest; one on the power stays there. (Not on Low: one
+    // hand each, on its control.)
+    const rests = !low && !g.multi && /wheel|yoke|stick|cyclic/.test((grip.o && grip.o.name) || '');
+    if (rests) add(bones.length - 1, restHand(g.r, look));
+    hands.push({ side, g, ua, fa, hb, hr, rests, rest: 0 });
   }
   const legs = [];
   for (const [i, ped] of pick.pedals.entries()) {
@@ -410,7 +389,10 @@ export function buildPilot(cp, family, { low = false } = {}) {
   const H = new THREE.Vector3();
   const F = new THREE.Vector3();
   const basis = new THREE.Matrix4();
-  const poleArm = [new THREE.Vector3(-0.7, -1, 0.25), new THREE.Vector3(0.7, -1, 0.25)];
+  const R0 = new THREE.Vector3();
+  const Q = new THREE.Quaternion();
+  // The elbow hangs down and a little out from the shoulder, behind the wrist: never inverted.
+  const poleArm = [new THREE.Vector3(-0.5, -1, 0.3), new THREE.Vector3(0.5, -1, 0.3)];
   const poleLeg = [new THREE.Vector3(-0.3, 1, -0.2), new THREE.Vector3(0.3, 1, -0.2)];
 
   const pilot = {
@@ -423,12 +405,30 @@ export function buildPilot(cp, family, { low = false } = {}) {
      * Pose every bone from the controls as they are now. `realistic`: the
      * realistic cockpit view's eye, a little back and down (flight/camera.js
      * REALISTIC_OFFSET, in the model's units), which the body follows.
+     * `resting`: the autopilot is flying; the hand that flies lies on the thigh.
      */
-    update(dt, realistic = false) {
+    update(dt, realistic = false, resting = false) {
       head.copy(E);
       if (realistic) head.addScaledVector(REALISTIC, 1 / (cp.scale.x || 1));
       root.position.copy(head);
       root.quaternion.identity();
+      for (const l of legs) {
+        relMatrix(cp, l.ped, _m);
+        l.ft.position.setFromMatrixPosition(_m);
+        l.ft.quaternion.setFromRotationMatrix(_m);
+        // Ankle: a little up the pedal and off its face.
+        F.set(0, -0.06, 0.1).applyMatrix4(_m);
+        H.set(head.x * 0.4 + _v.setFromMatrixPosition(_m).x * 0.6, head.y - 0.78, head.z + 0.04);
+        // Seated with the feet out on the pedals the legs are nearly straight: the knee rises a
+        // little (a long leg to a near pedal is a high knee, into the panel).
+        const d = H.distanceTo(F);
+        const half = THREE.MathUtils.clamp(d * 0.53, 0.3, 0.47);
+        solveJoint(H, F, half, half, poleLeg[l.side < 0 ? 0 : 1], J);
+        l.hip = (l.hip || new THREE.Vector3()).copy(H);
+        l.knee = (l.knee || new THREE.Vector3()).copy(J);
+        aim(l.th, H, J, LEG.thigh);
+        aim(l.sh, J, F, LEG.shin);
+      }
       for (const h of hands) {
         const s = h.side;
         // The grip, now.
@@ -442,40 +442,70 @@ export function buildPilot(cp, family, { low = false } = {}) {
           C.copy(h.g.c).applyMatrix4(_m);
           A.copy(h.g.a).transformDirection(_m);
         }
-        // Shoulder under the head; leaning in when the grip is out of reach.
+        // Which end of the grip the forefinger is at: the top of an upright one; of a level one, the
+        // inboard end under a hand laid across it, the far end of one that runs fore and aft.
+        if (Math.abs(A.y) >= 0.6) {
+          if (A.y < 0) A.negate();
+        } else if (Math.abs(A.x) >= Math.abs(A.z)) {
+          if (A.x * s > 0) A.negate();
+        } else if (A.z > 0) A.negate();
+        // The shoulder, under the head at the seat.
         S.set(head.x + s * 0.19, head.y - 0.25, head.z + 0.08);
-        // The palm faces the shoulder, round the grip's axis.
-        N.subVectors(S, C);
-        N.addScaledVector(A, -N.dot(A));
-        if (N.lengthSq() < 1e-6) N.set(0, 0, 1);
-        N.normalize();
+        const reach = (ARM.upper + ARM.fore) * 0.995;
+        /*
+         * The palm faces the arm that holds it, round the grip's axis: first
+         * towards the shoulder, then (the elbow found) towards the elbow, so
+         * the forearm arrives straight into the wrist and the wrist does not
+         * break. A grip out of reach brings the shoulder forward (a lean);
+         * the arm is never stretched.
+         */
+        for (let pass = 0; pass < 3; pass++) {
+          N.subVectors(pass ? J : S, C);
+          N.addScaledVector(A, -N.dot(A));
+          if (N.lengthSq() < 1e-6) N.set(0, 0, 1);
+          N.normalize();
+          Wr.copy(C).addScaledVector(N, h.g.r + WRIST);
+          const d = S.distanceTo(Wr);
+          if (d > reach) S.sub(Wr).multiplyScalar(reach / d).add(Wr);
+          solveJoint(S, Wr, ARM.upper, ARM.fore, poleArm[s < 0 ? 0 : 1], J);
+        }
         X.crossVectors(A, N);
         basis.makeBasis(X, A, N).setPosition(C);
         h.hb.position.copy(C);
         h.hb.quaternion.setFromRotationMatrix(basis);
-        h.hb.scale.set(1, 1, 1);
-        Wr.copy(C).addScaledVector(N, h.g.r + 0.085);
-        const reach = (ARM.upper + ARM.fore) * 0.98;
-        const d = S.distanceTo(Wr);
-        if (d > reach) S.lerp(Wr, Math.min(0.35, (d - reach) / d));
-        solveJoint(S, Wr, ARM.upper, ARM.fore, poleArm[s < 0 ? 0 : 1], J);
+        // Resting: with the autopilot flying, the flying hand comes off the control and lies on the thigh.
+        const want = resting && h.rests ? 1 : 0;
+        h.rest = dt > 0 ? h.rest + (want - h.rest) * Math.min(1, dt * 2.2) : h.rest;
+        if (Math.abs(h.rest - want) < 0.002) h.rest = want;
+        if (h.rest > 0) {
+          const leg = legs.find((l) => l.side === s);
+          if (leg && leg.hip) R0.copy(leg.hip).lerp(leg.knee, 0.55).y += 0.092;
+          else R0.set(head.x + s * 0.11, head.y - 0.66, head.z - 0.2);
+          N.set(S.x - R0.x, (S.y - R0.y) * 0.3, S.z - R0.z).normalize();
+          X.set(0, 1, 0).addScaledVector(N, -N.y).normalize();
+          A.crossVectors(N, X);
+          basis.makeBasis(X, A, N);
+          Q.setFromRotationMatrix(basis);
+          const k = h.rest * h.rest * (3 - 2 * h.rest);
+          h.hb.position.lerp(R0, k);
+          // Lifted off the control and over the knee on the way: an arc, not a line through the wheel.
+          h.hb.position.y += Math.sin(k * Math.PI) * 0.05;
+          h.hb.quaternion.slerp(Q, k);
+          N.set(0, 0, 1).applyQuaternion(h.hb.quaternion);
+          Wr.copy(h.hb.position).addScaledVector(N, h.g.r + WRIST);
+          S.set(head.x + s * 0.19, head.y - 0.25, head.z + 0.08);
+          const d = S.distanceTo(Wr);
+          if (d > reach) S.sub(Wr).multiplyScalar(reach / d).add(Wr);
+          solveJoint(S, Wr, ARM.upper, ARM.fore, poleArm[s < 0 ? 0 : 1], J);
+        }
+        h.hr.position.copy(h.hb.position);
+        h.hr.quaternion.copy(h.hb.quaternion);
+        // One hand is drawn: closed on the control, or open on the thigh (the other folded to a point).
+        const open = h.rest > 0.5;
+        h.hb.scale.setScalar(open ? 1e-4 : 1);
+        h.hr.scale.setScalar(open ? 1 : 1e-4);
         aim(h.ua, S, J, ARM.upper);
         aim(h.fa, J, Wr, ARM.fore);
-      }
-      for (const l of legs) {
-        relMatrix(cp, l.ped, _m);
-        l.ft.position.setFromMatrixPosition(_m);
-        l.ft.quaternion.setFromRotationMatrix(_m);
-        // Ankle: a little up the pedal and off its face.
-        F.set(0, -0.06, 0.1).applyMatrix4(_m);
-        H.set(head.x * 0.4 + _v.setFromMatrixPosition(_m).x * 0.6, head.y - 0.78, head.z + 0.04);
-        // Seated with the feet out on the pedals the legs are nearly straight: the knee rises a
-        // little (a long leg to a near pedal is a high knee, into the panel).
-        const d = H.distanceTo(F);
-        const half = THREE.MathUtils.clamp(d * 0.53, 0.3, 0.47);
-        solveJoint(H, F, half, half, poleLeg[l.side < 0 ? 0 : 1], J);
-        aim(l.th, H, J, LEG.thigh);
-        aim(l.sh, J, F, LEG.shin);
       }
     },
     dispose() {

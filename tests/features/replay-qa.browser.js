@@ -77,6 +77,12 @@ function within(o, THREE, at, r) {
   return Math.hypot(p.x - at.x, p.z - at.z) < r;
 }
 
+/** Is this object inside a group of this name. */
+function underNamed(o, name) {
+  for (let p = o; p; p = p.parent) if (p.name === name) return true;
+  return false;
+}
+
 function under(o, root) {
   for (let p = o; p; p = p.parent) if (p === root) return true;
   return false;
@@ -318,6 +324,10 @@ export async function oneCrash(sim, L, { type, mode, reduce, quality = null, out
       sim.scene.traverse((o) => {
         if (!(o.isMesh || o.isPoints || o.isSprite || o.isLine || o.isLight) || before.has(o.uuid) || !shown(o)) return;
         if (under(o, rec.model) || under(o, pieceGroup)) return;
+        // The world's own near trees (world/real-trees.js, 31 Oct, after this check was written): a pool whose parts are
+        // shown when the camera comes within reach of a tree and hidden when it leaves. A crash flown into a wooded shore
+        // switches them on on the way down; they are scenery, not anything of the crash.
+        if (underNamed(o, 'real-trees')) return;
         if (o.isLight && !(o.intensity > 0)) return;
         if (!within(o, THREE, hitAt, 400)) return;
         let n = o;
@@ -539,7 +549,15 @@ async function extraCases(sim, L, out) {
       for (let i = 0; i < 20; i++) sim.update(1 / 30);
       const R = D().S.replay;
       const camToCentre = R ? sim.camera.position.distanceTo(R.centre) : -1;
-      out('eject: the replay is what the camera shows while it plays (not the parachute view)', !!R && camToCentre < R.radius * 2 + 40, `camera ${Math.round(camToCentre)} m from the wreck (orbit ${R ? Math.round(R.radius) : '-'} m)`);
+      // Two thirds of a second in, the replay is still in its pre-roll: its camera is on the AIRFRAME as it flew in
+      // (breakup.js playReplay looks from the airframe towards the wreck as the replay runs), and an empty fighter is
+      // some 250 m/s * 0.8 s short of where it ends up. So the lens is held to the airframe, not to the wreck's middle
+      // (which this check used to measure, and which only a slow aeroplane's pre-roll is near).
+      const am = R ? worldPos(D().S.rec.model) : null;
+      const camToPlane = am ? Math.hypot(sim.camera.position.x - am.x, sim.camera.position.y - am.y, sim.camera.position.z - am.z) : -1;
+      const chute = sim.aircraft && sim.aircraft.pos ? sim.camera.position.distanceTo(camBefore) : -1;
+      out('eject: the replay is what the camera shows while it plays (not the parachute view)', !!R && camToPlane >= 0 && camToPlane < R.radius * 2 + 40,
+        `camera ${Math.round(camToPlane)} m from the airframe, ${Math.round(camToCentre)} m from the wreck (orbit ${R ? Math.round(R.radius) : '-'} m), ${Math.round(chute)} m from the parachute's view`);
       bu.endReplay(sim, false);
       for (let i = 0; i < 10; i++) sim.update(1 / 30);
       const back = sim.camera.position.distanceTo(camBefore);

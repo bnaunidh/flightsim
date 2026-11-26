@@ -2079,6 +2079,7 @@ export class Aircraft {
         this._arrT = 0;
         this._reb = deck || grade.crashed ? 0 : reboundSpeed(-this.vs, SPEC);
       }
+      grade.airS = airT;
       this.emit(EVENTS.TOUCHDOWN, grade);
       if (grade.crashed) {
         // A bad landing hits on the belly under the gear, not on whatever sits nearest the centre.

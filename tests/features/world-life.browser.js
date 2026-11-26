@@ -125,15 +125,20 @@ export async function check(sim, r, say = () => {}) {
     /* 3. They wait for aeroplanes */
     say('world life: waiting for aeroplanes');
     const ac = sim.aircraft;
+    // Where it is stood for these checks: at its own standing height. A flat "1 m up" is 0.36 m lower than a Skylark
+    // stands, which put its propeller in the ground: the checks were run on a wreck. The built-in model's wreck stays
+    // wherever ac.pos is written, so they passed; the alternative models' wreck is a body of its own that tumbles
+    // away, and with them (Settings, "alternative models") the van found nothing in its way.
+    const standH = Math.max(1, Math.min(6, ac.pos.y - TER.heightAt(ac.pos.x, ac.pos.z)));
     const walker = W.find((w) => !w.hidden && w.mode !== 'idle' && w.role === 'kerb') || W.find((w) => !w.hidden && w.mode !== 'idle');
     if (walker) {
       const saved = ac.pos.clone();
-      ac.pos.set(walker.x + 3, lay.elev + 1, walker.z);
+      ac.pos.set(walker.x + 3, lay.elev + standH, walker.z);
       sim.step(1 / 30);
       const wx = walker.x;
       const wz = walker.z;
       for (let i = 0; i < 60; i++) {
-        ac.pos.set(walker.x + 3, lay.elev + 1, walker.z);
+        ac.pos.set(walker.x + 3, lay.elev + standH, walker.z);
         sim.step(1 / 30);
       }
       r.ok('world life: a walker with an aeroplane beside it stands still', walker.held && Math.hypot(walker.x - wx, walker.z - wz) < 0.05, `held ${walker.held}, moved ${Math.hypot(walker.x - wx, walker.z - wz).toFixed(2)} m`);
@@ -148,12 +153,12 @@ export async function check(sim, r, say = () => {}) {
       const ahead = { x: 0, y: 0, z: 0 };
       van.route.sample(van.d + van.dir * 14, ahead);
       for (let i = 0; i < 120; i++) {
-        ac.pos.set(ahead.x, lay.elev + 1, ahead.z);
+        ac.pos.set(ahead.x, lay.elev + standH, ahead.z);
         sim.step(1 / 30);
       }
       const d0 = van.d;
       for (let i = 0; i < 60; i++) {
-        ac.pos.set(ahead.x, lay.elev + 1, ahead.z);
+        ac.pos.set(ahead.x, lay.elev + standH, ahead.z);
         sim.step(1 / 30);
       }
       r.ok('world life: a vehicle stops short of an aeroplane on its route, and waits', van.yielding && Math.abs(van.d - d0) < 0.1 && Math.hypot(van.pos.x - ahead.x, van.pos.z - ahead.z) > 5, `yielding ${van.yielding}, crept ${Math.abs(van.d - d0).toFixed(2)} m, ${Math.hypot(van.pos.x - ahead.x, van.pos.z - ahead.z).toFixed(1)} m short`);
@@ -164,7 +169,7 @@ export async function check(sim, r, say = () => {}) {
       let minGap = Infinity;
       let pair = '';
       for (let i = 0; i < 30 * 75; i++) {
-        ac.pos.set(ahead.x, lay.elev + 1, ahead.z);
+        ac.pos.set(ahead.x, lay.elev + standH, ahead.z);
         sim.step(1 / 30);
         for (let a = 0; a < VS.length; a++) {
           for (let b = a + 1; b < VS.length; b++) {

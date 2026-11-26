@@ -7,6 +7,7 @@
 
 import { clamp, lerp } from '../core/noise.js';
 import { MAP, isPaved } from '../world/terrain.js';
+import { stallMargin } from './alerts.js';
 
 export class Ambience {
   constructor(mixer) {
@@ -16,6 +17,8 @@ export class Ambience {
     this.t = 0;
     /** How much airframe to hear: 0 a Cessna, 1 a 747 (profile.js `heavy`). */
     this.heavy = 0;
+    /** The first-load rain's share while a recording of it plays (features/flight-sound.js). */
+    this.rainDuck = 1;
     this._rolled = 0;
   }
 
@@ -43,7 +46,8 @@ export class Ambience {
     this.whistleFilter = ctx.createBiquadFilter();
     this.whistleFilter.type = 'bandpass';
     this.whistleFilter.frequency.value = 2600;
-    this.whistleFilter.Q.value = 5.5;
+    // Q 5.5 made it a thin, singing whistle (the eerie sound of the set); 1.8 is air rushing past.
+    this.whistleFilter.Q.value = 1.8;
     this.whistleGain = ctx.createGain();
     this.whistleGain.gain.value = 0;
     this.whistleSrc.connect(this.whistleFilter);
@@ -89,6 +93,16 @@ export class Ambience {
     this.rollSrc.connect(this.rollFilter);
     this.rollFilter.connect(this.rollGain);
     this.rollGain.connect(env);
+    // Rubber on concrete has a top end (a hiss rising with speed); grass has none.
+    this.hissFilter = ctx.createBiquadFilter();
+    this.hissFilter.type = 'bandpass';
+    this.hissFilter.frequency.value = 2800;
+    this.hissFilter.Q.value = 0.7;
+    this.hissGain = ctx.createGain();
+    this.hissGain.gain.value = 0;
+    this.whistleSrc.connect(this.hissFilter);
+    this.hissFilter.connect(this.hissGain);
+    this.hissGain.connect(env);
 
     /* ---- Buffet: gear, flaps, spoilers and a stalling wing shaking the air ---- */
     this.buffetSrc = m.noiseSource(true);
@@ -98,16 +112,30 @@ export class Ambience {
     this.buffetFilter.Q.value = 0.7;
     this.buffetGain = ctx.createGain();
     this.buffetGain.gain.value = 0;
+    this.buffetShake = ctx.createGain();
+    this.buffetShake.gain.value = 1;
     this.buffetSrc.connect(this.buffetFilter);
-    this.buffetFilter.connect(this.buffetGain);
+    this.buffetFilter.connect(this.buffetShake);
+    this.buffetShake.connect(this.buffetGain);
     this.buffetGain.connect(env);
+    // The judder: noise below 14 Hz shaking the level, deeper as the wing lets go.
+    this.shakeSrc = m.noiseSource(false);
+    this.shakeLp = ctx.createBiquadFilter();
+    this.shakeLp.type = 'lowpass';
+    this.shakeLp.frequency.value = 14;
+    this.shakeDepth = ctx.createGain();
+    this.shakeDepth.gain.value = 0;
+    this.shakeSrc.connect(this.shakeLp);
+    this.shakeLp.connect(this.shakeDepth);
+    this.shakeDepth.connect(this.buffetShake.gain);
 
     /* ---- Cabin ambience (structure creak + airflow) ---- */
     this.cabinSrc = m.noiseSource(true);
     this.cabinFilter = ctx.createBiquadFilter();
     this.cabinFilter.type = 'bandpass';
     this.cabinFilter.frequency.value = 420;
-    this.cabinFilter.Q.value = 0.35;
+    // A dark, quiet bed (Q 0.35 let a hiss up into the kilohertz band, over the instruments' own sounds).
+    this.cabinFilter.Q.value = 0.6;
     this.cabinGain = ctx.createGain();
     this.cabinGain.gain.value = 0;
     this.cabinSrc.connect(this.cabinFilter);
@@ -269,7 +297,7 @@ export class Ambience {
   silence() {
     if (!this.built) return;
     const t = this.ctx.currentTime;
-    for (const g of [this.windGain, this.whistleGain, this.rainGain, this.rainBodyGain, this.rollGain, this.buffetGain, this.cabinGain]) {
+    for (const g of [this.windGain, this.whistleGain, this.rainGain, this.rainBodyGain, this.rollGain, this.hissGain, this.buffetGain, this.cabinGain]) {
       if (!g || !g.gain) continue;
       try {
         g.gain.cancelScheduledValues(t);
@@ -322,16 +350,27 @@ export class Ambience {
     const far = this.mixer.view.gain;
     this.windGain.gain.setTargetAtTime(windLevel * far + ambientBreeze, t, 0.1);
     this.windFilter.frequency.setTargetAtTime((260 + speedN * 900) * (inside ? 0.7 : 1), t, 0.15);
-    this.windFilter.Q.setTargetAtTime(0.5 + speedN * 0.35, t, 0.2);
+    // Broad at every speed: a narrow band of noise is a howl, not a slipstream.
+    this.windFilter.Q.setTargetAtTime(0.5 + Math.min(0.35, speedN * 0.2), t, 0.2);
 
-    this.whistleGain.gain.setTargetAtTime(Math.pow(clamp((v - 42) / 55, 0, 1), 2) * (inside ? 0.028 : 0.055) * far, t, 0.2);
-    this.whistleFilter.frequency.setTargetAtTime(2200 + speedN * 2200, t, 0.25);
+    this.whistleGain.gain.setTargetAtTime(Math.pow(clamp((v - 42) / 55, 0, 1), 2) * (inside ? 0.02 : 0.045) * far, t, 0.2);
+    this.whistleFilter.frequency.setTargetAtTime(1800 + speedN * 1500, t, 0.25);
 
     /* Buffet: the dirty aeroplane sounds it. Rises with dynamic pressure. */
     const q = clamp(v / 85, 0, 1.5);
     const dirty = (ac.gearPos || 0) * 0.3 + (ac.flaps || 0) * 0.16 + (ac.spoilerPos || 0) * 0.42;
-    const shaking = ac.stalled ? 0.3 * clamp(v / 35, 0, 1) : 0;
+    // The wing shakes a little before it lets go (the warning a pilot feels), then hard once it has.
+    let near = 0;
+    if (!ac.onGround && v > 8) {
+      try {
+        near = clamp((0.07 - stallMargin(ac)) / 0.09, 0, 1);
+      } catch (e) {
+        near = 0;
+      }
+    }
+    const shaking = (ac.stalled ? 0.3 : 0.14 * near) * clamp(v / 35, 0, 1);
     this.buffetGain.gain.setTargetAtTime((dirty * q * q + shaking) * (inside ? 1 : 0.75) * (ac.onGround ? 0.4 : 1), t, 0.2);
+    this.shakeDepth.gain.setTargetAtTime(ac.stalled ? 2.6 : near * 1.6, t, 0.3);
 
     /* Rain: louder inside (it drums on the shell) and faster when flying fast. */
     // On a snow map (Nunatak Reach, `precip: 'snow'`) the same weather falls
@@ -350,7 +389,7 @@ export class Ambience {
         this.rainBodyGain.disconnect();
       }
     }
-    this.rainGain.gain.setTargetAtTime(rain * (inside ? 0.16 : 0.3) * rainSpeed * 0.8, t, 0.3);
+    this.rainGain.gain.setTargetAtTime(rain * (inside ? 0.16 : 0.3) * rainSpeed * 0.8 * this.rainDuck, t, 0.3);
     this.rainBP.frequency.setTargetAtTime(2600 + rain * 1800, t, 0.3);
     this.rainBodyGain.gain.setTargetAtTime(inside ? rain * 0.16 * rainSpeed : rain * 0.07, t, 0.3);
 
@@ -358,12 +397,20 @@ export class Ambience {
     const rolling = ac.onGround && ac.groundSpeed > 0.3;
     const speedRoll = clamp(ac.groundSpeed / 45, 0, 1);
     this.rollGain.gain.setTargetAtTime(rolling ? (0.05 + speedRoll * 0.34) * far : 0, t, 0.08);
-    this.rollFilter.frequency.setTargetAtTime(120 + speedRoll * 520, t, 0.12);
-    this.rollFilter.Q.setTargetAtTime(ac.controls.brakes > 0.5 ? 3.4 : 1.1, t, 0.15);
+    const paved = !!(ac.pos && isPaved(ac.pos.x, ac.pos.z));
+    this.rollFilter.frequency.setTargetAtTime((120 + speedRoll * 520) * (paved ? 1 : 0.7), t, 0.12);
+    // Braking tightens it a little (Q 3.4 was a hum under every landing); grass is lower and looser.
+    this.rollFilter.Q.setTargetAtTime(ac.controls.brakes > 0.5 ? 1.6 : paved ? 1.1 : 0.7, t, 0.15);
+    this.hissGain.gain.setTargetAtTime(rolling && paved ? speedRoll * speedRoll * 0.06 * far * (inside ? 0.4 : 1) : 0, t, 0.1);
     // The joints in the concrete, a soft thud per slab; grass has none.
     this._rolled = rolling ? this._rolled + ac.groundSpeed * dt : 0;
-    if (this._rolled > 15 && ac.pos && isPaved(ac.pos.x, ac.pos.z)) {
+    if (this._rolled > 15 && paved) {
       this.mixer.noiseBurst({ bus: 'environment', duration: 0.1, gain: (inside ? 0.09 : 0.05) + speedRoll * 0.12, freq: 240, q: 1.2, attack: 0.004 });
+    }
+    // Grass is uneven: a soft bump now and then, more often the faster it goes.
+    if (rolling && !paved && this._rolled > 3 && Math.random() < dt * 3 * speedRoll) {
+      this.mixer.noiseBurst({ bus: 'environment', duration: 0.14, gain: (inside ? 0.08 : 0.05) * (0.4 + speedRoll), type: 'lowpass', freq: 160, q: 0.7, attack: 0.01, pink: true });
+      this._rolled = 0;
     }
     if (this._rolled > 15) this._rolled = 0;
 

@@ -344,12 +344,28 @@ function van(S, d) {
   loft(S, st, y0, 0xffffff, false, 0.05);
   const cab = { cf: -L / 2 + 0.8, cb: L / 2 - 0.02, rf: -L / 2 + 1.55, rb: L / 2 - 0.06, belt: belt - 0.02, roof: H - 0.04, bw: h - 0.04, rw: h - 0.13, side: [[0.03, 0.24]], rear: false };
   cabin(S, cab);
-  // Two small panes in the back doors, and the shut between them.
-  for (const s of [-1, 1]) S.quad([s * 0.1, 1.5, L / 2 - 0.02], [s * (h - 0.25), 1.5, L / 2 - 0.02], [s * (h - 0.27), 1.95, L / 2 - 0.04], [s * 0.1, 1.95, L / 2 - 0.04], GLASS, true);
+  // Two small panes in the back doors, and the shut between them. (A low van's panes start lower.)
+  const paneY = Math.min(belt + 0.38, H - 0.8);
+  for (const s of [-1, 1]) S.quad([s * 0.1, paneY, L / 2 - 0.02], [s * (h - 0.25), paneY, L / 2 - 0.02], [s * (h - 0.27), H - 0.35, L / 2 - 0.04], [s * 0.1, H - 0.35, L / 2 - 0.04], GLASS, true);
   S.quad([-0.012, y0 + 0.2, L / 2 + 0.006], [0.012, y0 + 0.2, L / 2 + 0.006], [0.012, 1.1, L / 2 + 0.006], [-0.012, 1.1, L / 2 + 0.006], 0x101113, true);
   ends(S, st, y0, { tall: false });
   wheels(S, st, [-L / 2 + 0.95, L / 2 - 1.15], 0.36, 0.24, y0);
   trim(S, st, y0, { cf: cab.cf, cb: cab.cb, belt, bw: h, doors: [0.27, 0.56] });
+  if (d.followMe) {
+    // The apron's "follow me" van: a chequered board across the roof, a chequered band down each side, two amber lamps.
+    const CHK = [0x16181b, 0xe9b925];
+    S.box(-(h - 0.02), h - 0.02, H - 0.04, H + 0.05, -0.2, 0.2, CHK[0]);
+    for (let i = 0; i < 6; i++) S.box(-0.9 + i * 0.3, -0.6 + i * 0.3, H + 0.05, H + 0.5, -0.05, 0.05, CHK[i % 2]);
+    for (const x of [-0.55, 0.55]) S.box(x - 0.09, x + 0.09, H - 0.04, H + 0.1, 1.05, 1.3, AMBER);
+    const z0 = -L / 2 + 1.0;
+    const n = Math.floor((L - 1.3) / 0.22);
+    for (const sd of [-1, 1]) {
+      for (let i = 0; i < n; i++) {
+        const x = sd * (h + 0.006);
+        for (let row = 0; row < 2; row++) S.quad([x, 0.78 + row * 0.11, z0 + i * 0.22], [x, 0.78 + row * 0.11, z0 + (i + 1) * 0.22], [x, 0.89 + row * 0.11, z0 + (i + 1) * 0.22], [x, 0.89 + row * 0.11, z0 + i * 0.22], CHK[(i + row) % 2], true);
+      }
+    }
+  }
 }
 
 function bus(S, d) {
@@ -370,7 +386,7 @@ function bus(S, d) {
   cabin(S, cab);
   // The destination panel over the screen, a skirt stripe, the doors, and the cooling on the roof.
   S.quad([-(h - 0.3), H - 0.62, -L / 2 + 0.165], [h - 0.3, H - 0.62, -L / 2 + 0.165], [h - 0.3, H - 0.34, -L / 2 + 0.2], [-(h - 0.3), H - 0.34, -L / 2 + 0.2], 0x16181b, true);
-  for (const s of [-1, 1]) S.quad([s * (h + 0.005), 0.86, -L / 2 + 0.3], [s * (h + 0.005), 0.86, L / 2 - 0.3], [s * (h + 0.005), 1.0, L / 2 - 0.3], [s * (h + 0.005), 1.0, -L / 2 + 0.3], 0xf0eee6, true);
+  for (const s of [-1, 1]) S.quad([s * (h + 0.005), 0.86, -L / 2 + 0.3], [s * (h + 0.005), 0.86, L / 2 - 0.3], [s * (h + 0.005), 1.0, L / 2 - 0.3], [s * (h + 0.005), 1.0, -L / 2 + 0.3], d.stripe ?? 0xf0eee6, true);
   for (const z of [-L / 2 + 0.75, 0.6]) S.quad([h + 0.008, y0 + 0.06, z], [h + 0.008, y0 + 0.06, z + 1.15], [h + 0.008, belt + 0.95, z + 1.15], [h + 0.008, belt + 0.95, z], GLASS, true);
   S.box(-0.8, 0.8, H - 0.22, H, -1.6, 1.2, 0xd9dbdc);
   ends(S, st, y0, { grille: false, lampH: 0.16 });
@@ -423,6 +439,34 @@ export function betterCarGeometry(kind, d) {
   else if (kind === 'truck') truck(S, d);
   else carBody(S, kind, d);
   return S.geometry();
+}
+
+/**
+ * The same shape with its paint baked in (`paint`: a colour), for a mesh whose material is not
+ * carPaint()'s: the airport's own vehicles (the forecourt's bus, the apron's follow-me van).
+ */
+export function paintedCarGeometry(kind, d, paint) {
+  const g = betterCarGeometry(kind, d);
+  if (!g) return null;
+  const c = g.attributes.color;
+  const f = g.attributes.aFixed;
+  const p = new THREE.Color(paint);
+  for (let i = 0; i < c.count; i++) if (!f.getX(i)) c.setXYZ(i, c.getX(i) * p.r, c.getY(i) * p.g, c.getZ(i) * p.b);
+  g.deleteAttribute('aFixed');
+  return g;
+}
+
+/** The airport's own, as car-models.js kinds with their sizes: [kind, d, paint]. */
+export const AIRPORT_KINDS = Object.freeze({
+  // The airside bus: 13.5 m, low and wide, white with a blue band.
+  apronBus: ['bus', { L: 13.5, W: 2.9, H: 3.18, stripe: 0x1f5aa8 }, 0xe9ecee],
+  // The forecourt's shuttle: a town bus's width, blue with a pale band.
+  shuttle: ['bus', { L: 13.5, W: 2.55, H: 3.2 }, 0x2d6fb8],
+  followMe: ['van', { L: 4.6, W: 1.8, H: 1.95, followMe: true }, 0xe9b925],
+});
+export function airportVehicleGeometry(name) {
+  const k = AIRPORT_KINDS[name];
+  return k ? paintedCarGeometry(k[0], k[1], k[2]) : null;
 }
 
 /**

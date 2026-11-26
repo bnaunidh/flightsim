@@ -31,6 +31,7 @@ import { wearRealVehicle } from '../../aircraft/real-models.js';
 import { blinkLevel } from '../../render/flash-safety.js';
 import { pathBlocked } from './crowd.js';
 import { carShape, KINDS as CAR_KINDS } from '../ambient/cars.js';
+import { betterCarGeometry, carPaint, airportVehicleGeometry } from '../ambient/car-models.js';
 
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
@@ -161,9 +162,9 @@ export class VanFleet {
     this.stopOpen = new Float32Array(Math.max(1, stopCount || 0));
     const count = (k) => this.list.filter((v) => v.kind === k).length;
     this.geos = [];
-    const mk = (geo, n, name, realKind) => {
+    const mk = (geo, n, name, realKind, mat = this.mat) => {
       this.geos.push(geo);
-      const m = new THREE.InstancedMesh(geo, this.mat, Math.max(1, n));
+      const m = new THREE.InstancedMesh(geo, mat, Math.max(1, n));
       m.name = name;
       m.count = n;
       m.castShadow = shadows;
@@ -182,7 +183,9 @@ export class VanFleet {
       for (let i = 0; i < nb * KINDS.baggage.carts; i++) this.meshes.cart.setColorAt(i, _c.set(CART_COLOURS[(i * 2 + 1) % CART_COLOURS.length]));
     }
     if (count('fuelTruck')) this.meshes.fuelTruck = mk(V.fuelTruckGeometry(), count('fuelTruck'), 'life:fuel', 'fuelTruck');
-    if (count('bus')) this.meshes.bus = mk(apronBusGeometry(), count('bus'), 'life:bus');
+    // The buses, the cars and the taxis in car-models.js's shapes (the town's own), not at Low.
+    const busGeo = (name) => (low ? null : airportVehicleGeometry(name)) || apronBusGeometry();
+    if (count('bus')) this.meshes.bus = mk(busGeo('apronBus'), count('bus'), 'life:bus');
     if (count('cateringTruck')) {
       this.meshes.cateringTruck = mk(V.cateringTruckGeometry(), count('cateringTruck'), 'life:catering');
       this.meshes.cateringBox = mk(V.cateringBoxGeometry(), count('cateringTruck'), 'life:catering-box');
@@ -190,10 +193,19 @@ export class VanFleet {
     for (const k of ['car', 'taxi']) {
       const n = count(k);
       if (!n) continue;
+      const own = low ? null : betterCarGeometry(k, CAR_KINDS[k]);
+      if (own) {
+        // Its paint is the instance's colour; its glass, tyres and lamps keep theirs (carPaint).
+        this.carMat = this.carMat || carPaint(this.mat.clone());
+        this.meshes[k] = mk(own, n, `life:${k}`, null, this.carMat);
+        this.meshes[k].userData.better = true;
+        for (let i = 0; i < n; i++) this.meshes[k].setColorAt(i, _c.set(k === 'car' ? CAR_PAINT[(i * 3 + 1) % CAR_PAINT.length] : CAR_KINDS.taxi.colour));
+        continue;
+      }
       this.meshes[k] = mk(carShape(k, k === 'car' ? 0xffffff : CAR_KINDS.taxi.colour), n, `life:${k}`);
       if (k === 'car') for (let i = 0; i < n; i++) this.meshes.car.setColorAt(i, _c.set(CAR_PAINT[(i * 3 + 1) % CAR_PAINT.length]));
     }
-    if (count('shuttle')) this.meshes.shuttle = mk(apronBusGeometry(), count('shuttle'), 'life:shuttle');
+    if (count('shuttle')) this.meshes.shuttle = mk(busGeo('shuttle'), count('shuttle'), 'life:shuttle');
     // Beacons: one glow each, hidden until they flash. Only the apron's have them.
     const pos = new Array(this.list.length * 3).fill(0);
     const col = [];
@@ -398,6 +410,7 @@ export class VanFleet {
     }
     for (const g of this.geos) g.dispose();
     this.mat.dispose();
+    if (this.carMat) this.carMat.dispose();
     if (this.beacons) {
       this.beacons.geometry.dispose();
     }

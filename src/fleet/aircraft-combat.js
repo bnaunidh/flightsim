@@ -60,13 +60,87 @@ function afterburnerPetals(ctx, engine, { petals = 10, outerR, innerR, z0, lengt
   }
 }
 
+/**
+ * The undercarriage, dressed (leftovers lane). The core draws each leg as one rod through the middle of a
+ * plain puck with a thick slab for a door. This adds, to the leg's own group (so it folds away with it):
+ * an oleo cylinder with its collar round the top of the rod, a torque link behind it, a brace up into the
+ * bay, a thin door (two on the nose leg); and on the wheel itself (so it turns and rides the oleo with it):
+ * a rubber sidewall, a hub and its cap each side, a stub axle, and a fork on the nose leg.
+ * Drawing only: the contact points, the leg's travel and the bay are the config's, untouched.
+ * `lean`: no hubs, axle or fork (the Massimo, whose triangle budget has no room for them).
+ */
+export function dressGear(ctx, { brace = true, lean = false } = {}) {
+  const { parts, materials: m, tube } = ctx;
+  const spec = ctx.config.gear;
+  if (!spec) return;
+  for (const id of ['noseGear', 'leftGear', 'rightGear']) {
+    const g = parts[id];
+    if (!g) continue;
+    const steering = g.getObjectByName('Wheel steering');
+    const wheel = g.getObjectByName('Rolling wheels');
+    if (!steering || !wheel) continue;
+    const nose = id === 'noseGear';
+    const side = nose ? 0 : id === 'leftGear' ? -1 : 1;
+    const r = nose ? spec.noseRadius : spec.mainRadius;
+    const rel = steering.position.clone();
+    const L = rel.length();
+    const P = (f, dx = 0, dy = 0, dz = 0) => [rel.x * f + dx, rel.y * f + dy, rel.z * f + dz];
+    tube('Oleo cylinder', P(0), P(0.56), r * 0.27, m.metal, g, lean ? 6 : 8);
+    thinDoor(g, nose, rel);
+    tube('Oleo collar', P(0.54), P(0.6), r * 0.32, m.dark, g, 8);
+    // The torque link: a knee behind the leg, above the tyre.
+    const knee = P(0.66, 0, 0, r * 0.7);
+    tube('Torque link upper', P(0.5), knee, r * 0.065, m.metal, g, 5);
+    tube('Torque link lower', knee, P(0.78), r * 0.065, m.metal, g, 5);
+    if (brace) {
+      if (nose) tube('Drag brace', P(0.42), [0, 0.02, L * 0.5], r * 0.1, m.metal, g, 6);
+      else tube('Side brace', P(0.45), [-side * L * 0.32, 0.02, 0.05], r * 0.1, m.metal, g, 6);
+    }
+    // The wheels: where each tyre stands on the axle.
+    const dual = !!(side && spec.dualMain);
+    const xs = dual ? [-r * 0.42, r * 0.42] : [0];
+    const half = r * 0.24;
+    for (const x0 of xs) {
+      for (const f of [-1, 1]) {
+        const x = x0 + f * half;
+        tube('Tyre sidewall', [x, 0, 0], [x + f * 0.012, 0, 0], r * 0.975, m.rubber, wheel, lean ? 8 : 12);
+        if (lean) continue;
+        tube('Wheel hub', [x + f * 0.01, 0, 0], [x + f * 0.035, 0, 0], r * 0.56, m.metal, wheel, 10);
+        tube('Hub cap', [x + f * 0.03, 0, 0], [x + f * 0.06, 0, 0], r * 0.2, m.dark, wheel, 6);
+      }
+    }
+    if (lean) continue;
+    const reach = (dual ? r * 0.42 : 0) + half + 0.07;
+    tube('Axle', [-reach, 0, 0], [reach, 0, 0], r * 0.13, m.metal, steering, 6);
+    if (nose) {
+      // A fork down each side of the tyre from a yoke on the leg.
+      const up = rel.clone().multiplyScalar(-(r * 1.22) / L);
+      const w = half + 0.045;
+      for (const f of [-1, 1]) tube('Fork leg', [f * w, 0, 0], [up.x + f * w, up.y, up.z], r * 0.09, m.metal, steering, 5);
+      tube('Fork yoke', [up.x - w, up.y, up.z], [up.x + w, up.y, up.z], r * 0.11, m.metal, steering, 5);
+    }
+  }
+}
+
+/** The door: a sheet, not a slab; the nose leg has one each side. */
+function thinDoor(g, nose, rel) {
+  const door = g.children.find((n) => n.isMesh && n.name === 'Landing gear door');
+  if (!door) return;
+  door.scale.x = 0.2;
+  if (!nose) return;
+  const twin = door.clone();
+  twin.name = 'Landing gear door (port)';
+  twin.position.x = rel.x * 2 - door.position.x;
+  g.add(twin);
+}
+
 const vanguard = {
   id:'vanguard',name:'Vanguard F-1',kind:'fighter',massKg:7200,
   paint:'#737b83',accent:'#344454',registration:'VF-101',bodySegments:12,
   body:[[-7.1,.025,.035,-.02],[-6.55,.19,.22,-.01],[-5.5,.41,.38,0],[-4.25,.56,.47,0],[-2.4,.67,.56,0],[-.3,.72,.60,-.025],[1.6,.67,.57,-.04],[3.7,.59,.51,-.05],[5.7,.48,.46,-.05],[6.4,.43,.43,-.05]],
-  wing:{rootX:.62,span:4.33,rootZ:-1.8,rootY:-.12,rootChord:4.8,tipChord:1.2,sweep:3.6,dihedral:-.10,thickness:.17,tipThickness:.045,flaps:true,struts:false},
-  tail:{rootX:.42,span:1.9,rootZ:4.0,rootY:.02,rootChord:1.7,tipChord:.65,sweep:1.3,dihedral:-.11,thickness:.095},
-  fin:{rootZ:2.55,rootY:.4,height:2.45,rootChord:3.35,tipChord:.9,sweep:2.0},
+  wing:{rootX:.62,span:4.33,rootZ:-1.8,rootY:-.12,rootChord:4.8,tipChord:1.2,sweep:3.6,dihedral:-.10,thickness:.17,tipThickness:.045,flaps:true,struts:false,chordSegments:8},
+  tail:{rootX:.42,span:1.9,rootZ:4.0,rootY:.02,rootChord:1.7,tipChord:.65,sweep:1.3,dihedral:-.11,thickness:.095,chordSegments:6},
+  fin:{rootZ:2.55,rootY:.4,height:2.45,rootChord:3.35,tipChord:.9,sweep:2.0,chordSegments:5},
   canopy:{kind:'bubble',z0:-4.55,z1:-1.28,width:.56,height:.59,baseY:.21},
   gear:{nose:[0,-1.62,-3.48],main:[1.27,-1.65,.91],noseRadius:.25,mainRadius:.32,retractable:true,dualMain:false,doors:true},
   engines:[{id:'engine',kind:'jet',x:0,y:-.05,z:5.1,radius:.435,length:2.5,buried:true,afterburner:true}],
@@ -74,6 +148,7 @@ const vanguard = {
   decorate(ctx) {
     const {parts,materials:m,panel,tube,box}=ctx;
     intakePair(ctx,{z:-2.28,y:-.19,x:.77,width:.44,height:.58,length:1.7});
+    dressGear(ctx);
     for(const s of [-1,1]) {
       const wing=parts[s<0?'leftWing':'rightWing'];
       // Thin leading-edge root extension broadens naturally into the wing.
@@ -113,9 +188,9 @@ const osprey = {
   id:'osprey',name:'Osprey CV',kind:'naval',massKg:8800,
   paint:'#667780',accent:'#d1d0c5',registration:'CV-221',bodySegments:12,
   body:[[-6.35,.035,.065,-.03],[-5.85,.24,.26,-.02],[-4.85,.46,.43,0],[-3.55,.64,.59,0],[-1.9,.75,.68,0],[.2,.77,.66,-.05],[2.35,.69,.57,-.07],[4.55,.58,.5,-.08],[5.77,.47,.445,-.08]],
-  wing:{rootX:.68,span:5.92,rootZ:-1.45,rootY:.44,rootChord:4.1,tipChord:1.8,sweep:1.8,dihedral:.18,thickness:.2,tipThickness:.065,flaps:true,struts:false},
-  tail:{rootX:.54,span:2.60,rootZ:4.10,rootY:.3,rootChord:1.65,tipChord:.8,sweep:.8,dihedral:.12,thickness:.09},
-  fin:{rootZ:2.48,rootY:.48,height:2.25,rootChord:3.0,tipChord:.82,sweep:1.35},
+  wing:{rootX:.68,span:5.92,rootZ:-1.45,rootY:.44,rootChord:4.1,tipChord:1.8,sweep:1.8,dihedral:.18,thickness:.2,tipThickness:.065,flaps:true,struts:false,chordSegments:8},
+  tail:{rootX:.54,span:2.60,rootZ:4.10,rootY:.3,rootChord:1.65,tipChord:.8,sweep:.8,dihedral:.12,thickness:.09,chordSegments:6},
+  fin:{rootZ:2.48,rootY:.48,height:2.25,rootChord:3.0,tipChord:.82,sweep:1.35,chordSegments:5},
   canopy:{kind:'bubble',z0:-4.26,z1:-1.42,width:.64,height:.62,baseY:.25},
   gear:{nose:[0,-1.65,-3.35],main:[1.47,-1.68,.78],noseRadius:.31,mainRadius:.39,retractable:true,dualMain:false,doors:true},
   engines:[{id:'engine',kind:'jet',x:0,y:-.08,z:4.75,radius:.475,length:2.12,buried:true,afterburner:false}],
@@ -139,6 +214,7 @@ const osprey = {
         tube('scissor torque link',localPoint(ctx,gear,[s*1.46,-.95,.8]),localPoint(ctx,gear,[s*1.55,-1.2,.95]),.029,m.dark,gear,5);
       }
     }
+    dressGear(ctx,{brace:false});
     const ng=parts.noseGear;
     if(ng) tube('catapult launch bar',localPoint(ctx,ng,[0,-1.2,-3.37]),localPoint(ctx,ng,[0,-1.8,-3.93]),.052,m.metal,ng,6);
     box('dorsal electronic fairing',[.32,.12,2.5],[0,.59,.8],m.skin,parts.fuselage);
@@ -174,7 +250,8 @@ function stealthWing(ctx,sign) {
   ];
   const makeShell=(name,chordStart,chordEnd,a=0,b=stations.length-1,parentNode=parent)=>{
     const slices=b-a;
-    const g=new THREE.BoxGeometry(1,1,1,slices,1,2);
+    // (The main shell in six slices from the leading edge, not two: a rounded section, not a ridge.)
+    const g=new THREE.BoxGeometry(1,1,1,slices,1,chordStart===0?6:2);
     const p=g.attributes.position, uv=g.attributes.uv;
     for(let i=0;i<p.count;i++) {
       const t=(p.getX(i)+.5)*slices+a, k=Math.min(stations.length-2,Math.floor(t)),f=t-k;
@@ -222,6 +299,7 @@ const nightjar = {
   decorate(ctx) {
     const {materials:m,parts,panel,box,tube}=ctx;
     const left=stealthWing(ctx,-1),right=stealthWing(ctx,1);
+    dressGear(ctx);
     const cockpit=ctx.group('cockpit','recessed cockpit and glazing',280,'fuselage',parts.fuselage);
     // Angular six-pane cockpit follows the center section's upper skin.
     panel('windshield left',[[-.76,.40,-5.37],[0,.44,-5.56],[0,.79,-4.67],[-.91,.64,-4.55]],m.glass,cockpit);

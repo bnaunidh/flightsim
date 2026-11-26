@@ -11,6 +11,7 @@ Only geometry goes in -- no textures, no materials of the source -- so what
 comes out is shade from shape alone. Nothing below the aeroplane (no ground):
 it is for a model that flies.
 """
+import os
 import sys, math
 import bpy
 import numpy as np
@@ -68,7 +69,10 @@ for ob in objs:
 bpy.context.view_layer.objects.active = objs[0]
 bpy.ops.object.mode_set(mode='EDIT')
 bpy.ops.mesh.select_all(action='SELECT')
-bpy.ops.uv.smart_project(angle_limit=math.radians(60), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
+# IFS_UV_ANGLE (lightplanes.py): a faceted light aeroplane at the default 60 degrees came out in
+# hundreds of thumbnail islands, and their shade bled into each other's at a distance.
+_angle = float(os.environ.get('IFS_UV_ANGLE', '60'))
+bpy.ops.uv.smart_project(angle_limit=math.radians(_angle), island_margin=margin, area_weight=0.0, correct_aspect=True, scale_to_bounds=False)
 bpy.ops.uv.pack_islands(rotate=True, margin=margin)
 bpy.ops.object.mode_set(mode='OBJECT')
 

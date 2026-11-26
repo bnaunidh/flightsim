@@ -1053,5 +1053,7 @@ export function buildLightCockpit(ctx) {
   group.userData.glazing = { source: glazing.source, windows: shell.openings.length };
   group.userData.shell = shell;
   group.userData.layout = { C, E, cx, pilotX, copilotX, panel, floorY, up, row1, row2, R, pitchX, halfW, panelZ, zDoor: L([0, 0, zBack]).z };
+  // The hull the cabin was cut from, for what is moulded onto it later (features/cockpit-rooms).
+  group.userData.layout.room = { id, h: glazing.hull, glazing, inset: 0.035 / k, k, ext, z0: zFront, z1: zBack };
   return group;
 }

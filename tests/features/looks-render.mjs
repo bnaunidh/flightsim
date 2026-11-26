@@ -194,6 +194,7 @@ const SKY = await load('src/world/sky.js');
 /* 6. light scattering toward a low sun ---------------------------------- */
 {
   const w = new W.Weather();
+  w.dayOfYear = 172; // midsummer: a real winter noon sun is low enough to tint the haze
   const scene = new THREE.Scene();
   const cam = new THREE.PerspectiveCamera(60, 1.5, 0.1, 1000);
   const sky = new SKY.SkyDome(scene, { shadows: false, camera: cam });

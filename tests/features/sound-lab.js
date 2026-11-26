@@ -49,7 +49,36 @@ export const CALM = { cond: { turb: 0, rain: 0 }, windSpeedKts: 0, lightningFlas
  * `fps`, where the game's frame loop would; `setup(audio)` once, before.
  * Returns { data, rate, audio, ms } (ms: how long the render took).
  */
-export async function renderAudio({ seconds = 4, rate = 44100, fps = 30, setup = null, frame = null, GameAudio = null } = {}) {
+/**
+ * Every render draws its noise from the same seeded generator (mulberry32),
+ * so two renders of a scene are the same sound and a check comparing them
+ * measures what changed, not which random noise each one happened to get.
+ * Unseeded, a scene's level wandered by 0.06 dB RMS from render to render
+ * (24 renders of the A320 at 70 %: -25.19 to -25.51 dB) and the parked
+ * check's 0.3 dB limit was a 3-sigma coin. `seed: null` for the old way.
+ */
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export async function renderAudio({ seconds = 4, rate = 44100, fps = 30, setup = null, frame = null, GameAudio = null, seed = 20261125 } = {}) {
+  const random = Math.random;
+  if (seed != null) Math.random = seeded(seed);
+  try {
+    return await render({ seconds, rate, fps, setup, frame, GameAudio });
+  } finally {
+    Math.random = random;
+  }
+}
+
+async function render({ seconds, rate, fps, setup, frame, GameAudio }) {
   const GA = GameAudio || (await import('../../src/audio/index.js')).GameAudio;
   const offline = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
   const Real = window.AudioContext;

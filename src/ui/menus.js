@@ -901,6 +901,8 @@ export class Menus {
       if (pick) {
         this.hooks.onClick && this.hooks.onClick('map');
         this.hooks.chooseMap && this.hooks.chooseMap(pick.dataset.chooseMap);
+        // Back to the big Fly button, now naming this map: "Fly here" used to leave you on the same screen with the same button.
+        if (this.current === 'maps') this.show('main');
       }
     });
     /*
@@ -3008,7 +3010,7 @@ export class Menus {
     this.screens.pause.querySelector('[data-pause-info]').innerHTML = html;
   }
 
-  showDebrief({ title, kind, body, actions }) {
+  showDebrief({ title, kind, body, actions, wreck = false }) {
     const s = this.screens.debrief;
     s.querySelector('[data-title]').textContent = title;
     s.querySelector('[data-title]').className = `debrief-title is-${kind}`;
@@ -3023,6 +3025,8 @@ export class Menus {
       host.appendChild(b);
     }
     this.show('debrief');
+    // A crash: the card stands at the foot of the screen with no veil, so the wreck it is about stays in sight.
+    this.layer.classList.toggle('is-wreck', !!wreck);
   }
 
   /* ---------------------------------------------------------------- */
@@ -3194,6 +3198,7 @@ export class Menus {
   }
 
   show(name) {
+    if (this.layer) this.layer.classList.remove('is-wreck');
     const prev = this.current;
     this.layer.hidden = false;
     for (const key in this.screens) this.screens[key].hidden = key !== name;

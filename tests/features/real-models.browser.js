@@ -109,6 +109,70 @@ export async function check(sim, r, say = () => {}) {
       noDebrief();
     }
 
+    /* 3b. the Skylark: a light aeroplane's skin over the civil builder's own (real-light.js) */
+    say('real models: the Skylark');
+    {
+      const e1 = errors.length;
+      await fly('skylark');
+      const srm = await waitOn(sim.model);
+      sim.rig.setMode('chase');
+      sim.step(0.3);
+      for (let i = 0; i < 400 && srm && srm.state === 'on' && (srm.hold || !srm.on); i++) {
+        await sleep(25);
+        sim.update(1 / 60);
+      }
+      sim.renderer.render(sim.scene, sim.camera);
+      const shown = (name) => {
+        let n = 0;
+        sim.model.traverse((o) => {
+          if (!o.isMesh || !o.layers.isEnabled(0)) return;
+          for (let q = o; q && q !== sim.model; q = q.parent) if (q.name === name) n++;
+        });
+        return n > 0;
+      };
+      const under = srm && srm.hidden.length > 10 && srm.hidden.every(([o]) => o.layers.isEnabled(31) && !o.layers.isEnabled(0));
+      r.ok('real models: the Skylark wears its real airframe, the built-in one under it, its own propeller and undercarriage in view, no console errors',
+        !!srm && srm.state === 'on' && srm.on && srm.skin.visible && under && shown('propeller') && shown('main gear') && shown('nose gear') && errors.length === e1,
+        srm ? `${srm.state}, ${srm.hidden.length} hidden; ${errors.slice(e1, e1 + 2).join(' | ')}` : 'no real model');
+      // the stick over: the real ailerons and elevator turn (their pivots leave identity)
+      sim.override = { pitch: 0.8, roll: 0.8, yaw: 0, throttle: 0 };
+      for (let i = 0; i < 40; i++) sim.update(1 / 60);
+      const moved = srm && srm.turns ? srm.turns.filter((t) => Math.abs(t.pivot.quaternion.w) < 0.9999).length : 0;
+      sim.override = null;
+      r.ok('real models: the Skylark\'s real control surfaces move with the stick', moved >= 4, `${moved} of ${srm && srm.turns ? srm.turns.length : 0} turned`);
+      sim.rig.setMode('cockpit');
+      sim.update(1 / 60);
+      sim.update(1 / 60);
+      const seat = srm && !srm.on && !srm.skin.visible;
+      sim.rig.setMode('chase');
+      sim.update(1 / 60);
+      sim.update(1 / 60);
+      r.ok('real models: the Skylark from the seat is the built-in one; the follow view brings the skin back', !!seat && srm.on && srm.skin.visible);
+      /*
+       * The views are sized by the built-in model, whether or not the real skin was on it when
+       * they were sized (main.js, realSkinAside). It was: a second flight (the file in memory,
+       * the skin on from the build) stood the follow camera 0.73 m further back than the first
+       * (the file arriving after), and that much of a different picture is what moved the
+       * burning-wreck flicker probe (breakup.browser.js) from 0.96% to 1.33% of its worst window.
+       */
+      const sized = () => ({ back: sim.rig.chaseBack, up: sim.rig.chaseUp, radius: sim.rig.frame && sim.rig.frame.radius, halfLength: sim.rig.frame && sim.rig.frame.halfLength, cz: sim.rig.frame && sim.rig.frame.centre.z });
+      // (Another type flown in between each time: starting the same type again keeps the model
+      // that is there, skin and all, and neither case below would be the one it says it is.)
+      await fly('courier');
+      await fly('skylark');
+      const second = sized();
+      const onAtBuild = !!(sim.model.userData.realModel && sim.model.userData.realSkin && R.realModelReady('skylark'));
+      R.setRealModels(false);
+      await fly('courier');
+      await fly('skylark');
+      const builtIn = sized();
+      const noSkin = !sim.model.userData.realSkin && !sim.model.userData.realModel;
+      R.setRealModels(true);
+      const same = Object.keys(builtIn).every((k) => Math.abs(second[k] - builtIn[k]) < 1e-6);
+      r.ok('real models: the follow camera stands where it does for the built-in Skylark, real skin on at the build or not', onAtBuild && noSkin && same && Number.isFinite(builtIn.back),
+        `skin on at the build ${onAtBuild}, none on the built-in ${noSkin}; with the skin ${JSON.stringify(second)}; built-in ${JSON.stringify(builtIn)}`);
+    }
+
     /* 5. a file that cannot be fetched */
     say('real models: offline');
     {

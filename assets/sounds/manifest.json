@@ -1,3 +1,186 @@
 {
-  "slots": {}
+ "slots": {
+  "touchdown.paved": {
+   "file": [
+    "touchdown-1.m4a",
+    "touchdown-2.m4a",
+    "touchdown-3.m4a"
+   ],
+   "gain": 0.55,
+   "vary": 0.06
+  },
+  "gear.down": {
+   "file": "gear-motor.m4a",
+   "gain": 0.55
+  },
+  "gear.up": {
+   "file": "gear-motor.m4a",
+   "gain": 0.55,
+   "rate": 1.06
+  },
+  "flaps": {
+   "file": "flaps-motor.m4a",
+   "gain": 0.6
+  },
+  "click.switch": {
+   "file": [
+    "switch-1.m4a",
+    "switch-2.m4a",
+    "switch-3.m4a"
+   ],
+   "gain": 0.8,
+   "bus": "alerts"
+  },
+  "click.lever": {
+   "file": "lever.m4a",
+   "gain": 0.8,
+   "bus": "alerts"
+  },
+  "door": {
+   "file": "door.m4a",
+   "gain": 0.8
+  },
+  "splash": {
+   "file": "splash.m4a",
+   "gain": 0.75,
+   "bus": "alerts"
+  },
+  "thunder.far": {
+   "file": "thunder-far.m4a",
+   "gain": 0.7,
+   "lazy": true
+  },
+  "thunder.near": {
+   "file": "thunder-near.m4a",
+   "gain": 0.7,
+   "lazy": true
+  },
+  "loop.cabin": {
+   "file": "cabin.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.250023,
+   "lazy": true,
+   "gain": 0.5
+  },
+  "loop.rain": {
+   "file": "rain-windscreen.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.27,
+   "lazy": true,
+   "gain": 0.55
+  },
+  "loop.turboprop.idle": {
+   "file": "turboprop-taxi.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.75,
+   "lazy": true,
+   "hz": 69.6,
+   "rpm": [
+    0,
+    0.24
+   ],
+   "edge": 0.08,
+   "gain": 0.5
+  },
+  "loop.fighter": {
+   "file": "fighter-reheat.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 5.25,
+   "lazy": true,
+   "n1": 1.0,
+   "rpm": [
+    0.86,
+    1.0
+   ],
+   "edge": 0.12,
+   "burner": true,
+   "gain": 0.5
+  },
+  "loop.fighter.idle": {
+   "file": "fighter-taxi.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.75,
+   "lazy": true,
+   "n1": 0.3,
+   "rpm": [
+    0,
+    0.4
+   ],
+   "edge": 0.15,
+   "gain": 0.5
+  },
+  "loop.piston": {
+   "file": "piston-runup.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.75,
+   "lazy": true,
+   "hz": 79.1,
+   "rpm": [
+    0.82,
+    1.0
+   ],
+   "edge": 0.15,
+   "gain": 0.5,
+   "synth": 0.65
+  },
+  "loop.turboprop": {
+   "file": "turboprop-cabin.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.749977,
+   "lazy": true,
+   "hz": 106.0,
+   "rpm": [
+    0.5,
+    1.0
+   ],
+   "edge": 0.15,
+   "inside": 0.9,
+   "outside": 0.3,
+   "cut": 1800,
+   "gain": 0.5
+  },
+  "loop.jet": {
+   "file": "jet-takeoff.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 3.750249,
+   "lazy": true,
+   "n1": 0.95,
+   "rpm": [
+    0.72,
+    1.0
+   ],
+   "edge": 0.12,
+   "families": [
+    "regional",
+    "narrow",
+    "wide",
+    "highbypass"
+   ],
+   "gain": 0.5
+  },
+  "loop.rotor": {
+   "file": "rotor.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 4.75,
+   "lazy": true,
+   "fixed": true,
+   "hz_recorded": 18.96,
+   "rpm": [
+    0,
+    1.0
+   ],
+   "edge": 0.2,
+   "gain": 0.5,
+   "synth": 0.6
+  }
+ }
 }

@@ -195,7 +195,7 @@ function pavementMaterial(which = 'pavement') {
     new THREE.MeshStandardMaterial({
       map: asphaltTexture(),
       normalMap: asphaltNormal(),
-      normalScale: new THREE.Vector2(0.7, 0.7),
+      normalScale: new THREE.Vector2(0.35, 0.35),
       roughness: 0.92,
       metalness: 0.02,
     }),

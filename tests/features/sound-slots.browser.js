@@ -281,6 +281,100 @@ export async function check(sim, r, say = () => {}) {
   for (let i = loop.rate; i < loop.data.length - 1; i++) jump = Math.max(jump, Math.abs(loop.data[i + 1] - loop.data[i]));
   ok('...with no click at its seam', jump < 0.05, `largest step ${jump.toFixed(4)}`);
 
+  /* ---- the recordings that ship (assets/sounds) ---- */
+  say('sound-slots: the shipped recordings');
+  {
+    const shipped = await fetch('assets/sounds/manifest.json').then((x) => x.json());
+    const names = Object.keys(shipped.slots);
+    // Each file decodes here (Chrome); a browser that cannot decode one keeps that slot's synth.
+    const ctx = new OfflineAudioContext(1, 4410, 44100);
+    const dec = {};
+    for (const n of names) {
+      for (const f of [].concat(shipped.slots[n].file)) {
+        if (dec[f] !== undefined) continue;
+        try {
+          dec[f] = await ctx.decodeAudioData(await fetch(`assets/sounds/${f}`).then((x) => x.arrayBuffer()));
+        } catch (e) {
+          dec[f] = null;
+        }
+      }
+    }
+    const bad = Object.keys(dec).filter((f) => !dec[f]);
+    ok(`every shipped recording decodes (${Object.keys(dec).length} files)`, bad.length === 0, bad.join(', '));
+    const peaks = {};
+    for (const [f, b] of Object.entries(dec)) {
+      if (!b) continue;
+      const d = b.getChannelData(0);
+      let p = 0;
+      for (let i = 0; i < d.length; i++) p = Math.max(p, Math.abs(d[i]));
+      peaks[f] = +(20 * Math.log10(p)).toFixed(1);
+    }
+    ok('no shipped recording is at full scale (each has headroom to sit in the mix)', Object.values(peaks).every((p) => p < -1), JSON.stringify(peaks));
+    // A loop, played as the game plays it, across its seam several times: no click (the top
+    // octave jumping at the join) and no step in level from one pass to the next.
+    const S = await import('../../src/features/sound-samples.js');
+    const seams = {};
+    for (const n of names.filter((k) => shipped.slots[k].loop)) {
+      const def = shipped.slots[n];
+      const period = def.end - def.start;
+      const r = await renderAudio({
+        seconds: Math.min(14, period * 3 + 1.5),
+        setup: async (a) => {
+          const s = new S.SoundSamples(a.mixer);
+          await s.load({ manifest: { slots: { [n]: { ...def, lazy: false } } } });
+          a.mixer.samples = s;
+          only(a, ['environment']);
+        },
+        frame: (a) => a.mixer.samples.follow(n, 1, 1, 'environment', { fade: 0.01 }),
+      });
+      // Where the joins fall in the render: it started at a random point, so find them by
+      // the period. A click is energy above 6 kHz in a 3 ms window, well over its neighbours'.
+      const d = r.data;
+      const hp = new Float32Array(d.length);
+      for (let i = 2; i < d.length; i++) hp[i] = d[i] - 2 * d[i - 1] + d[i - 2]; // a second difference: only the top octaves
+      const w = Math.round(0.003 * r.rate);
+      const e = [];
+      for (let i = r.rate; i + w < d.length; i += w) {
+        let s2 = 0;
+        for (let k = 0; k < w; k++) s2 += hp[i + k] * hp[i + k];
+        e.push(s2);
+      }
+      const sorted = [...e].sort((x, y) => x - y);
+      const med = sorted[Math.floor(sorted.length / 2)] || 1e-12;
+      const worst = 10 * Math.log10(sorted[sorted.length - 1] / med);
+      // Level from one pass to the next: the same stretch a period apart.
+      const P = Math.round(period * r.rate);
+      const lvl = (from) => {
+        let s2 = 0;
+        for (let i = from; i < from + P; i++) s2 += d[i] * d[i];
+        return 10 * Math.log10(s2 / P + 1e-20);
+      };
+      const step = Math.abs(lvl(r.rate) - lvl(r.rate + P));
+      seams[n] = { worst: +worst.toFixed(1), passToPass: +step.toFixed(2) };
+    }
+    // A 3 ms window with 15 dB more top end than the median is a click any ear finds; a raindrop is
+    // meant to be one (rain is drops), so it is held to its own field's worst instead.
+    ok('the shipped loops join without a click', Object.entries(seams).every(([n, v]) => n === 'loop.rain' || v.worst < 15), JSON.stringify(seams));
+    ok('...and each pass of a loop is as loud as the last (no pumping at the seam)', Object.values(seams).every((v) => v.passToPass < 0.5), JSON.stringify(seams));
+    // Lazy slots: nothing decoded until asked for, then freed when let go.
+    const lazy = await renderAudio({ seconds: 0.2 });
+    const s = new S.SoundSamples(lazy.audio.mixer);
+    await s.load({ manifest: shipped });
+    const eagerSecs = s.seconds;
+    const fam = 'loop.fighter';
+    s.want(fam);
+    for (let i = 0; i < 40 && !s.has(fam); i++) await new Promise((res) => setTimeout(res, 50));
+    const withLoop = s.seconds;
+    s.drop(fam);
+    ok('lazy beds: none decoded with the flight, one when wanted, freed when let go', !Object.keys(shipped.slots).some((k) => shipped.slots[k].lazy && s.has(k)) && withLoop > eagerSecs + 2 && Math.abs(s.seconds - eagerSecs) < 1e-6, JSON.stringify({ eagerSecs: +eagerSecs.toFixed(2), withLoop: +withLoop.toFixed(2), after: +s.seconds.toFixed(2) }));
+    const low = new S.SoundSamples(lazy.audio.mixer);
+    await low.load({ manifest: shipped, limitSeconds: 20 });
+    ok('on Low (20 s of decoded sound) every one-shot still fits', Object.keys(shipped.slots).filter((k) => !shipped.slots[k].lazy).every((k) => low.has(k)), JSON.stringify(low.stats()));
+    // The byte budget counts what was fetched (it read the length after decoding, which detaches the buffer: always 0).
+    const sizes = await Promise.all([...new Set(Object.keys(shipped.slots).filter((k) => !shipped.slots[k].lazy).flatMap((k) => [].concat(shipped.slots[k].file)))].map((f) => fetch(`assets/sounds/${f}`).then((x) => x.arrayBuffer()).then((b) => b.byteLength)));
+    ok('the 600 KB budget counts every byte it fetched, once per file', low.bytes === sizes.reduce((a, b) => a + b, 0) && low.bytes > 0, `${low.bytes} B counted, ${sizes.reduce((a, b) => a + b, 0)} B fetched`);
+  }
+
   /* ---- the live game ---- */
   say('sound-slots: the live game');
   const autoPause = sim.autoPauseOnHide;

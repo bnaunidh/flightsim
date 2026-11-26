@@ -16,12 +16,22 @@
 import { buildPilot } from './pilot.js';
 import { fitBezels } from './bezels.js';
 import { nightLight } from './night.js';
+import { deep } from '../cockpit-deep/index.js';
 
 export function plus(cp, sim, { fill = [], fillLevel = () => 0, low = false } = {}) {
   const ud = cp.userData;
   const fam = ud.family;
-  const made = { draws: 0, pilot: null, bezels: [], night: null };
+  const made = { draws: 0, pilot: null, bezels: [], night: null, deep: null };
   if (!fam || fam === 'none') return made;
+  // The room itself first (window light, fittings, switchgear): the pilot sits in it and the night dims it.
+  try {
+    made.deep = deep(cp, sim, { low });
+    made.draws += made.deep.draws;
+    // Its fittings take the room's bounced light with everything else (the night below owns the fill).
+    if (made.deep.fittings) fill = [...fill, made.deep.fittings.material];
+  } catch (e) {
+    console.warn('[cockpit-deep]', e);
+  }
   try {
     made.pilot = buildPilot(cp, fam, { low });
   } catch (e) {
@@ -37,7 +47,7 @@ export function plus(cp, sim, { fill = [], fillLevel = () => 0, low = false } = 
     inner(dt, ac, weather, s, ...rest);
     dt0 = dt;
     const game = s || sim;
-    if (made.pilot) made.pilot.update(dt, !!(game && game.rig && game.rig.realisticCockpit));
+    if (made.pilot) made.pilot.update(dt, !!(game && game.rig && game.rig.realisticCockpit), !!(game && game.autopilot && game.autopilot.engaged));
     made.night.update(weather, fillLevel(weather), dt0);
   };
   ud.plus = made;

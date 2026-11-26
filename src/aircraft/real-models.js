@@ -83,8 +83,11 @@ export const REAL_MODELS = {
   ch47: { file: 'ch47.glb', heli: true, title: 'Helicopter Low Poly - Chinook CH-47', author: 'Machine Meza (@maurib98)', url: 'https://sketchfab.com/3d-models/72b5123bda964e9aa5343384734977e2' },
   ah64: { file: 'ah64.glb', heli: true, title: 'AH-64 Apache Attack Helicopter Low Poly', author: 'A Certain Duck (@TheOminousDuck)', url: 'https://sketchfab.com/3d-models/34986214decd4b3db90e91f12e624d78' },
   vh3d: { file: 'vh3d.glb', heli: true, title: 'Agusta Westland Merlin AW101', author: 'CloudHubOmniTeam (@cloudhub)', url: 'https://sketchfab.com/3d-models/10ce28cff53d40d5b7feb9a017a02806' },
-  // Not Concorde: its download has an airline's titles and tail stripes MODELLED into the
-  // airframe's geometry (not a texture), so no repaint can take them off. It keeps the game's own.
+  // The Skylark 172 (tools/real-models/lightplanes.py): over models/skylark.js, the civil builder's.
+  // No paint in the file: it wears the built-in Skylark's own materials (real-light.js), and the
+  // game's propeller, undercarriage and lamps stay.
+  skylark: { file: 'skylark.glb', light: true, title: 'Cessna 172 (WIP)', author: 'Meee (@Meee)', url: 'https://sketchfab.com/3d-models/731b2971c64d42fd9205bb8324f37dc3' },
+  // Not Concorde: its download is plainer than the game's own (tools/real-models/README.md).
 };
 
 /** Only the ids whose files actually shipped (the test checks every one exists). */
@@ -155,6 +158,7 @@ export function loadRealModel(id) {
       const pk = /EXT_meshopt|KHR_texture_basisu/.test(new TextDecoder().decode(u8.subarray(20, 20 + new DataView(u8.buffer, u8.byteOffset).getUint32(12, true))));
       if (pk) packed = packed || (await import('./real-packed.js'));
       fitApi = fitApi || (await import('./real-fit.js').catch(() => null));
+      if (REAL_MODELS[id].light) lightApi = lightApi || (await import('./real-light.js'));
       const parsed = pk ? await packed.parsePacked(buf, REAL_MODELS[id].file, detailRenderer, textureTier()) : parseGLB(buf, { name: REAL_MODELS[id].file, warn: () => {} });
       const root = parsed.scene.getObjectByName(id);
       if (!root) throw new Error(`${REAL_MODELS[id].file} has no root node called ${id}`);
@@ -186,6 +190,7 @@ export function loadRealModel(id) {
 
 let packed = null;
 let fitApi = null;
+let lightApi = null;
 let detailRenderer = null;
 /** main.js: the renderer (KTX2 asks the GPU which compressed format it takes). */
 export function setRealModelRenderer(r) {
@@ -210,7 +215,8 @@ export function wearRealModel(model, type, opts = {}) {
   const id = type && type.id;
   if (!id || !REAL_MODELS[id] || !model || !model.userData) return false;
   // A helicopter is the civil builder's (models/helis.js), not the fleet's.
-  if (REAL_MODELS[id].heli ? model.userData.civil !== id : !model.userData.fleetBridge) return false;
+  // (and the light aeroplanes': the Skylark)
+  if (REAL_MODELS[id].heli || REAL_MODELS[id].light ? model.userData.civil !== id : !model.userData.fleetBridge) return false;
   if (!realModelsOn()) return false;
   const own = opts.realModel === true;
   if (!own && textureTier() === 'low') return false;
@@ -323,6 +329,10 @@ function dressHeli(model, id, tpl) {
 
 function dress(model, id, tpl) {
   if (REAL_MODELS[id] && REAL_MODELS[id].heli) return dressHeli(model, id, tpl);
+  if (REAL_MODELS[id] && REAL_MODELS[id].light) {
+    const detail = (m, g) => (tpl.detail && textureTier() !== 'low' ? packed.withDetail(m, g) : m);
+    return !!lightApi && lightApi.dressLight(model, id, tpl, { hookDamage, hookUpdate, setSkin, detail });
+  }
   const ud = model.userData;
   // An airliner brings its livery's map (fleet/extra/airliners.js realPaint); anything else is
   // painted in its own materials' colours (the A-10's greys).
@@ -419,6 +429,22 @@ function setSkin(rm, on) {
   }
   for (const [n, z, dz] of rm.shifts || []) n.position.z = on ? z + dz : z;
   for (const [n, from, to] of rm.moves || []) n.position.copy(on ? to : from);
+}
+
+/**
+ * plane-depth.js, for a light aeroplane (the Skylark keeps its depth under its skin): stand the
+ * skin aside while the built-in model is surveyed and dressed. Returns what puts it back, with
+ * whatever was hung on the built-in model meanwhile gone under the skin too (rm.rescan).
+ */
+export function realSkinAside(model) {
+  const rm = model && model.userData && model.userData.realModel;
+  if (!rm || !rm.skin) return () => {};
+  const was = rm.on;
+  if (was) setSkin(rm, false);
+  return () => {
+    if (typeof rm.rescan === 'function') rm.rescan();
+    if (was) setSkin(rm, true);
+  };
 }
 
 /** Any damage hands the airframe back to the procedural model for the rest of the flight. */

@@ -1013,6 +1013,9 @@ kbd {
   z-index: 9; /* over the HUD's pills (2), under the briefing (12) and toasts (20) */
 }
 .menu-layer[hidden] { display: none; }
+/* The crash card (menus.js showDebrief wreck): the wreck stays in sight above it. */
+.menu-layer.is-wreck { background: linear-gradient(180deg, transparent 0%, transparent 55%, rgba(7, 12, 21, 0.55) 100%); backdrop-filter: none; -webkit-backdrop-filter: none; }
+.menu-layer.is-wreck > .screen-pause { align-self: end; margin-bottom: max(16px, 4vh); }
 
 /* ---- The bar above every menu: which game, and what you are worth ---- */
 .menu-bar {
