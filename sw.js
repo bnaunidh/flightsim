@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v81.4';
+const CACHE_VERSION = 'island-flight-v81.5';
 
 const PRECACHE = [
   './',
@@ -470,6 +470,10 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/aircraft/reheat.js',
   'src/features/speed-feel.js',
+  'src/features/ground-wash.js',
+  'src/features/ground-wash/fx.js',
+  'src/features/ground-wash/model.js',
+  'src/features/ground-wash/run.js',
   // Added by tools/sync-precache.mjs.
   'src/ui/chart-palette.js',
   'src/ui/damage-planform.js',
@@ -777,6 +781,8 @@ const PRECACHE = [
   'assets/fonts/cinzel-700-normal.woff2',
   'assets/fonts/cormorant-garamond-700-normal.woff2',
   'assets/fonts/exo-2-700-italic.woff2',
+  'assets/fonts/jost-400-normal.woff2',
+  'assets/fonts/jost-500-normal.woff2',
   'assets/fonts/jost-600-normal.woff2',
   'assets/fonts/jost-700-normal.woff2',
   'assets/fonts/josefin-sans-600-normal.woff2',

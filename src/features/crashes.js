@@ -692,6 +692,22 @@ function drawMarksOn(mm, sim) {
   return n;
 }
 
+/*
+ * The title and the sentence under it, from the same crash (Clear Air,
+ * 2026-11-26): the card read "Nose-first impact" over "The right wing tip hit
+ * the ground" — the kind is named from the attitude, the sentence from the
+ * first part that touched. Without the jokes, a sentence that names a wing
+ * tip gets the wing strike's title, one that names the nose the nose's.
+ */
+function agreeingTitle(cr) {
+  if (!cr || cr.comic || !cr.reason || cr.kind === 'splash' || cr.kind === 'midair' || cr.kind === 'bonk') return cr && cr.title;
+  const heli = cr.vehicle === 'heli';
+  const pick = (k) => (KINDS[k] ? (heli ? KINDS[k].plainHeliTitle : KINDS[k].plainTitle) : cr.title);
+  if (/wing ?tip|\bwing\b|rotor/i.test(cr.reason)) return pick('wingclip');
+  if (/\bnose\b/i.test(cr.reason)) return pick('noseplant');
+  return cr.title;
+}
+
 function wrapDebrief(sim) {
   const menus = sim && sim.menus;
   if (!menus || typeof menus.showDebrief !== 'function' || menus.showDebrief.__crashes) return;
@@ -706,7 +722,7 @@ function wrapDebrief(sim) {
       if (live() && o && o.title === 'Crashed' && cr && !cr.quiet && now() - cr.real < 12000) {
         o = {
           ...o,
-          title: cr.title,
+          title: agreeingTitle(cr),
           // The joke is Comic effects; the plain debrief is the title and the flight model's own account.
           body: cr.caption
             ? `<p class="debrief-caption" style="font-size:18px;font-weight:700;color:#ffd23f;margin:0 0 6px">${esc(cr.caption)}</p>${o.body || ''}`

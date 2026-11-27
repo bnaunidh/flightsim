@@ -65,7 +65,7 @@ const SHADOW_NEAR = 350;
  * null. The fleet pack's aeroplanes are left whole (their crash code breaks
  * them up by the part), as the traffic leaves them.
  */
-function bakeModel(m) {
+export function bakeModel(m) {
   if (!m) return null;
   try {
     const probe = LOD.probeMotion(m, THREE);
@@ -262,6 +262,56 @@ export function orbitHeading(x, z, cx, cz, r) {
   const tangent = brg + 90;
   const err = (d - r) / Math.max(50, r * 0.25); // + outside, - inside
   return (tangent + Math.max(-70, Math.min(70, err * 60)) + 360) % 360;
+}
+
+/** Two aircraft predicted closer than this, sideways and in height, over LOOK_TT seconds, part (deconflict). */
+export const TT_H = 900;
+export const TT_V = 250;
+const LOOK_TT = 25;
+/** The height step a flyer takes out of another's way, metres, and how long it holds it after, seconds. */
+export const TT_STEP = 350;
+const TT_HOLD = 8;
+const STILL = Object.freeze({ x: 0, y: 0, z: 0 });
+
+/**
+ * Keep the flyers that yield (`yields`: the overflights, world/ambient.js)
+ * out of every other flyer's way and out of the airport traffic's (anything
+ * in `others`: sky bodies with pos, vel and onGround). For each, the closest
+ * approach to each other aircraft over the next LOOK_TT seconds at their
+ * present velocities; inside TT_H and TT_V, it steps TT_STEP up (down only
+ * when the other is above it and it has the room over its floor) and holds
+ * it TT_HOLD seconds after. A map's own flyers fly exactly as they always
+ * did. Cheap: called a few times a second. Returns how many are stepping
+ * aside now.
+ */
+export function deconflict(flyers, others = []) {
+  let n = 0;
+  for (let i = 0; i < flyers.length; i++) {
+    const f = flyers[i];
+    if (!f || !f.yields || f.gone || f.knocked || !f.pos || !f.vel) continue;
+    const check = (o) => {
+      if (!o || o === f || o === f.body || !o.pos || o.onGround) return false;
+      const ov = o.vel || STILL;
+      const rx = o.pos.x - f.pos.x;
+      const ry = o.pos.y - f.pos.y;
+      const rz = o.pos.z - f.pos.z;
+      const vx = ov.x - f.vel.x;
+      const vz = ov.z - f.vel.z;
+      const vv = vx * vx + vz * vz;
+      const t = vv > 1e-6 ? Math.max(0, Math.min(LOOK_TT, -(rx * vx + rz * vz) / vv)) : 0;
+      const dy = ry + (ov.y - f.vel.y) * t;
+      if (Math.hypot(rx + vx * t, rz + vz * t) > TT_H || Math.abs(dy) > TT_V) return false;
+      const floor = (f.floorNow || 0) + TT_STEP;
+      f.lift = dy > 0 && f.pos.y - TT_STEP > floor ? -TT_STEP : TT_STEP;
+      f.liftT = TT_HOLD;
+      return true;
+    };
+    let hit = false;
+    for (let j = 0; j < flyers.length && !hit; j++) hit = j !== i && check(flyers[j] && !flyers[j].gone && !flyers[j].knocked && !(flyers[j].yields && j > i) ? flyers[j] : null);
+    for (let j = 0; j < others.length && !hit; j++) hit = check(others[j]);
+    if (hit || f.liftT > 0) n++;
+  }
+  return n;
 }
 
 /* ------------------------------------------------------------------ */
@@ -650,11 +700,15 @@ export class PlaneFlyer {
     this.agl = Math.max(FLOOR_AGL, opts.agl || 400);
     this.alt = opts.alt || null;
     this.sep = Math.max(SEP, opts.sep || 0);
+    this.lift = 0;
+    this.liftT = 0;
+    this.yields = !!opts.yields;
+    this.floorNow = 0;
     this.evading = 0;
     this.gone = false;
     this.minClear = Infinity;
     this.stats = { evades: 0, floorPushes: 0 };
-    this.npc = new NpcFlyer(scene, this.typeId, { name: `ambient-${this.role}-${this.id}`, livery: opts.livery || null });
+    this.npc = new NpcFlyer(scene, this.typeId, { name: `ambient-${this.role}-${this.id}`, livery: opts.livery || null, model: opts.model || null });
     const sp = speedsFor(this.npc.type);
     this.cruise = opts.speed || sp.cruise;
     this.npc.vMin = sp.vMin;
@@ -669,10 +723,12 @@ export class PlaneFlyer {
     this.vel = this.npc.vel;
     this.body = this.npc.body;
     this.model = this.npc.model;
-    this._small = bakeModel(this.model);
+    // A model built ahead comes baked (features/ambient.js prebuild): `small` is its list.
+    this._small = opts.model && opts.small !== undefined ? opts.small : bakeModel(this.model);
     this._tier = -1;
     this._meshes = meshesOf(this.model);
     this._shadows = null;
+    this._floorT = 0;
     setShadows(this, false);
   }
 
@@ -748,7 +804,18 @@ export class PlaneFlyer {
       wantAlt = p.y >= P.pos.y ? Math.max(wantAlt, P.pos.y + 300) : Math.min(wantAlt, P.pos.y - 300);
       wantV = Math.min(n.vMax - 5, this.cruise * 1.2);
     }
-    const floor = floorFor(p.x, p.z, n.heading, n.speed, n.maxClimb);
+    // A height step out of another aircraft's way (deconflict), never while stepping out of yours.
+    if (this.liftT > 0) {
+      this.liftT -= dt;
+      if (this.evading <= 0) wantAlt += this.lift;
+    }
+    // An overflight, high over everything, asks for its floor (20 s of ground ahead and every box within 300 m) twice a second.
+    this._floorT -= dt;
+    if (!this.yields || this._floorT <= 0) {
+      this._floorT = 0.5;
+      this.floorNow = floorFor(p.x, p.z, n.heading, n.speed, n.maxClimb);
+    }
+    const floor = this.floorNow;
     if (wantAlt < floor + 20) {
       wantAlt = floor + 30;
       this.stats.floorPushes++;

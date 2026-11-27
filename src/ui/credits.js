@@ -217,7 +217,7 @@ export const CREDITS_HTML = `
       <thead><tr><th>Typeface</th><th>Designers</th><th>Licence</th><th>Source</th></tr></thead>
       <tbody>
         <tr><td>Montserrat (700, 800)</td><td>Julieta Ulanovsky and the Montserrat Project Authors</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>
-        <tr><td>Jost (600, 700)</td><td>Owen Earl (indestructible type*)</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>
+        <tr><td>Jost (400, 500, 600, 700)</td><td>Owen Earl (indestructible type*)</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>
         <tr><td>League Spartan (700)</td><td>The League of Moveable Type and the League Spartan Project Authors</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>
         <tr><td>Playfair Display (700)</td><td>Claus Eggers Sørensen and the Playfair Project Authors</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>
         <tr><td>Cinzel (700)</td><td>Natanael Gama and the Cinzel Project Authors</td><td><a href="https://openfontlicense.org" target="_blank" rel="noopener">SIL OFL 1.1</a></td><td>Fontsource (latin subset, woff2)</td></tr>

@@ -28,6 +28,13 @@ export const TOUCH_PHRASES = [
   [/Keep straight with <kbd>Q<\/kbd> \/ <kbd>E<\/kbd>/g, 'Keep straight with the rudder slider'],
   [/Hold <kbd>Space<\/kbd> to brake/g, 'Hold BRAKES to slow down'],
   [/Press <kbd>I<\/kbd> to start the engine/g, 'Tap ENGINE to start the engine'],
+  // Flight School's own lines (game/tutorial.js), each named for the control a thumb has.
+  [/Press <kbd>C<\/kbd> to change the camera and look around/g, 'Tap the camera button to change the view and look around'],
+  [/the rudder: <kbd>Q<\/kbd> nudges the nose left, <kbd>E<\/kbd> nudges it right/g, 'the rudder slider: slide it left or right to nudge the nose'],
+  [/pull back gently with <kbd>S<\/kbd>/g, 'ease the stick back gently'],
+  [/take a little power off with <kbd>Ctrl<\/kbd>/g, 'take a little power off with the throttle'],
+  [/Roll left with <kbd>A<\/kbd>/g, 'Roll left with the stick'],
+  [/Power back with <kbd>Ctrl<\/kbd>/g, 'Power back with the throttle'],
   [/Press <kbd>Esc<\/kbd> and choose <b>Restart<\/b>/g, 'Tap the pause button and choose <b>Restart</b>'],
   [/ease the power right off with <kbd>Ctrl<\/kbd>/g, 'slide the throttle right down'],
   [/ease the power off with <kbd>Ctrl<\/kbd>/g, 'slide the throttle down'],

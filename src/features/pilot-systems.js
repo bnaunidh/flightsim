@@ -519,6 +519,20 @@ function updateUi(sim) {
   if (ui.lights.classList.contains('is-shown') !== showLights) ui.lights.classList.toggle('is-shown', showLights);
   if (!on && S.radioOpen) closeRadio();
   const showBtn = on && !ui.touch;
+  /*
+   * Clear Air (2026-11-26): the ATC button is one of the dock's buttons, with
+   * its word under the icon like Pause and View — it used to sit at a fixed
+   * 214 px from the right, and a wider dock (words, the smoke button) ran
+   * under it. Back in the layer if the HUD's dock is not there.
+   */
+  if (showBtn) {
+    const dock = document.querySelector('.hud > .hud-buttons');
+    if (dock && ui.atcBtn.parentNode !== dock) {
+      dock.insertBefore(ui.atcBtn, dock.firstChild);
+      ui.atcBtn.classList.add('in-dock');
+      ui.atcBtn.innerHTML = `${icon('radio', 20)}<i class="hud-btn-word">ATC</i>`;
+    }
+  }
   if (ui.atcBtn.classList.contains('is-shown') !== showBtn) ui.atcBtn.classList.toggle('is-shown', showBtn);
   ui.atcBtn.classList.toggle('is-on', S.radioOpen);
   if (!on) return;

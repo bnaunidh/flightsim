@@ -4,9 +4,8 @@
  *
  * Two places show it:
  *   - in free play, alone (flying, the helicopter, the car or the boat): the
- *     🏁 button over the controls. On an island with a race for what you are
- *     in it says so ("🏁 Race the streets") and starts it; the "All races"
- *     button next to it — or, anywhere else, "🏁 Races" — opens this card;
+ *     pause menu's More options, under Flight, "Races — one for every ride"
+ *     (race.js pauseItem; the always-on 🏁 HUD button went on 2026-11-25);
  *   - the Multiplayer screen: the card that was the Ring Rally's lists all
  *     four, each with "Race alone" and "Pick <island> for a private match"
  *     (which picks the ride for it too — a car race needs the car).
@@ -39,13 +38,11 @@ export const HUB_CSS = `
 .race-hub .race-btns { display: flex; gap: 8px; justify-content: flex-end; }
 .mp-racecard .race-list .race-list-btns { grid-column: 2 / 4; display: flex; gap: 6px; flex-wrap: wrap; }
 /* A card in the HUD's right-hand stack (ui/hud-stack.js; race.js adoptSolo()): the stack places it.
-   Folded in the Clean HUD (.rs-chip), it is the flag alone. */
+   Only while racing alone: "✕ Leave race". */
 .race-solobar { pointer-events: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
 .race-solobar button { pointer-events: auto; }
-.race-solobar.rs-chip .race-solo-word { display: none; }
-.race-solobar.rs-chip button.race-solo-all { min-height: 30px; padding: 4px 9px; font-size: 14px; }
-/* A thumb's target on a touch device, folded or not. */
-html.is-touch-device .race-solobar button, html.is-touch-device .race-solobar.rs-chip button.race-solo-all { min-height: 44px; min-width: 44px; }
+/* A thumb's target on a touch device. */
+html.is-touch-device .race-solobar button { min-height: 44px; min-width: 44px; }
 .race-solobar[hidden] { display: none !important; }
 .race-solobar button { background: rgba(10, 17, 30, 0.82); white-space: nowrap; }
 .race-solobar button[hidden] { display: none; }

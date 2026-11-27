@@ -169,19 +169,23 @@ export async function check(sim, r, say) {
 
     /* ---- 2. ambient ---- */
     say('kit-b: ambient');
+    const AMD0 = await import('../../src/world/ambient.js');
     await sim.startMode('free', { time: 'night', condition: 'clear', windSpeedKts: 3, windDirDeg: 90, aircraft: 'skylark', airborne: true });
     if (sim.state === 'paused') sim.resume();
     const a0 = AMB.ambientState();
-    r.ok('ambient: Gateway\'s population is on — cars on the city streets, boats, three flyers queued, airport traffic asked', a0.on && a0.cars >= 50 && a0.boats >= 3 && a0.pendingAir === 3 && a0.traffic.asked >= 1, JSON.stringify({ cars: a0.cars, boats: a0.boats, pending: a0.pendingAir, traffic: a0.traffic, lanes: a0.lanes, signals: a0.signals }));
+    // Three of Gateway's own helicopters, and the tier's overflights after them (world/ambient.js OVER_CAP, 2026-11-25).
+    const overN = AMD0.OVER_CAP[sim.settings.quality] || 0;
+    r.ok(`ambient: Gateway\'s population is on — cars on the city streets, boats, three flyers and ${overN} overflights queued, airport traffic asked`, a0.on && a0.cars >= 50 && a0.boats >= 3 && a0.pendingAir === 3 + overN && a0.traffic.asked >= 1, JSON.stringify({ cars: a0.cars, boats: a0.boats, pending: a0.pendingAir, traffic: a0.traffic, lanes: a0.lanes, signals: a0.signals }));
     r.ok('ambient: airport traffic was spawned through traffic.js', a0.traffic.spawned >= 1 && Array.isArray(sim.traffic) && sim.traffic.length >= 1, JSON.stringify(a0.traffic));
     steps(19);
     r.ok('ambient: no flyer in the first 19 s of the flight', AMB.ambientState().flyers.length === 0, `${AMB.ambientState().flyers.length}`);
     steps(8);
     const a1 = AMB.ambientState();
-    r.ok('ambient: three helicopters by T+27 s (police, news, medevac over Harbour City)', a1.flyers.length === 3 && a1.flyers.every((f) => f.kind === 'heli'), a1.flyers.map((f) => f.role).join(','));
+    const helis1 = a1.flyers.filter((f) => f.kind === 'heli');
+    r.ok('ambient: three helicopters by T+27 s (police, news, medevac over Harbour City), and the overflights are airliners', helis1.length === 3 && a1.flyers.length === 3 + overN && a1.flyers.every((f) => f.kind === 'heli' || f.role === 'transport'), a1.flyers.map((f) => f.role).join(','));
     r.ok('ambient: every flyer appeared 2.5 km or more from the player', a1.flyers.every((f) => Math.hypot(f.x - sim.aircraft.pos.x, f.z - sim.aircraft.pos.z) >= 2000), a1.flyers.map((f) => Math.round(Math.hypot(f.x - sim.aircraft.pos.x, f.z - sim.aircraft.pos.z))).join(','));
     const bodies = (sim.aircraftAround && sim.aircraftAround.bodies || []).filter((b) => !b.gone && /^ambient-/.test(b.id));
-    r.ok('ambient: every ambient aircraft is a sky body of kind npc, helicopters rotor:true', bodies.length === 3 && bodies.every((b) => b.kind === 'npc' && b.rotor === true && b.crew === 2), bodies.map((b) => `${b.id}:${b.kind}:${b.rotor}`).join(' '));
+    r.ok('ambient: every ambient aircraft is a sky body of kind npc, helicopters rotor:true', bodies.length === 3 + overN && bodies.every((b) => b.kind === 'npc' && b.crew >= 1 && (b.rotor === true) === /-heli-/.test(b.id)), bodies.map((b) => `${b.id}:${b.kind}:${b.rotor}`).join(' '));
     // Over the city: cars drawn, lit at night; the update cheap.
     sim.aircraft.pos.set(1300, 420, -5600);
     sim.aircraft.vel.set(30, 0, 0);
@@ -230,7 +234,9 @@ export async function check(sim, r, say) {
       steps(3);
       const c1 = AMB.ambientState();
       r.ok(`ambient: a Graphics change mid-flight (${q0} → ${q1}) rebuilds the layers from the new tier — still on, the tier and the lanes follow it, the cars and boats back at its density`, okQ1 && c1.on && c1.tier === q1 && c1.quality === q1 && c1.cars === wantGround(q1) && c1.boats >= 1, JSON.stringify({ rebuilt: okQ1, on: c1.on, tier: c1.tier, quality: c1.quality, cars: c1.cars, want: wantGround(q1), boats: c1.boats }));
-      r.ok(`ambient: and the helicopters queue again under the new tier's cap (${AMD.AIR_CAP[q1]}), appearing at once this far into the flight`, c1.flyers.length + c1.pendingAir === AMD.AIR_CAP[q1] && c1.flyers.length >= 1, JSON.stringify({ flyers: c1.flyers.length, pending: c1.pendingAir }));
+      // The map's own flyers (AIR_CAP) and the overflights on top (OVER_CAP, 2026-11-25), the first at once this far in, the rest one every AIR_GAP s.
+      const capQ1 = AMD.countsFor('gateway', q1, 'full').air.length;
+      r.ok(`ambient: and the helicopters queue again under the new tier's cap (${capQ1}: ${AMD.AIR_CAP[q1]} of the map's own and ${AMD.OVER_CAP[q1]} overflights), appearing at once this far into the flight`, c1.flyers.length + c1.pendingAir === capQ1 && c1.flyers.length >= 1, JSON.stringify({ flyers: c1.flyers.length, pending: c1.pendingAir }));
     } finally {
       const okQ0 = await rebuilt(q0);
       steps(1);

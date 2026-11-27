@@ -31,7 +31,9 @@ export async function check(sim, r, say = () => {}) {
   r.ok('menu: one Fly button, on the screen without scrolling, and the biggest thing there', shown(fly) && onScreen(fly) && fly.getBoundingClientRect().height >= 76
     && [...main.querySelectorAll('.card-btn')].every((c) => c.getBoundingClientRect().height < fly.getBoundingClientRect().height));
   r.ok('menu: every old destination is still there', ['story', 'tutorial', 'missions', 'free', 'hangar', 'maps', 'multiplayer', 'more', 'settings', 'sound', 'credits'].every((a) => acts.includes(a))
-    && !!main.querySelector('[data-fun-open]') && !!main.querySelector('[data-ach-open]') && !!main.querySelector('[data-shoutout]') && !!main.querySelector('[data-fan]'), acts.join(' '));
+    && !!main.querySelector('[data-fun-open]') && !!main.querySelector('[data-ach-open]') && !!main.querySelector('[data-fan]'), acts.join(' '));
+  // The owner, 2026-11-25: the YouTube card is off the front page (it stays in Credits).
+  r.ok('menu: no YouTube card on the front page', !main.querySelector('[data-shoutout], .shoutout, a[href*="youtu"]'));
   r.ok('menu: Fly says what it takes off in, and where', /\S/.test(main.querySelector('[data-fly-craft]').textContent) && /\S/.test(fly.querySelector('[data-map-name]').textContent), fly.textContent.replace(/\s+/g, ' ').trim());
   r.ok('menu: no emoji on the front page', !/\p{Extended_Pictographic}/u.test(main.textContent.replace(/[©→™]/g, '')));
   menus.setGame('heli');
@@ -92,6 +94,9 @@ export async function check(sim, r, say = () => {}) {
   r.ok('pause: Free look still switches', shown(look) && look.textContent !== look0);
   look.click();
   r.ok('pause: the autopilot and its sliders are there', shown(pause.querySelector('[data-apmode]')) && shown(pause.querySelector('[data-apalt]')));
+  // The owner, 2026-11-25: the always-on Races button left the HUD; its card opens from here (features/race.js pauseItem).
+  const racesBtn = pause.querySelector('[data-race-pause]');
+  r.ok('pause: Races is on the Flight tab (it left the HUD), showing in free flight', shown(racesBtn) && /Races/.test(racesBtn.textContent), racesBtn ? racesBtn.textContent : 'missing');
   go('practice');
   const dis = pause.querySelector('[data-natural]');
   r.ok('pause: Break something, Disasters and Targets are on the Practice tab',

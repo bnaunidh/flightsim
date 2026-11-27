@@ -16,6 +16,8 @@ import './stovl.js';
 import './swing-wing.js';
 // The fast jets' sense of speed: faint air streaks past the camera above ~450 kt, High and Ultra only.
 import './speed-feel.js';
+// The ground reacting to the aircraft: rotor downwash, prop wash / jet blast and wheel dust (only the door; the rest is fetched).
+import './ground-wash.js';
 // The C-17's cargo ramp (fleet/extra/c17.js userData.cargo): the key, the panel, the speed rule.
 import './cargo-ramp.js';
 // The pilot's switches: lights, speedbrake/spoilers, reversers, the ATC request menu.

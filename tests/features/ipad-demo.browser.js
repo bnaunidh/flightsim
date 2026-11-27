@@ -113,7 +113,7 @@ export async function check(sim, r, say) {
     }
 
     log('the World Map and race chips');
-    // The HUD chips the iPad audit measured (World Map MAP / RATE, the folded race flag): 44 px on touch, unchanged on a desktop.
+    // The HUD chips the iPad audit measured (World Map MAP / RATE, the race's Leave button — the always-on Races flag went 2026-11-25): 44 px on touch, unchanged on a desktop.
     {
       const { icon } = await import('../../src/ui/icons.js');
       const { HUB_CSS } = await import('../../src/features/race/hub.js');
@@ -124,8 +124,7 @@ export async function check(sim, r, say) {
       box.style.cssText = 'position:fixed;left:0;top:0;z-index:-1;';
       box.innerHTML = `<div class="wp-hudcard"><button type="button" class="wp-mapchip">${icon('map', 16)}<span class="wp-word">Map</span></button>`
         + '<button type="button" class="wp-warp"><span class="wp-word">Rate</span><span class="wp-rate">1x</span></button></div>'
-        + '<div class="race-solobar rs-chip"><button type="button" class="race-solo-all">🏁<span class="race-solo-word"> Races</span></button>'
-        + '<button type="button" class="race-solo-leave">✕ Leave race</button></div>';
+        + '<div class="race-solobar"><button type="button" class="race-solo-leave">✕ Leave race</button></div>';
       document.body.appendChild(box);
       const sizes = () => [...box.querySelectorAll('button')].map((b) => {
         const q = b.getBoundingClientRect();
@@ -138,7 +137,7 @@ export async function check(sim, r, say) {
       box.remove();
       tmp.remove();
       const fmt = (a) => a.map(([c, w, h]) => `${c} ${w}x${h}`).join(', ');
-      r.ok('ipad: the World Map MAP / RATE chips and the race flag (folded or not) are 44 px targets on a touch device',
+      r.ok('ipad: the World Map MAP / RATE chips and the race\'s Leave button are 44 px targets on a touch device',
         !!document.getElementById('wp-style') && touch.every(([, w, h]) => w >= 44 && h >= 44), fmt(touch));
       r.ok('ipad: ...and the same size as before on a desktop', desk[0][2] === 36 && desk[1][2] === 36 && desk[2][2] < 44, fmt(desk));
     }

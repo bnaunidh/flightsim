@@ -49,7 +49,7 @@ export const TOUCH_COVERAGE = Object.freeze({
   yawRight: rudder('the RUDDER bar, right of centre'),
   throttleUp: throttle('the power slider, up'),
   throttleDown: throttle('the power slider, down'),
-  starter: pad('the START / STOP pad', "'starter'"),
+  starter: pad('the ENGINE pad (it says on or off)', "'starter'"),
   brakes: pad('the BRAKES pad, held', 'state.brakes'),
   dragChute: feature('src/features/eject.js', 'the CHUTE button on the landing roll (Air Massimo, T-Pose Harrison)', "'chute'"),
   gear: pad('the GEAR pad', "'gear'"),

@@ -199,7 +199,11 @@ function firstCodeFor(action) {
 export const BUILD = 'v28 — a plug-in layer, so the wishlist can be built in parallel';
 
 /** localStorage: the once-only hints already shown (hintOnce). */
-export const HINTS_KEY = 'islandsim.hints.v1';
+export /** The front page's backdrop is an aerial view of the island (owner decision 4; main.js menuAerialView). */
+const MENU_AERIAL = true;
+/** A new pilot's first Free Flight is in clear skies, not the random sky (owner decision 2). */
+const FIRST_FLIGHT_CLEAR = true;
+const HINTS_KEY = 'islandsim.hints.v1';
 
 const loadEl = document.getElementById('loading');
 const loadBar = document.getElementById('load-bar');
@@ -284,8 +288,8 @@ class Game {
     setModelQuality(this.settings.quality);
     // Before anything flashes. On unless the player has switched it off.
     setReduceFlashing(this.settings.reduceFlashing !== false);
-    // Off unless the player has switched Comic effects on.
-    setComicEffects(this.settings.comicEffects === true);
+    // Comic effects are retired (owner decision 6, 2026-11-26: no cartoons): off for everyone, whatever an old save says.
+    setComicEffects(false);
     this.progress = loadProgress();
     this.state = 'loading';
     this.mode = null;
@@ -570,6 +574,8 @@ class Game {
       startMission: (id) => this.startAnyMission(id),
       startFree: async (opts) => {
         if (this.waitingMap) await this.featuresReady;
+        // A new pilot's first flight is in clear skies (owner decision 2, Clear Air): the random sky can be a storm.
+        if (FIRST_FLIGHT_CLEAR && opts && opts.condition === 'random' && this.isNewPilot()) opts = { ...opts, condition: 'clear' };
         // The World Map's card can say where Take off goes, built yet or not (features/world-preview.js).
         const wp = this.worldPreview;
         return wp && (this.waitingMap || wp.takesOffToPin()) ? wp.flyChosen(opts) : this.startMode('free', opts);
@@ -2072,7 +2078,11 @@ class Game {
     if (wantsTaxi) this.taxi.start();
     if (bigJetWord && this.hud) this.hud.notify(bigJetWord, 'info', 4);
     // The first flight ever: where the speed is (it pulses for a few seconds).
-    if (!heliStart && this.hintOnce('speedBox', 'Your speed is the top number in the box at the top left — the word under it says whether you are going fast enough to fly', 'info', 8)) {
+    // Where the speed is depends on the layout: the box top left, or the first cell of a touch screen's top bar.
+    const speedTip = this.touch
+      ? 'Your speed is the first number in the bar along the top — keep it well above the stall speed under it'
+      : 'Your speed is the top number in the box at the top left — the word under it says whether you are going fast enough to fly';
+    if (!heliStart && this.hintOnce('speedBox', speedTip, 'info', 8)) {
       this.hud.pointAt('speed', 8);
     }
     this._wasInCockpit = false;
@@ -2333,6 +2343,7 @@ class Game {
           <span>Heading<b>${String(Math.round(r.heading)).padStart(3, '0')}°</b></span>
           <span>Fuel<b>${Math.round(r.fuelPct * 100)}%</b></span>
           <span>Wind<b>${Math.round(this.weather.windSpeedKts)} kt</b></span>
+          <span>Time<b>${this.clockText || '—'}</b></span>
           <span>View<b>${VIEW_LABELS[this.rig.mode]}</b></span>
         </div>
       `);
@@ -3076,7 +3087,8 @@ class Game {
     } else if (path === 'reduceFlashing') {
       setReduceFlashing(value);
     } else if (path === 'comicEffects') {
-      setComicEffects(value);
+      // Retired (owner decision 6): there is no switch, and a saved 'on' does not turn the cartoons back on.
+      setComicEffects(false);
     } else if (path === 'mouseFlying') {
       this.input.requestMouseFlying(value);
     } else if (path === 'invertMouse') {
@@ -4374,7 +4386,9 @@ class Game {
     } catch (e) {
       /* shown again next session */
     }
-    this.hud.notify(text, kind, seconds);
+    // On the coach line (one voice at a time: hud.tip), not a card of its own; a warning stays a notice.
+    if (kind === 'info' && this.hud.tip) this.hud.tip(text, seconds);
+    else this.hud.notify(text, kind, seconds);
     return true;
   }
 
@@ -6028,6 +6042,11 @@ class Game {
       this._minimalHud = wantMinimal;
       this.hud.setMinimal(wantMinimal);
     }
+    // In the seat the coach and radio lines move up into the windscreen, off the panel (Clear Air, hud.js setSeat).
+    if (inCockpit !== this._seatHud) {
+      this._seatHud = inCockpit;
+      if (this.hud.setSeat) this.hud.setSeat(inCockpit);
+    }
     // The cockpit is drawn in *both* cockpit views. Hiding it entirely in the
     // default one was a mistake: switching to the cockpit view and finding no
     // cockpit there reads as broken, not as clean. What "realistic" changes is
@@ -6043,7 +6062,7 @@ class Game {
     if (inCockpit && !this._wasInCockpit && this.state === 'flying') {
       this.hintOnce('cockpitLook', this.touch
         ? 'Look round the cockpit: drag a finger on the picture; pinch to zoom'
-        : 'Look round the cockpit: turn Free look on (Esc menu) and drag the mouse or use the arrow keys; a sidestick\'s hat works as it is; Numpad 4 / 6 / 2 / 5 snap left, right, panel, ahead', 'info', 9);
+        : 'Look round the cockpit: turn on Free look (Esc menu), then drag the mouse or use the arrow keys — H lists the rest', 'info', 9);
     }
     this._wasInCockpit = inCockpit;
     // What of the outside cannot be seen from the seat is not drawn while
@@ -6067,6 +6086,8 @@ class Game {
       // Did anything stretch the airliner's follow view? See checkStretch().
       this.rig.checkStretch();
     }
+    // The front page looks at the island from the air (owner decision 4, Clear Air): it looked down at the runway's painted 09.
+    if (MENU_AERIAL && this.state === 'menu' && this.menus && this.menus.current === 'main' && (this.game === 'flight' || this.game === 'heli')) this.menuAerialView(dt);
 
     // The weather's low murk round the eye (render/height-fog.js): mist and fog
     // lie in the valleys and on the water, in banks a few kilometres across.
@@ -6264,7 +6285,8 @@ class Game {
     this.keepBackdropRoundLens();
     // The front page draws the aeroplane under its panels, not behind them.
     const cam = this.camera;
-    const hero = this.state === 'menu' && this.menus.current === 'main' && innerWidth > innerHeight;
+    // (Not with the aerial backdrop: that frames the island itself, MENU_AERIAL.)
+    const hero = !MENU_AERIAL && this.state === 'menu' && this.menus.current === 'main' && innerWidth > innerHeight;
     if (hero !== !!(cam.view && cam.view.enabled)) {
       if (hero) cam.setViewOffset(innerWidth, innerHeight, innerWidth * 0.12, -innerHeight * 0.27, innerWidth, innerHeight);
       else cam.clearViewOffset();
@@ -6388,6 +6410,32 @@ class Game {
     await Promise.race([this._modelWarmP, new Promise((r) => setTimeout(r, left))]);
     this._modelWarm = null;
     return true;
+  }
+
+  /** Never landed, never finished a mission or Flight School: a first flight (FIRST_FLIGHT_CLEAR). */
+  isNewPilot() {
+    const p = this.progress || {};
+    return !p.tutorialComplete && !(p.landings > 0) && !Object.values(p.missions || {}).some((m) => m && m.complete);
+  }
+
+  /**
+   * The front page's backdrop (owner decision 4, 2026-11-26): a slow aerial
+   * orbit of the island, high and wide, instead of a camera over the parked
+   * aeroplane on the runway's painted numbers — the biggest shape behind the
+   * menu was "09". One turn in about nine minutes; still under Reduce motion.
+   * MENU_AERIAL = false puts the runway view back.
+   */
+  menuAerialView(dt) {
+    const reduced = (typeof document !== 'undefined' && document.documentElement.classList.contains('reduce-motion'))
+      || (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    if (!reduced) this._menuOrbit = (this._menuOrbit || 0) + Math.min(dt, 0.1) * 0.012;
+    const a = 2.35 + (this._menuOrbit || 0);
+    const R = 5200;
+    const cam = this.camera;
+    cam.position.set(Math.cos(a) * R, RUNWAY.elev + 950, Math.sin(a) * R);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(0, RUNWAY.elev + 150, 0);
+    cam.updateMatrixWorld();
   }
 
   /* The sky dome (30 km) and the sea (56 km square) follow the aeroplane (sky.followTarget, ocean.follow). */

@@ -119,6 +119,7 @@ import { check as tomm1zThrottle } from './tomm1z-throttle.browser.js';
 import { check as tomm1zHeli } from './tomm1z-heli.browser.js';
 import { check as tomm1zAtc } from './tomm1z-atc.browser.js';
 import { check as tomm1zHints } from './tomm1z-hints.browser.js';
+import { check as oneVoice } from './one-voice.browser.js';
 import { check as tomm1zUnload } from './tomm1z-unload.browser.js';
 import { check as shake } from './shake.browser.js';
 import { check as ownerCalls } from './owner-calls.browser.js';
@@ -325,6 +326,7 @@ export const CHECKS = [
   { id: 'tomm1z-heli', check: tomm1zHeli },
   { id: 'tomm1z-atc', check: tomm1zAtc },
   { id: 'tomm1z-hints', check: tomm1zHints },
+  { id: 'one-voice', check: oneVoice },
   // The mission checkpoint and the leave-page guard (puts the map back).
   { id: 'tomm1z-unload', check: tomm1zUnload },
   // The owner's "the harrison shaking is gonna cause someone a seizure": Harrison at 549 kt on uneven

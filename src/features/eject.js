@@ -14,7 +14,9 @@
  *   you, noses over, and crashes — a cartoon crash, with a bang, and no
  *   "Crashed" screen, because you are fine. Enter again flies again.
  *   Not while parked: on the ground it says to stop and press O.
- *   Light aeroplanes have no seat: you bail out of the door (needs 60 m).
+ *   Civil light aeroplanes (the Skylark, the Courier, the Petrel, the
+ *   Tempest and their versions) have no seat and no EJECT (the owner,
+ *   2026-11-25): Enter says to land her and hop out (profiles.js LIGHT).
  *   The helicopter, in Free Flight: out of the side door (needs 100 m).
  *   The helicopter in a mission has no way out, and says so kindly.
  *
@@ -98,7 +100,7 @@ const ARM_SECONDS = 3;
 /** Seconds the self-destruct safety cover stays open, and the countdown. */
 const COVER_SECONDS = 4;
 const COUNT_SECONDS = 5;
-/** Light aeroplanes: the least height to bail out from, metres. */
+/** A door bail-out (the helicopter's, or anything else that bails): the least height, metres. */
 const BAIL_MIN_AGL = 60;
 /** An empty aeroplane that has somehow not come down by now is brought down. */
 const EMPTY_MAX_SECONDS = 40;

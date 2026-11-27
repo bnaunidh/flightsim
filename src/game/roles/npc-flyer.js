@@ -80,7 +80,7 @@ export class NpcFlyer {
    *        (src/game/roles/afo-lead.js) always wears that scheme, whichever
    *        seat is a person's.
    */
-  constructor(scene, typeId, { name = 'npc', livery = null } = {}) {
+  constructor(scene, typeId, { name = 'npc', livery = null, model = null } = {}) {
     this.scene = scene;
     this.type = AIRCRAFT.find((a) => a.id === typeId) || getAircraft(typeId);
     this.id = this.type.id;
@@ -174,7 +174,8 @@ export class NpcFlyer {
     this.model = null;
     this.rideOffset = 0;
     try {
-      this.model = createAircraftModel({ type: this.type, livery: livery || this.type.livery });
+      // `model`: one built ahead (features/ambient.js builds the overflights' while the flight starts).
+      this.model = model || createAircraftModel({ type: this.type, livery: livery || this.type.livery });
       this.model.name = `npc-${name}`;
       scene.add(this.model);
       if (this.model.userData.fleetBridge && this._spec) this.rideOffset = groundOffsetFor(this.model, this._spec);

@@ -56,7 +56,10 @@ const read = (p) => readFileSync(new URL(p, ROOT));
 /* ---------------------------------------------------------------- fonts -- */
 {
   const files = readdirSync(new URL('assets/fonts/', ROOT)).filter((f) => f.endsWith('.woff2'));
-  ok('assets/fonts: sixteen families, eighteen faces, all woff2', files.length === 18 && F.AIRLINE_FONTS.length === 18, files.length);
+  // Plus the interface's own Jost 400 and 500 (Clear Air, 2026-11-26, owner decision 5): not airline faces, so not in AIRLINE_FONTS.
+  const ui = ['jost-400-normal.woff2', 'jost-500-normal.woff2'];
+  const extra = files.filter((f) => !F.AIRLINE_FONTS.some((a) => a.file === f));
+  ok('assets/fonts: sixteen families, eighteen airline faces, all woff2 (and the interface\'s Jost 400 / 500)', F.AIRLINE_FONTS.length === 18 && files.length === 20 && extra.length === 2 && ui.every((f) => extra.includes(f)), `${files.length} files, extra ${extra.join(', ')}`);
   for (const f of F.AIRLINE_FONTS) {
     const p = `assets/fonts/${f.file}`;
     const there = existsSync(new URL(p, ROOT));

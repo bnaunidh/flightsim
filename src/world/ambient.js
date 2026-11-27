@@ -62,8 +62,16 @@
 
 /** Ground and water counts, as a fraction of each map's High count. */
 export const DENSITY = Object.freeze({ low: 0.2, medium: 0.5, high: 1.0, ultra: 1.5 });
-/** Flyers (helicopters and en-route aeroplanes) at most, per tier. */
+/** The map's own flyers (helicopters and en-route aeroplanes) at most, per tier. */
 export const AIR_CAP = Object.freeze({ low: 1, medium: 2, high: 3, ultra: 4 });
+/**
+ * Airliners passing over, on top of the map's own flyers, at most, per tier
+ * (OVERFLIGHTS). The owner, 2026-11-25: more other aircraft flying around, on
+ * by default. Low gets none: a flyer's model is built mid-flight (about 100 ms
+ * on a Chromebook), so Low's extra is one more airport aeroplane, built while
+ * the flight starts (features/traffic.js populate).
+ */
+export const OVER_CAP = Object.freeze({ low: 0, medium: 1, high: 2, ultra: 3 });
 /**
  * Airport traffic through traffic.js at most, per tier (its own MAX_AIRCRAFT
  * is 6). The plan's table had Medium at 1 and High at 3, but one traffic
@@ -310,6 +318,22 @@ export const AMBIENT = Object.freeze({
   },
 });
 
+/*
+ * Every map's overflights: airliners in their airlines' paint, on wide circles
+ * over the main runway, high over everything else that flies there —
+ * `aboveField` metres over the field (features/ambient.js adds the field's
+ * height), each band 500 m from the next and 200 m or more over the
+ * highest traffic tour (a heavy's 1,500 m, traffic/planner.js cruiseAGL).
+ * Never a runway; the flyers' floor, corridor and separation rules hold
+ * (features/ambient/flyers.js), and they step up or down out of anybody
+ * else's way (features/ambient.js deconflict).
+ */
+export const OVERFLIGHTS = Object.freeze([
+  Object.freeze({ kind: 'plane', role: 'transport', type: 'meridian', orbit: 'field', r: 2600, aboveField: 1700, airline: true }),
+  Object.freeze({ kind: 'plane', role: 'transport', type: 'q400', orbit: 'field', r: 3200, aboveField: 2200, airline: true }),
+  Object.freeze({ kind: 'plane', role: 'transport', type: 'a320', orbit: 'field', r: 3800, aboveField: 2700, airline: true }),
+]);
+
 /** The 30 ids the data cover, for the tests. */
 export const AMBIENT_IDS = Object.freeze(Object.keys(AMBIENT));
 
@@ -354,10 +378,13 @@ export function countsFor(mapId, tier = 'high', level = 'full') {
   // Flyers and airport traffic: the tier's cap, or the level's if it is lower.
   const airCap = Math.max(0, Math.min(AIR_CAP[tier] ?? AIR_CAP.high, L.air));
   const airportCap = Math.max(0, Math.min(6, AIRPORT_CAP[tier] ?? AIRPORT_CAP.high, L.airport));
+  const own = (def.air || []).slice(0, Math.max(0, airCap));
+  // Overflights on the 30 maps only (the World Map's sky is its own), inside the level's cap too.
+  const overCap = AMBIENT[mapId] ? Math.max(0, Math.min(OVER_CAP[tier] ?? OVER_CAP.high, L.air - own.length)) : 0;
   return {
     ground: scale(def.ground || [], L.ground),
     water: scale(def.water || [], L.water),
-    air: (def.air || []).slice(0, Math.max(0, airCap)),
+    air: own.concat(OVERFLIGHTS.slice(0, overCap)),
     airport: def.airport && airportCap > 0 ? { types: def.airport.types, n: Math.min(def.airport.n, airportCap) } : null,
     tier,
     level: L,

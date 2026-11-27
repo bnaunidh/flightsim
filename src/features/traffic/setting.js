@@ -25,7 +25,7 @@ const HINT_PAUSE = 'On: aeroplanes start up, take off, fly round the island and 
 const HINT_GUEST = 'In a shared game the host’s aeroplanes are everybody’s, so every screen shows the same sky. '
   + 'Your own switch is for your own flights.';
 
-/** On unless switched off, on every quality: the owner, 2026-11-06, "other aircraft on by default". */
+/** On unless switched off, on every quality: the owner, 2026-11-06 and 2026-11-25, "other aircraft on by default". */
 export function isOn(sim) {
   const s = sim && sim.settings;
   return !(s && s.traffic === false);
@@ -33,9 +33,8 @@ export function isOn(sim) {
 
 function setOn(sim, on) {
   sim.settings = sim.settings || {};
-  // Kept as "not false", so an old save and a new one read the same.
-  if (on) delete sim.settings.traffic;
-  else sim.settings.traffic = false;
+  // Kept as "not false", so an old save and a new one read the same (true is the default, core/storage.js).
+  sim.settings.traffic = !!on;
   try {
     saveSettings(sim.settings);
   } catch (e) {

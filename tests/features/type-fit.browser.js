@@ -1,6 +1,8 @@
 /**
  * Does the type fit? Run at each size the game is played at (the page's own
- * viewport): 375x812, 812x375, 667x375, 360x640, 1366x768.
+ * viewport): 375x812, 812x375, 667x375, 360x640, 1366x768 — and the class's
+ * iPads, 1024x768 and 820x1180 with touch (added with Clear Air, 2026-11-26,
+ * when the iPad's text went up a step).
  *
  * On every menu screen and the flight HUD: no text is cut off by its own box,
  * and no text box runs off the screen. A box that scrolls sideways on purpose,

@@ -48,7 +48,9 @@ export async function check(sim, r, say = () => {}) {
   const C = D.C;
   const COMIC_RE = /bonk|poof|\bpow\b|splat|\bzap\b|whirr|thunk|fwump|sploosh|tumble|seeing stars|gymnastics|lawn dart/i;
   const saved = () => JSON.parse(localStorage.getItem('islandsim.settings.v1') || '{}');
-  const setComic = (on) => sim.applySetting('comicEffects', on);
+  // Comic effects are retired (owner decision 6): the setting no longer reaches the switch, so the
+  // comic halves below drive the module itself — they check the dormant code until it is removed.
+  const setComic = (on) => { sim.settings.comicEffects = on === true; CM.setComicEffects(on === true); };
 
   const origComic = sim.settings.comicEffects;
   const origAuto = sim.autoPauseOnHide;
@@ -67,18 +69,18 @@ export async function check(sim, r, say = () => {}) {
       `setting ${origComic}, switch ${CM.COMIC.on}`);
     if (sim.menus && sim.menus.syncSettings) sim.menus.syncSettings(sim.settings);
     const scr = sim.menus && sim.menus.screens && sim.menus.screens.settings;
+    /*
+     * RETIRED (owner decision 6, 2026-11-26: no cartoons): there is no Comic
+     * effects switch in Settings any more, and the setting reaching the game
+     * (an old save that had it on) leaves the effects off. The plain versions
+     * below are what every player sees; the comic halves of this check still
+     * drive the module directly (CM.setComicEffects) while that code exists.
+     */
     const box = scr && scr.querySelector('[data-set="comicEffects"]');
-    r.ok('comic: Settings → Graphics has a "Comic effects" switch, and it is unticked', !!box && !!box.closest('[data-panel="graphics"]') && box.checked === false, box ? `checked ${box.checked}` : 'no switch');
-    if (box) {
-      box.checked = true;
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      r.ok('comic: ticking it turns the effects on, saves it and marks the page',
-        sim.settings.comicEffects === true && CM.COMIC.on === true && saved().comicEffects === true && document.documentElement.classList.contains('comic-effects'),
-        `setting ${sim.settings.comicEffects}, switch ${CM.COMIC.on}, saved ${saved().comicEffects}`);
-      box.checked = false;
-      box.dispatchEvent(new Event('input', { bubbles: true }));
-      r.ok('comic: unticking it puts it all back', sim.settings.comicEffects === false && CM.COMIC.on === false && saved().comicEffects === false && !document.documentElement.classList.contains('comic-effects'));
-    }
+    r.ok('comic: retired — Settings has no "Comic effects" switch', !box && !(scr && /Comic effects/.test(scr.textContent)), box ? 'still there' : 'gone');
+    sim.applySetting('comicEffects', true);
+    r.ok('comic: retired — the setting arriving (an old save) leaves the effects off', CM.COMIC.on === false && !document.documentElement.classList.contains('comic-effects'), `switch ${CM.COMIC.on}`);
+    sim.applySetting('comicEffects', false);
     r.ok('comic: Reduce flashing is not touched by it', FS.FLASH.reduce === flashBefore);
 
     /* ---- a PvP tag ------------------------------------------------------------ */

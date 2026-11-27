@@ -25,7 +25,8 @@ export async function check(sim, r) {
 
   const menus = sim.menus;
   menus.show('settings');
-  const tab = menus.screens.settings.querySelector('[data-tab="graphics"]');
+  // Settings was re-tabbed (Clear Air, 2026-11-26): Performance mode is under Display, where Graphics was.
+  const tab = menus.screens.settings.querySelector('[data-tab="display"]');
   if (tab) tab.click();
   await sleep(50);
   const box = menus.screens.settings.querySelector('input[data-set="performanceMode"]');

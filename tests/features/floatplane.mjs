@@ -135,7 +135,7 @@ ok('land: and the flight model reads it', /SPEC\.floats \? SPEC\.floats\.skid : 
 
 /* ---- every list that names a type ---- */
 ok('hangar: a cockpit family', /petrel: 'light'/.test(src('src/aircraft/cockpit/families.js')));
-ok('hangar: an escape profile', /petrel: \{ escape: 'bail'/.test(src('src/features/eject/profiles.js')));
+ok('hangar: an escape profile (a civil light plane: no EJECT)', /petrel: LIGHT,/.test(src('src/features/eject/profiles.js')));
 ok('hangar: on sale', /aircraft: 'petrel'/.test(src('src/game/progression.js')));
 
 /* ---- lazy ---- */

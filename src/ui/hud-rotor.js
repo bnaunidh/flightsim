@@ -202,7 +202,7 @@ const HELI_WORDS = {
  */
 const TOUCH_SAY = {
   // The pad beside the lever reads START while the engine is off (ui/touch.js).
-  engine: 'Tap START to start the engine.',
+  engine: 'Tap ENGINE to start the engine.',
   auto: 'Engine out. The assist has the lever down and the nose on 50 kt; it flares and pulls at the bottom. Keep the stick still.',
   autoOff: 'Engine out. Slide the lever down to keep the rotor turning, nose down for 50 kt, flare low and slide the lever up at the bottom.',
   vortex: 'Sinking into your own downwash. Push the stick forward for airspeed or slide the lever down.',

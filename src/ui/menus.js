@@ -659,6 +659,19 @@ export function hourPick(hour) {
 /** Free Flight's "Morning" (the owner: "and a morning preset fo time"): a low, early sun from the east. */
 export const MORNING_HOUR = 7.5;
 
+/*
+ * An on/off setting drawn as a switch (Clear Air, 2026-11-26): "Realistic
+ * cockpit: off" was a button that said its state in words. The words are
+ * still in the button's text for a screen reader (and the checks), hidden
+ * from sight; the eye reads the switch.
+ */
+/** The first-run 'Start here: Flight School' card on the front page (owner decision 4, 2026-11-26). */
+const START_HERE = true;
+
+function switchHtml(label, on) {
+  return `<span class="sw-label">${label}</span><span class="sw-word">: ${on ? 'on' : 'off'}</span><span class="sw-track${on ? ' is-on' : ''}" aria-hidden="true"><i></i></span>`;
+}
+
 export class Menus {
   /**
    * @param {HTMLElement} root
@@ -733,7 +746,7 @@ export class Menus {
           ).join('')}
         </div>
         <button class="credit-pill" data-goto-bar="hangar" title="Your credits — spend them in the hangar">
-          ${icon('credit', 17)}<span data-bar-credits>0</span>
+          ${icon('credit', 17)}<span data-bar-credits>0</span><small class="credit-word">credits</small>
         </button>
       </div>
     `);
@@ -796,6 +809,14 @@ export class Menus {
             ${icon('chevronRight', 40)}
           </button>
 
+          <!-- First run only (owner decision 4): the one door a new pilot should take first. Hidden once Flight School is done. -->
+          <button class="start-here" data-act="tutorial" data-start-here hidden>
+            <span class="start-here-icon" aria-hidden="true">${icon('learn', 24)}</span>
+            <span class="start-here-body"><strong>New here? Start with Flight School</strong>
+              <em>12 short steps: the engine, take-off, turning and landing</em></span>
+            <span class="start-here-go">Start</span>
+          </button>
+
           <div class="resume-card" data-resume hidden role="status">
             <span class="resume-icon" aria-hidden="true">${icon('target', 22)}</span>
             <span class="resume-body">
@@ -814,6 +835,7 @@ export class Menus {
 
         <div class="main-board">
           <div class="board-head"><span>Departures</span><span>from <span data-map-name>Kestrel Island</span></span></div>
+          <div class="board-group" aria-hidden="true">Play</div>
           <nav class="main-nav"></nav>
         </div>
 
@@ -824,13 +846,6 @@ export class Menus {
             <button class="ghost" data-act="credits">Credits &amp; licences</button>
             <button class="ghost" data-act="install" data-install hidden>Install game</button>
           </div>
-          <a class="shoutout" data-shoutout href="https://youtu.be/GJmwWdPTWes" target="_blank" rel="noopener">
-            <span class="shoutout-play" aria-hidden="true"><svg viewBox="0 0 24 24" width="16" height="16"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></span>
-            <span class="shoutout-body">
-              <small>Featured on YouTube: thank you, Tomm1z!</small>
-              <strong>&ldquo;I Tried a Flight Simulator Made by My Viewer!&rdquo;</strong>
-            </span>
-          </a>
           <p class="tiny copyright" data-copyright>&copy; thankdapro &middot; All airlines are parody and not affiliated with any real company.</p>
         </div>
       </section>
@@ -1727,25 +1742,23 @@ export class Menus {
         <header class="screen-head">
           <button class="ghost" data-back>← Back</button>
           <h2>Settings</h2>
-          <button class="ghost" data-reset-all>Reset everything</button>
+          <span class="screen-head-spacer" aria-hidden="true"></span>
         </header>
+        <!--
+          Clear Air (2026-11-26, owner decision 8): six tabs, each row a short
+          label, one line saying what it does, and "More about this" for the
+          detail that used to be the label itself. Every data-set is as it was.
+        -->
         <div class="tabs">
           <button class="tab is-on" data-tab="flight">Flying</button>
-          <button class="tab" data-tab="sound">Sound</button>
-          <button class="tab" data-tab="graphics">Graphics</button>
           <button class="tab" data-tab="controls">Controls</button>
+          <button class="tab" data-tab="sound">Sound</button>
+          <button class="tab" data-tab="display">Display</button>
           <button class="tab" data-tab="access">Accessibility</button>
+          <button class="tab" data-tab="advanced">Advanced</button>
         </div>
 
         <div class="tab-body" data-panel="flight">
-          <label class="field"><span>Airline livery — this aeroplane</span>
-            <select data-set="livery">
-              ${LIVERIES.map((l) => `<option value="${l.id}">${l.name} — ${l.blurb}</option>`).join('')}
-            </select>
-          </label>
-          <p class="hint">These are original airlines, styled after the real ones rather than copying
-          them. The tail is painted with its own material — a stripe drawn into the shared body texture
-          wraps around the fuselage as a ring instead, which is a property of how the mesh is unwrapped.</p>
           <label class="field"><span>Difficulty</span>
             <select data-set="difficulty">
               <option value="easy">Easy — for a first flight</option>
@@ -1753,117 +1766,26 @@ export class Menus {
               <option value="realistic">Realistic — no help at all</option>
             </select>
           </label>
-          <p class="hint"><b>Easy</b> gives you much more elevator at low speed, so the aeroplane rotates and flares almost by itself, guards the stall earlier, and halves the gusts. <b>Normal</b> is the game as it has always flown: it levels the wings, coordinates the rudder and will not let you stall. <b>Realistic</b> switches all of that off — it can stall, and it will drift in a crosswind.</p>
-          <label class="check"><input type="checkbox" data-set="heliAssist"><span>Helicopter stability assist — let go of the controls and it holds its height, levels out and stops over the ground (F in the helicopter). On for Easy and Normal, off for Realistic.</span></label>
-          <label class="check"><input type="checkbox" data-set="mouseFlying"><span>Fly with the mouse (click the sky to capture the pointer)</span></label>
-          <label class="check"><input type="checkbox" data-set="invertMouse"><span>Invert mouse up/down</span></label>
-          <label class="field"><span>Mouse &amp; touch sensitivity <b data-out="sensitivity"></b> <small>(a flight stick's feel is its Curve, in Controls → Controllers)</small></span>
-            <input type="range" min="0.3" max="2" step="0.1" data-set="sensitivity"></label>
-          <label class="check"><input type="checkbox" data-set="gamepad"><span>Use game controllers if they are plugged in — gamepads, flight sticks, yokes, throttles and rudder pedals (Controls → Controllers sets them up)</span></label>
-          <label class="check"><input type="checkbox" data-set="showHints"><span>Repeat hints if I get stuck</span></label>
-          <label class="check"><input type="checkbox" data-set="guidance"><span>Show guidance to the runway or target<i class="kbd-only"> (N)</i></span></label>
+          <details class="set-more"><summary>More about this</summary>
+            <p><b>Easy</b> gives you much more elevator at low speed, so the aeroplane rotates and flares almost by itself, guards the stall earlier, and halves the gusts. <b>Normal</b> levels the wings, coordinates the rudder and will not let you stall. <b>Realistic</b> switches all of that off — it can stall, and it will drift in a crosswind.</p></details>
+          <label class="field"><span>Airline paint — this aeroplane</span>
+            <select data-set="livery">
+              ${LIVERIES.map((l) => `<option value="${l.id}">${l.name} — ${l.blurb}</option>`).join('')}
+            </select>
+          </label>
+          <p class="hint">Made-up airlines in the style of real ones — never copies.</p>
+          <label class="check"><input type="checkbox" data-set="guidance"><span><span class="set-label">Guidance to the runway or target<i class="kbd-only"> (N)</i></span><small>An arrow or a beacon showing which way to go</small></span></label>
           <label class="field"><span>Show it as</span>
             <select data-set="guideStyle">
               <option value="arrow">An arrow — points which way to turn</option>
               <option value="beacon">A beacon — a light standing on the spot</option>
               <option value="both">Both</option>
             </select></label>
-          <label class="check"><input type="checkbox" data-set="startAtGate"><span>Start on the parking stand and taxi out (Free Flight)</span></label>
-          <label class="check"><input type="checkbox" data-set="autoSkipBoarding"><span>Skip the boarding at the gate (airline missions) — the passengers are aboard and the doors shut straight away, and they are off as soon as you park. Off, you can watch it and press P (or tap the prompt) to skip it any time.</span></label>
-          <label class="check"><input type="checkbox" data-set="realisticFuel"><span>Realistic fuel — the tank drains 1% every 30 seconds, so you have to plan</span></label>
-          <label class="check"><input type="checkbox" data-set="randomWinds"><span>Random winds — the wind wanders and gusts blow through</span></label>
-          <label class="check"><input type="checkbox" data-set="minimap"><span>Minimap — the little round map, with a warning if you are heading at a hill<i class="kbd-only"> (J)</i></span></label>
-          <label class="check"><input type="checkbox" data-set="damageModel"><span>Damage instead of crashes — clip something and, depending on how hard you hit it, you may keep flying with that part damaged, or with it torn off. A hurt or missing wing tip rolls you towards it, a hurt tail goes soft, no fin makes the nose wander, a lost engine swings you towards it, and the panel shows where you were hit.</span></label>
-          <label class="check"><input type="checkbox" data-set="crashSlowMo"><span>Slow motion for a moment when a crash breaks the aeroplane up (Controls → View has the instant replay key)</span></label>
-          <label class="check"><input type="checkbox" data-set="realModels"><span>Detailed airliner models — the big jets wear real 3D airframes (credited in Credits), loaded the first time you pick one. Off keeps the built-in shapes, which load instantly.</span></label>
-          <label class="check"><input type="checkbox" data-set="fleetModels"><span>Use the alternative models for every aeroplane — the redrawn airframes that come apart when you crash. Off by default, the military aeroplanes use them anyway and the civil ones use the built-in shapes.</span></label>
-          <p class="hint">With random winds on, the wind drifts around the speed and direction you chose and a gust rolls
-          through every half minute or so. It makes landings much more interesting. Leave it off while you are learning.</p>
-        </div>
-
-        <div class="tab-body" data-panel="sound" hidden>
-          <label class="field"><span>Overall volume <b data-out="volumes.master"></b></span>
-            <input type="range" min="0" max="1" step="0.05" data-set="volumes.master"></label>
-          <div class="sound-row">
-            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.engine"><span>Engine</span></label>
-            <label class="field"><span><b data-out="volumes.engine"></b></span>
-              <input type="range" min="0" max="1" step="0.05" data-set="volumes.engine"></label>
-          </div>
-          <div class="sound-row">
-            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.environment"><span>Wind, rain &amp; tyres</span></label>
-            <label class="field"><span><b data-out="volumes.environment"></b></span>
-              <input type="range" min="0" max="1" step="0.05" data-set="volumes.environment"></label>
-          </div>
-          <div class="sound-row">
-            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.atc"><span>ATC radio</span></label>
-            <label class="field"><span><b data-out="volumes.atc"></b></span>
-              <input type="range" min="0" max="1" step="0.05" data-set="volumes.atc"></label>
-          </div>
-          <div class="sound-row">
-            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.alerts"><span>Warnings &amp; alerts</span></label>
-            <label class="field"><span><b data-out="volumes.alerts"></b></span>
-              <input type="range" min="0" max="1" step="0.05" data-set="volumes.alerts"></label>
-          </div>
-          <div class="sound-row">
-            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.music"><span>Music</span></label>
-            <label class="field"><span><b data-out="volumes.music"></b></span>
-              <input type="range" min="0" max="1" step="0.05" data-set="volumes.music"></label>
-          </div>
-          <label class="check"><input type="checkbox" data-set="music"><span>Play background music</span></label>
-          <label class="field"><span>ATC voices</span>
-            <select data-set="atcVoice">
-              <option value="radio">Radio chatter (default — no text-to-speech)</option>
-              <option value="speech">Your device's speech voice (text-to-speech)</option>
-              <option value="recordings">Recordings I have added myself</option>
-            </select></label>
-          <label class="field"><span>Speech voice</span>
-            <select data-set="atcSpeechVoice"><option value="auto">Best voice on this device (automatic)</option></select></label>
-          <p class="hint">The default radio is built entirely from Web Audio — indistinct formant chatter through a
-          real radio chain, with the words as subtitles. No text-to-speech and no AI voices. The speech option uses your
-          operating system's own voice; it is text-to-speech, which is why it is not the default. It picks the most natural
-          voice your device has (the ones marked "natural"), or choose one under Speech voice. The third option plays
-          clips you put in <code>assets/atc/</code> yourself.</p>
-          <label class="check"><input type="checkbox" data-set="atcChatter"><span>Background radio chatter from other aircraft</span></label>
-          <label class="check"><input type="checkbox" data-set="muted"><span>Mute everything</span></label>
-          <p class="hint">Every sound is synthesised by the game — engine, wind, rain, tyres and the radio. Nothing is downloaded, so it all works offline.</p>
-        </div>
-
-        <div class="tab-body" data-panel="graphics" hidden>
-          <label class="field"><span>Detail level</span>
-            <select data-set="quality">
-              <option value="auto">Auto — pick for this computer</option>
-              <option value="low">Low — fastest, for older laptops</option>
-              <option value="medium">Medium</option>
-              <option value="high">High — best looking</option>
-              <option value="ultra">Ultra — everything uncapped, for a fast computer</option>
-            </select>
-          </label>
-          <p class="hint">Auto times a few frames on this computer and picks the level that stays smooth (a school
-          laptop gets Low or Medium). Changing the detail level rebuilds the island, which takes a couple of seconds.
-          If the frame rate drops, the picture is drawn a little smaller for a while and sharpens again when it recovers.</p>
-          <label class="check check-perf"><input type="checkbox" data-set="performanceMode"><span>Performance mode — for Chromebooks and older laptops</span></label>
-          <p class="hint">Low detail, the picture drawn at the screen's own pixels (down to half size when the frame
-          rate drops) and the minimap redrawn ten times a second. On by itself on a Chromebook or a computer with
-          four cores or 4 GB or less; switch it off to get the detail level back.</p>
-          <label class="check"><input type="checkbox" data-set="reduceFlashing"><span>Reduce flashing</span></label>
-          <p class="hint">On by default. Keeps lightning, explosions, hits and strobe lights dim and soft, never more
-          than three flashes a second, and calms the camera's shake and the engine's buzz in the cockpit — for anyone
-          who is sensitive to flashing light. Switch it off for the full effects.</p>
-          <label class="check"><input type="checkbox" data-set="comicEffects"><span>Comic effects</span></label>
-          <p class="hint">Off by default. Turns on the cartoon side of the game: comic words (BONK!, POOF!) and big cards,
-          stars over a crash, the cartoon crashes that bounce and cartwheel with a joke under them, and a starburst on the
-          map. Off, a tag is "Tagged out", a collision is a collision and a crash is the real break-up and wreck.
-          It is your own choice; other players see the game their own way.</p>
-          <label class="field"><span>Holiday decorations</span>
-            <select data-set="festive">
-              <option value="auto">Automatic — December 1st to January 6th</option>
-              <option value="on">On</option>
-              <option value="off">Off</option>
-            </select>
-          </label>
-          <p class="hint">A tree with a star by the terminal and steady lights on the terminal roof and the control
-          tower. The lights never blink.</p>
-          <div class="fps-box">Frames per second: <b data-fps>—</b></div>
+          <label class="check"><input type="checkbox" data-set="showHints"><span>Repeat hints if I get stuck<small>The coach line says the next thing to do again</small></span></label>
+          <label class="check"><input type="checkbox" data-set="randomWinds"><span>Random winds<small>The wind wanders and gusts blow through — leave it off while you learn</small></span></label>
+          <label class="check"><input type="checkbox" data-set="heliAssist"><span>Helicopter stability assist<small>Let go and it holds its height and stops over the ground (F)</small></span></label>
+          <details class="set-more"><summary>More about this</summary>
+            <p>On for Easy and Normal, off for Realistic. With random winds on, the wind drifts around the speed and direction you chose and a gust rolls through every half minute or so.</p></details>
         </div>
 
         <div class="tab-body" data-panel="controls" hidden>
@@ -1878,10 +1800,13 @@ export class Menus {
             <label class="field"><span>Tilt sensitivity <b data-out="tiltSensitivity"></b></span>
               <input type="range" min="0.5" max="2" step="0.1" data-set="tiltSensitivity"></label>
             <button type="button" class="ghost" data-tilt-level>Level the tilt — the way you hold it now is straight and level</button>
-            <p class="hint">Drag anywhere follows the sensitivity on the Flying tab. Pull back (drag down, or tip the
-            top of the phone towards you) to climb, like the stick. The throttle, the rudder and the buttons stay
-            where they are.</p>
+            <p class="hint">Pull back (drag down, or tip the top towards you) to climb, like a stick.</p>
           </div>
+          <label class="field"><span>Mouse &amp; touch sensitivity <b data-out="sensitivity"></b></span>
+            <input type="range" min="0.3" max="2" step="0.1" data-set="sensitivity"></label>
+          <label class="check"><input type="checkbox" data-set="mouseFlying"><span>Fly with the mouse<small>Click the sky to capture the pointer</small></span></label>
+          <label class="check"><input type="checkbox" data-set="invertMouse"><span>Invert mouse up / down</span></label>
+          <label class="check"><input type="checkbox" data-set="gamepad"><span>Use game controllers<small>Gamepads, flight sticks, yokes, throttles and rudder pedals — set them up below</small></span></label>
           <div class="ctl-host" data-controllers></div>
           <p class="hint">Click a key, then press the new key you want to use. <kbd>Esc</kbd> cancels.</p>
           <div class="keymap-ask" data-keymap-ask hidden></div>
@@ -1889,26 +1814,110 @@ export class Menus {
           <button class="ghost" data-reset-keys>Reset all keys</button>
         </div>
 
-        <div class="tab-body" data-panel="access" hidden>
-          <label class="check"><input type="checkbox" data-set="subtitles"><span>Show subtitles for radio calls</span></label>
-          <label class="check"><input type="checkbox" data-set="reducedMotion"><span>Reduced motion (much less camera shake)</span></label>
-          <button type="button" class="ghost" data-safety-intro>Show the photosensitive seizure warning</button>
-          <label class="check"><input type="checkbox" data-set="highContrast"><span>High-contrast display</span></label>
-          <label class="check"><input type="checkbox" data-set="largeText"><span>Larger text</span></label>
-          <label class="field"><span>HUD density</span>
+        <div class="tab-body" data-panel="sound" hidden>
+          <label class="check"><input type="checkbox" data-set="muted"><span>Mute everything</span></label>
+          <label class="field"><span>Overall volume <b data-out="volumes.master"></b></span>
+            <input type="range" min="0" max="1" step="0.05" data-set="volumes.master"></label>
+          <div class="sound-row">
+            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.engine"><span>Engine</span></label>
+            <label class="field"><span><b data-out="volumes.engine"></b></span>
+              <input type="range" min="0" max="1" step="0.05" data-set="volumes.engine" aria-label="Engine volume"></label>
+          </div>
+          <div class="sound-row">
+            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.environment"><span>Wind, rain &amp; tyres</span></label>
+            <label class="field"><span><b data-out="volumes.environment"></b></span>
+              <input type="range" min="0" max="1" step="0.05" data-set="volumes.environment" aria-label="Wind, rain and tyres volume"></label>
+          </div>
+          <div class="sound-row">
+            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.atc"><span>ATC radio</span></label>
+            <label class="field"><span><b data-out="volumes.atc"></b></span>
+              <input type="range" min="0" max="1" step="0.05" data-set="volumes.atc" aria-label="ATC radio volume"></label>
+          </div>
+          <div class="sound-row">
+            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.alerts"><span>Warnings &amp; alerts</span></label>
+            <label class="field"><span><b data-out="volumes.alerts"></b></span>
+              <input type="range" min="0" max="1" step="0.05" data-set="volumes.alerts" aria-label="Warnings and alerts volume"></label>
+          </div>
+          <div class="sound-row">
+            <label class="check sound-switch"><input type="checkbox" data-set="soundOn.music"><span>Music</span></label>
+            <label class="field"><span><b data-out="volumes.music"></b></span>
+              <input type="range" min="0" max="1" step="0.05" data-set="volumes.music" aria-label="Music volume"></label>
+          </div>
+          <label class="check"><input type="checkbox" data-set="music"><span>Play background music</span></label>
+          <label class="check"><input type="checkbox" data-set="atcChatter"><span>Background radio chatter<small>Other aircraft talking to the tower</small></span></label>
+          <label class="field"><span>ATC voices</span>
+            <select data-set="atcVoice">
+              <option value="radio">Radio chatter (default — no text-to-speech)</option>
+              <option value="speech">Your device's speech voice (text-to-speech)</option>
+              <option value="recordings">Recordings I have added myself</option>
+            </select></label>
+          <label class="field"><span>Speech voice</span>
+            <select data-set="atcSpeechVoice"><option value="auto">Best voice on this device (automatic)</option></select></label>
+          <details class="set-more"><summary>More about this</summary>
+            <p>The default radio is built entirely from Web Audio — indistinct formant chatter through a real radio chain, with the words as subtitles. No text-to-speech and no AI voices. The speech option uses your device's own voice; the third plays clips you put in <code>assets/atc/</code> yourself. Every sound is made by the game, so it all works offline.</p></details>
+        </div>
+
+        <div class="tab-body" data-panel="display" hidden>
+          <label class="field"><span>Detail level</span>
+            <select data-set="quality">
+              <option value="auto">Auto — pick for this computer</option>
+              <option value="low">Low — fastest, for older laptops</option>
+              <option value="medium">Medium</option>
+              <option value="high">High — best looking</option>
+              <option value="ultra">Ultra — everything uncapped, for a fast computer</option>
+            </select>
+          </label>
+          <p class="hint">Auto picks the level that stays smooth. Changing it rebuilds the island in a couple of seconds.</p>
+          <label class="check check-perf"><input type="checkbox" data-set="performanceMode"><span>Performance mode<small>For Chromebooks and older laptops — on by itself on a slow machine</small></span></label>
+          <label class="field"><span>HUD</span>
             <select data-set="hudDensity">
               <option value="clean">Clean — information folds to small chips after a few seconds</option>
               <option value="full">Full — every panel stays open</option>
               <option value="photo">Photo — only the warnings, the radio and the buttons</option>
             </select></label>
+          <label class="check"><input type="checkbox" data-set="minimap"><span><span class="set-label">Minimap<i class="kbd-only"> (J)</i></span><small>The little round map, with a warning if you are heading at a hill</small></span></label>
+          <label class="check"><input type="checkbox" data-set="runwayLines"><span>Runway approach lines on the minimap<small>Dashed, a tick every nautical mile</small></span></label>
           <label class="field"><span>Crosshair</span>
             <select data-set="crosshair">
               <option value="square">Mini square — turns red when something you can shoot is under it</option>
               <option value="classic">Classic ring with range ticks</option>
             </select></label>
-          <label class="check"><input type="checkbox" data-set="bigWarnings"><span>Big warning words in the middle of the screen (PULL UP, TERRAIN…)</span></label>
-          <label class="check"><input type="checkbox" data-set="runwayLines"><span>Runway approach lines on the minimap (dashed, a tick every nautical mile)</span></label>
-          <p class="hint">Clean keeps the world in view: the wind, the damage diagram, tips and the key hints show when they change, then fold away. Warnings, the objective, the instruments and the map always stay. A tap on a chip, or <kbd>H</kbd>, opens them again.</p>
+          <label class="field"><span>Holiday decorations</span>
+            <select data-set="festive">
+              <option value="auto">Automatic — December 1st to January 6th</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <details class="set-more"><summary>More about this</summary>
+            <p>Clean keeps the world in view: the wind, the damage diagram and the key hints show when they change, then fold away; warnings, the objective, the instruments and the map always stay — a tap on a chip, or <kbd>H</kbd>, opens them. Performance mode draws Low detail at the screen's own pixels (down to half size when the frame rate drops). The holiday tree and lights never blink.</p></details>
+          <div class="fps-box">Frames per second: <b data-fps>—</b></div>
+        </div>
+
+        <div class="tab-body" data-panel="access" hidden>
+          <label class="check"><input type="checkbox" data-set="reduceFlashing"><span>Reduce flashing<small>On by default: lightning, explosions and strobes stay dim, never over three flashes a second</small></span></label>
+          <label class="check"><input type="checkbox" data-set="reducedMotion"><span>Reduced motion<small>Much less camera shake, and the interface stops sliding</small></span></label>
+          <label class="check"><input type="checkbox" data-set="subtitles"><span>Subtitles for radio calls</span></label>
+          <label class="check"><input type="checkbox" data-set="highContrast"><span>High-contrast display</span></label>
+          <label class="check"><input type="checkbox" data-set="largeText"><span>Larger text</span></label>
+          <label class="check"><input type="checkbox" data-set="bigWarnings"><span>Big warning words<small>PULL UP, TERRAIN… in the middle of the screen</small></span></label>
+          <button type="button" class="ghost set-row-btn" data-safety-intro>Show the photosensitive seizure warning again</button>
+        </div>
+
+        <div class="tab-body" data-panel="advanced" hidden>
+          <label class="check"><input type="checkbox" data-set="startAtGate"><span>Start on the parking stand<small>Free Flight begins at the gate and you taxi out</small></span></label>
+          <label class="check"><input type="checkbox" data-set="autoSkipBoarding"><span>Skip the boarding at the gate<small>Airline missions: the doors shut straight away — or press P to skip it any time</small></span></label>
+          <label class="check"><input type="checkbox" data-set="realisticFuel"><span>Realistic fuel<small>The tank drains 1% every 30 seconds, so you have to plan</small></span></label>
+          <label class="check"><input type="checkbox" data-set="damageModel"><span>Damage instead of crashes<small>Clip something and you may keep flying, with that part hurt or torn off</small></span></label>
+          <label class="check"><input type="checkbox" data-set="crashSlowMo"><span>Slow motion when a crash breaks it up</span></label>
+          <label class="check"><input type="checkbox" data-set="realModels"><span>Detailed airliner models<small>Real 3D airframes for the big jets, loaded the first time you pick one</small></span></label>
+          <label class="check"><input type="checkbox" data-set="fleetModels"><span>Alternative models for every aeroplane<small>The redrawn airframes that come apart when you crash</small></span></label>
+          <details class="set-more"><summary>More about this</summary>
+            <p>With damage on, a hurt or missing wing tip rolls you towards it, a hurt tail goes soft, no fin makes the nose wander, a lost engine swings you towards it, and the panel shows where you were hit. The military aeroplanes use the alternative models anyway; the detailed airliner models are credited in Credits.</p></details>
+          <div class="set-danger">
+            <p class="hint">Settings, keys and mission progress, all back to how they started.</p>
+            <button class="ghost is-danger" data-reset-all>Reset everything…</button>
+          </div>
         </div>
       </section>
     `);
@@ -2432,10 +2441,10 @@ export class Menus {
             <button class="primary" data-act="resume">${icon('play', 20)}<span>Resume flight</span></button>
             <button data-act="restart">${icon('restart', 18)}<span>Restart</span></button>
             <button data-act="settings">${icon('gear', 18)}<span>Settings</span></button>
-            <button data-act="controls">${icon('help', 18)}<span>Controls</span></button>
-            <button data-act="quit">${icon('chevronLeft', 18)}<span>Quit to menu</span></button>
+            <button data-act="controls">${icon('keys', 18)}<span>Controls</span></button>
+            <button data-act="quit">${icon('home', 18)}<span>Quit to menu</span></button>
           </div>
-          <button class="pause-switch" data-act="realistic" data-realistic>Realistic cockpit: off</button>
+          <button class="pause-switch" data-act="realistic" data-realistic role="switch" aria-checked="false">${switchHtml('Realistic cockpit', false)}</button>
           <button class="pause-more" data-pause-more>
             <span><strong>More options</strong><em data-pause-more-line></em></span>${icon('chevronRight', 20)}
           </button>
@@ -2459,7 +2468,7 @@ export class Menus {
 
     this.addPauseItem('airfield', { group: 'flight',
       html: `<button data-act="airport">${icon('tower', 18)}<span>Return to the airfield</span></button>` });
-    this.addPauseItem('free-look', { group: 'flight', html: '<button data-act="freelook" data-freelook>Free look: off</button>' });
+    this.addPauseItem('free-look', { group: 'flight', html: `<button class="pause-switch" data-act="freelook" data-freelook role="switch" aria-checked="false">${switchHtml('Free look', false)}</button>` });
     this.addPauseItem('autopilot', { group: 'flight', title: 'Autopilot', html: `
       <div class="start-grid">
         ${AP_MODES.map((m, i) => `
@@ -2712,7 +2721,8 @@ export class Menus {
   syncRealisticCockpit(on) {
     const b = this.screens.pause && this.screens.pause.querySelector('[data-realistic]');
     if (!b) return;
-    b.textContent = `Realistic cockpit: ${on ? 'on' : 'off'}`;
+    b.innerHTML = switchHtml('Realistic cockpit', !!on);
+    b.setAttribute('aria-checked', on ? 'true' : 'false');
     b.classList.toggle('is-on', !!on);
   }
 
@@ -2961,6 +2971,9 @@ export class Menus {
       ${best ? `<span>Best landing <b>${best.score}</b>/100</span>` : ''}
       ${progress.tutorialComplete ? '<span class="ok">Flight school ✓</span>' : ''}
     `;
+    // The first-run door: until Flight School is done (CSS keeps it to the aeroplane game).
+    const start = this.screens.main.querySelector('[data-start-here]');
+    if (start) start.hidden = !START_HERE || !!progress.tutorialComplete;
     for (const m of MISSIONS) {
       const node = this.screens.missions.querySelector(`[data-best="${m.id}"]`);
       const rec = progress.missions[m.id];
@@ -3021,6 +3034,14 @@ export class Menus {
       const b = document.createElement('button');
       b.textContent = a.label;
       if (a.primary) b.className = 'primary';
+      /*
+       * Clear Air (2026-11-26): one main action, the fun choices in pairs, and
+       * the way out quiet and last ("Main menu" sat between the main action
+       * and the replay). The order is the stylesheet's (.is-way-out has
+       * order 9), so a button a feature adds later still lands before it.
+       */
+      else if (/^(Main menu|Quit to menu|Back to the menu)$/i.test(a.label)) b.className = 'is-way-out';
+      if (a.title) b.title = a.title;
       b.addEventListener('click', a.onClick);
       host.appendChild(b);
     }
@@ -3285,7 +3306,8 @@ export class Menus {
     if (!btn) return;
     const state = on === undefined ? this._freeLook : !!on;
     this._freeLook = state;
-    btn.textContent = `Free look: ${state ? 'on' : 'off'}`;
+    btn.innerHTML = switchHtml('Free look', state);
+    btn.setAttribute('aria-checked', state ? 'true' : 'false');
     btn.classList.toggle('is-live', state);
   }
 

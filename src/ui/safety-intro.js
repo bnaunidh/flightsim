@@ -27,6 +27,15 @@
 
 export const STORE_KEY = 'islandsim.seizurewarning.v1';
 
+/** A finger, not a keyboard: an iPad has no Enter to press (Clear Air, device wording). */
+function coarsePointer() {
+  try {
+    return (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || (navigator.maxTouchPoints || 0) > 0;
+  } catch (e) {
+    return false;
+  }
+}
+
 /** Milliseconds. Every fade is at least 0.7 s, so nothing on it can flash. */
 export const INTRO_TIMING = Object.freeze({
   fadeInMs: 900,
@@ -277,7 +286,7 @@ export function showSafetyIntro(opts = {}) {
           <span><b>Reduce motion</b><small>Much less camera shake and no drifting pictures.</small></span></label>
       </div>
       <button type="button" class="si-go" data-si-continue>Continue</button>
-      <p class="si-foot">Enter continues · Change these any time in Settings → Accessibility</p>
+      <p class="si-foot">${coarsePointer() ? '' : 'Enter continues · '}Change these any time in Settings → Accessibility</p>
     </section>`;
   const host = doc.body || doc.documentElement;
   host.appendChild(el);

@@ -24,8 +24,9 @@
  *     line says the lap, the gate, the time and your place. The results card
  *     shows everybody's place and time, and "Race again". Somebody in the
  *     wrong vehicle is told so ("This is a car race — switch to the car").
- *   - Alone: from free play in any of the four games — the 🏁 button — or
- *     the Multiplayer screen's Races card ("Race alone"). The same race
+ *   - Alone: from free play in any of the four games — the pause menu's
+ *     More options, Flight, "Races" — or the Multiplayer screen's Races card
+ *     ("Race alone"). The same race
  *     against the clock, and the best time for each race is kept on this
  *     device.
  *
@@ -88,6 +89,7 @@ const G = {
   shown: -1,
   els: null,
   hub: null,
+  pauseItem: null,
   lobby: null,
   parked: null,
   /*
@@ -652,11 +654,11 @@ html.is-touch-device .race-hud { transition: top 0.25s ease; }
 `;
 
 /*
- * The "🏁 Races" button is a card in the HUD's right-hand stack (prio 3,
- * information): fixed at 112 px it sat on the MASTER CAUTION lamp, on the
- * damage diagram, on the iPad's instrument band and the phone's objective —
- * and, being in the plug-in layer over the menus, on the pause screen. In
- * the HUD it goes with the HUD, and in the Clean HUD it folds to the flag.
+ * The race's "✕ Leave race" button is a card in the HUD's right-hand stack
+ * (prio 3, information): fixed at 112 px it sat on the MASTER CAUTION lamp,
+ * on the damage diagram, on the iPad's instrument band and the phone's
+ * objective — and, being in the plug-in layer over the menus, on the pause
+ * screen. In the HUD it goes with the HUD.
  */
 function adoptSolo() {
   const solo = G.els ? G.els.solo : null;
@@ -692,34 +694,73 @@ function els() {
     } else if (e.target.closest('[data-race-close]')) res.hidden = true;
   });
   /*
-   * Free play, alone: ONE quiet button, "🏁 Races", which opens the Races
-   * card — where the race on this island (if there is one, for what you are
-   * in) has its own "Race it" at the top, and every other race is listed.
+   * Racing alone: one button on the HUD, "✕ Leave race", and only while the
+   * race is on. Nothing at all otherwise.
    *
-   * There were two buttons here, and the first was a big yellow one that
-   * said the island's race ("Race the hoops") and started it at a tap. The
-   * owner, looking at the flight screen: "remove this yellow thing please".
-   * Fair: it sat in the sky, top right under the wind, the one saturated
-   * block of colour on an otherwise calm picture, in every free flight on
-   * every island whether or not there was a race there. The card does the
-   * same job one tap further in, in the game's own colours.
+   * There was a "🏁 Races" button here in every free flight (and before it a
+   * big yellow "Race the hoops"). The owner, 2026-11-25: remove "the
+   * always-on Races button". The Races card is in the pause menu now — More
+   * options, Flight, "Races" (pauseItem below) — and on the Multiplayer
+   * screen, as before.
    */
   const solo = document.createElement('div');
   solo.className = 'race-solobar';
   solo.hidden = true;
-  solo.innerHTML = '<button type="button" class="race-solo-all" data-race-hub>🏁<span class="race-solo-word"> Races</span></button>'
-    + '<button type="button" class="race-solo-leave" data-race-leave hidden>✕ Leave race</button>';
+  solo.innerHTML = '<button type="button" class="race-solo-leave" data-race-leave hidden>✕ Leave race</button>';
   solo.addEventListener('click', (e) => {
     if (e.target.closest('[data-race-leave]')) {
       quitRace();
       G.stats.left = (G.stats.left || 0) + 1;
-    } else if (e.target.closest('[data-race-hub]')) openHub();
+    }
   });
   layer.append(bar, res, solo);
   adoptSolo();
   G.hub = buildHub(layer, hubApi());
-  G.els = { bar, line: bar.querySelector('[data-race-line]'), arrow: bar.querySelector('.race-arrow b'), res, solo, soloAll: solo.querySelector('[data-race-hub]'), soloLeave: solo.querySelector('[data-race-leave]') };
+  G.els = { bar, line: bar.querySelector('[data-race-line]'), arrow: bar.querySelector('.race-arrow b'), res, solo, soloLeave: solo.querySelector('[data-race-leave]') };
   return G.els;
+}
+
+/** No race on (alone or with friends): the Races card may be opened. */
+function idleRace() {
+  const st = state();
+  return !st || st.s === RR.S.idle || st.s === RR.S.done;
+}
+
+/*
+ * Where the Races card opens from now: the pause menu's More options, under
+ * Flight (menus.js addPauseItem) — free play, alone, in anything that races,
+ * with no race on. The button resumes the game and opens the card over it,
+ * as the HUD's button did.
+ */
+function pauseItem(sim) {
+  if (G.pauseItem && G.pauseItem.isConnected) return G.pauseItem;
+  const pause = sim && sim.menus && sim.menus.screens && sim.menus.screens.pause;
+  if (!pause || typeof pause.querySelector !== 'function' || typeof sim.menus.addPauseItem !== 'function') return null;
+  let item = pause.querySelector('[data-pause-item="races"]');
+  if (item) return (G.pauseItem = item);
+  item = sim.menus.addPauseItem('races', { group: 'flight',
+    html: '<button type="button" data-race-pause><span>Races — one for every ride</span></button>'
+      + '<p class="hint tiny">The race on this island, and where every other one is. Opens when you resume.</p>' });
+  if (!item) return null;
+  item.hidden = true;
+  G.pauseItem = item;
+  item.querySelector('[data-race-pause]').addEventListener('click', () => {
+    G.stats.pauseOpened = (G.stats.pauseOpened || 0) + 1;
+    if (sim.state === 'paused' && typeof sim.resume === 'function') sim.resume();
+    openHub();
+  });
+  return item;
+}
+
+/** Show the pause menu's Races button only where it can do something. Writes only on a change. */
+function syncPauseItem(sim, idle) {
+  const item = pauseItem(sim);
+  if (!item) return;
+  const want = !(freePlay(sim) && idle);
+  if (item.hidden !== want) {
+    item.hidden = want;
+    if (typeof sim.menus.syncPauseSheet === 'function') sim.menus.syncPauseSheet();
+  }
 }
 
 /** What the Races card asks of the game. */
@@ -1138,20 +1179,11 @@ registerExtension({
       // And not while a warning is up: nobody starts a race during PULL UP,
       // and the column is the warnings' then.
       const warned = !!(sim.warnings && typeof sim.warnings.showing === 'function' && sim.warnings.showing()) && !racingSolo;
-      const show = freePlay(sim) && (idle || racingSolo) && !(sim.hud && sim.hud.hidden) && e.res.hidden && (!G.hub || G.hub.el.hidden) && !warned;
+      const show = freePlay(sim) && racingSolo && !(sim.hud && sim.hud.hidden) && e.res.hidden && (!G.hub || G.hub.el.hidden) && !warned;
       if (e.solo.hidden === show) e.solo.hidden = !show;
       if (e.soloLeave.hidden === racingSolo) e.soloLeave.hidden = !racingSolo;
-      if (show && racingSolo) {
-        // Racing alone: only the way out.
-        if (!e.soloAll.hidden) e.soloAll.hidden = true;
-      } else if (show) {
-        if (e.soloAll.hidden) e.soloAll.hidden = false;
-        const c = islandCourse(sim);
-        const mine = c && RR.rideFits(c, myGame(sim));
-        const title = mine ? `${c.name} is on this island: ${c.blurb}` : c ? `${c.name} is here — ${RR.switchLine(c)}. Every race, and where it is.` : 'Every race in the game, which vehicle each is for and which island it is on';
-        if (e.soloAll.title !== title) e.soloAll.title = title;
-      }
     }
+    syncPauseItem(sim, idleRace());
     if (inGame()) paintChip(sim);
     else soloMinimap(sim);
   },

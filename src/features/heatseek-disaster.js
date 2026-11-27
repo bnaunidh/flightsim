@@ -50,7 +50,7 @@ import { SPEC } from '../aircraft/physics.js';
 import { heightAt } from '../world/terrain.js';
 import { dimsFrom } from './crashes/motion.js';
 import { explode } from './explosions.js';
-import { ejectPilot } from './eject.js';
+import { ejectPilot, eject } from './eject.js';
 import * as R from './heatseek/rules.js';
 import * as Fly from './heatseek/fly.js';
 import * as UI from './heatseek/hud.js';
@@ -339,9 +339,13 @@ function onHit(sim, m, force) {
     E.stats.bigHits++;
     // The engine goes with it.
     if (ac.failures && !ac.failures.roughEngine && typeof sim.toggleFailure === 'function') sim.toggleFailure('roughEngine');
-    say(`HIT — the ${words[part] || part} is badly damaged and the engine is hurt. Eject (Enter, twice) or put her down!`, 'warn', 7);
+    // A civil light plane has no way out in the air (eject/profiles.js LIGHT): land her, nothing else.
+    const noSeat = !!(eject.profile && eject.profile.escape === 'none');
+    say(noSeat
+      ? `HIT — the ${words[part] || part} is badly damaged and the engine is hurt. Put her down as gently as you can!`
+      : `HIT — the ${words[part] || part} is badly damaged and the engine is hurt. Eject (Enter, twice) or put her down!`, 'warn', 7);
     // Two big ones: the seat fires you out, a moment after the warning.
-    if ((E.stats.bigHits >= 2 || (ac.worstDamage || 0) >= 0.98) && E.autoEject < 0) {
+    if (!noSeat && (E.stats.bigHits >= 2 || (ac.worstDamage || 0) >= 0.98) && E.autoEject < 0) {
       E.autoEject = 4;
       say('The airframe is failing — the seat fires in four seconds (or press Enter twice now)', 'warn', 5);
     }

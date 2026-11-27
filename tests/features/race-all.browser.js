@@ -10,7 +10,8 @@
  * itself, 15 times a second of game time.
  *
  *   1. Free flight in an aeroplane on Harrier Flats — the helicopter's island.
- *      The 🏁 button says "Races" (not "Race the hoops"); the Races card says
+ *      No Races button on the HUD (the owner, 2026-11-25: the always-on one
+ *      went); the pause menu's More options has "Races"; the Races card says
  *      "This is a helicopter race — switch to the Skyhook" and lists all four
  *      races, each with its vehicle and its island.
  *   2. Its button: the Skyhook on the helipads, 3-2-1-GO, a scripted pilot
@@ -51,6 +52,18 @@ const ok = (name, pass, detail = '') => {
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
 const DT = 1 / 15;
 const text = (sel) => { const el = document.querySelector(sel); return el && !el.hidden ? el.textContent.replace(/\s+/g, ' ').trim() : null; };
+/** The Races card from where it lives now: the pause menu's More options (race.js pauseItem). True if it was offered there. */
+const fromPause = async () => {
+  if (typeof sim.pause === 'function' && sim.state === 'flying') sim.pause();
+  const b = document.querySelector('[data-screen="pause"] [data-race-pause]');
+  const item = b && b.closest('[data-pause-item]');
+  const offered = !!b && !!item && !item.hidden;
+  if (b) b.click();
+  await frames(1);
+  return offered && sim.state === 'flying';
+};
+/** No Races button in the HUD in free play: the bar is only ever "Leave race". */
+const noHudRaces = () => { const el = document.querySelector('.race-solobar'); return !el || el.hidden || !/Races/.test(el.textContent); };
 const shown = (sel) => { const el = document.querySelector(sel); return !!(el && !el.hidden && el.getBoundingClientRect().width > 0); };
 const errs = [];
 window.addEventListener('error', (e) => errs.push(String(e.message)));
@@ -195,7 +208,7 @@ async function runRace(courseId, speed, start) {
   R.hudGrid = text('.race-hud');
   R.ghost = shared.ghostReasons().includes('race');
   // Racing alone, the bar is only a way out: no "Race" and no "All races".
-  R.soloHiddenOnGrid = shown('[data-race-leave]') && !shown('[data-race-solo]') && !shown('[data-race-hub]');
+  R.soloHiddenOnGrid = shown('[data-race-leave]') && !shown('[data-race-solo]') && !shown('[data-race-hub]') && !(document.querySelector('[data-race-pause]') && !document.querySelector('[data-race-pause]').closest('[data-pause-item]').hidden);
   // Held there through the count, whatever the throttle says.
   if (sim.mode === 'drive' && sim.vehicle) { sim.vehicle.throttle = 1; if (sim.driveInput) sim.driveInput.throttle = 1; }
   const cards = new Set();
@@ -282,18 +295,15 @@ try {
   sim.game = 'flight';
   await sim.startMode('free', { ...(sim.freeOpts ? sim.freeOpts() : {}), aircraft: 'skylark', airborne: false, taxi: false });
   await frames(4, 10);
-  const soloText = text('.race-solobar');
-  // One quiet "🏁 Races" button opens the card (the yellow island-race button is gone: the owner asked).
-  const main = document.querySelector('.race-solobar [data-race-hub]');
-  main.click();
-  await frames(1);
+  const noButton = noHudRaces();
+  // The Races card opens from the pause menu now (the always-on HUD button is gone: the owner asked, 2026-11-25).
+  const offered = await fromPause();
   const hubText = text('.race-hub');
   const rows = [...document.querySelectorAll('.race-hub [data-race-row]')].map((li) => li.textContent.replace(/\s+/g, ' ').trim());
   const hubRect = document.querySelector('.race-hub').getBoundingClientRect();
-  ok('an aeroplane on Harrier Flats (the helicopter race’s island): the one 🏁 button says "Races" (nothing yellow, no island race started at a tap), and the Races card says "This is a helicopter race — switch to the Skyhook"',
-    soloText && /Races/.test(soloText) && !/hoops/.test(soloText) && !document.querySelector('.race-solobar [data-race-solo]') && !document.querySelector('.race-solobar .race-solo-main')
-    && hubText && hubText.includes('This is a helicopter race — switch to the Skyhook') && race.raceState() === null,
-    { soloText, here: text('.race-hub [data-race-here]') });
+  ok('an aeroplane on Harrier Flats (the helicopter race’s island): no Races button on the HUD, "Races" in the pause menu resumes and opens the card, and it says "This is a helicopter race — switch to the Skyhook"',
+    noButton && offered && hubText && hubText.includes('This is a helicopter race — switch to the Skyhook') && race.raceState() === null,
+    { noButton, offered, here: text('.race-hub [data-race-here]') });
   ok('the Races card lists all four, each saying which vehicle it is for and which island it is on — the aeroplane’s first',
     rows.length === 4 && /Ring Rally.*For aeroplanes · on Coral Atoll.*your ride/.test(rows[0]) && rows.some((t) => /Fenwick Grand Prix.*For the car · on Fenwick/.test(t))
     && rows.some((t) => /Lagoon Regatta.*For the boat · on Coral Lagoon/.test(t)) && rows.some((t) => /Skyhook Sprint.*For the helicopter · on Harrier Flats/.test(t)),
@@ -306,20 +316,18 @@ try {
     await until(() => sim.aircraftType && sim.aircraftType.id === 'harrier' && sim.state === 'flying', 30000);
   });
   ok('the Sprint was flown in the Skyhook, on Harrier Flats', sim.aircraftType && sim.aircraftType.id === 'harrier' && sim.settings.map === 'meadow', `${sim.aircraftType && sim.aircraftType.id} on ${sim.settings.map}`);
-  const heliSolo = text('.race-solobar');
-  // The island's race is offered on the card, not as a yellow button in the sky.
-  document.querySelector('.race-solobar [data-race-hub]').click();
-  await frames(1);
+  const heliNone = noHudRaces();
+  // The island's race is offered on the card, opened from the pause menu.
+  const heliOffered = await fromPause();
   const heliHere = text('.race-hub [data-race-here]');
   const heliClose = document.querySelector('.race-hub [data-race-hub-close]');
   if (heliClose) heliClose.click();
   await frames(1);
   // Since v71 the card's top button for the race right here is the one phrase "🏁 Race now" (race/hub.js hereLine), for every ride; the course's own cta ("Race the hoops") is the lobby card's.
-  ok('back in free play in the Skyhook on Harrier Flats: the 🏁 button says "Races", and the card offers "Race now" at the top (the Sprint is right here)', heliSolo && /Races/.test(heliSolo) && !/hoops/.test(heliSolo) && heliHere && /Race now/.test(heliHere) && /Skyhook Sprint/.test(heliHere), { heliSolo, heliHere });
+  ok('back in free play in the Skyhook on Harrier Flats: no Races button on the HUD, the pause menu has "Races", and the card offers "Race now" at the top (the Sprint is right here)', heliNone && heliOffered && heliHere && /Race now/.test(heliHere) && /Skyhook Sprint/.test(heliHere), { heliNone, heliOffered, heliHere });
 
   // ---- 3. The car, from the Races card ---------------------------------------------------
-  document.querySelector('[data-race-hub]').click();
-  await frames(1);
+  await fromPause();
   const carRow = document.querySelector('.race-hub [data-race-row="car"] [data-race-go]');
   await runRace('car', 26, async () => {
     carRow.click();
@@ -328,14 +336,13 @@ try {
   const v = sim.vehicle;
   const onTarmac = roadsMod.pavedAt(sim.roads && sim.roads.list, RR.gridSlot(0, RR.courseById('car')).x, RR.gridSlot(0, RR.courseById('car')).z);
   ok('the Grand Prix was driven in the car on Fenwick, from a grid place on the tarmac', sim.mode === 'drive' && v && v.spec.kind === 'car' && sim.settings.map === 'town' && onTarmac === 'tarmac', `${sim.mode} ${v && v.spec.kind} on ${sim.settings.map}; grid place is ${onTarmac}`);
-  const carSolo = text('.race-solobar');
-  document.querySelector('.race-solobar [data-race-hub]').click();
-  await frames(1);
+  const carNone = noHudRaces();
+  const carOffered = await fromPause();
   const carHere = text('.race-hub [data-race-here]');
   const carClose = document.querySelector('.race-hub [data-race-hub-close]');
   if (carClose) carClose.click();
   await frames(1);
-  ok('in the car on Fenwick the 🏁 button says "Races", and the card offers "Race now" (the Grand Prix is right here)', carSolo && /Races/.test(carSolo) && carHere && /Race now/.test(carHere) && /Fenwick Grand Prix/.test(carHere), { carSolo, carHere });
+  ok('in the car on Fenwick: no Races button on the HUD, the pause menu has "Races", and the card offers "Race now" (the Grand Prix is right here)', carNone && carOffered && carHere && /Race now/.test(carHere) && /Fenwick Grand Prix/.test(carHere), { carNone, carOffered, carHere });
 
   // ---- 4. The boat, from the Multiplayer screen's Races card ("Race alone") ---------------
   let lobbyCard = null;

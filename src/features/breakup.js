@@ -3278,7 +3278,8 @@ function wrapDebrief(sim) {
       S.lastDebrief = opts;
       if (live() && o && canReplay() && Date.now() - S.rec.at < 120000 && Array.isArray(o.actions) && !o.actions.some((a) => a && a.breakupReplay)) {
         loadReplayPlayer().catch(() => {});
-        o = { ...o, actions: [...o.actions, { label: sim.touch ? 'Watch the replay' : `Watch the replay (${keyName('crashReplay', sim)})`, breakupReplay: true, onClick: () => startReplay(sim, true) }] };
+        // The key is a tooltip, not part of the label (Clear Air: no key hints in button words).
+        o = { ...o, actions: [...o.actions, { label: 'Watch the replay', title: sim.touch ? '' : `Watch the replay (key: ${keyName('crashReplay', sim)})`, breakupReplay: true, onClick: () => startReplay(sim, true) }] };
       }
     } catch (e) {
       o = opts;

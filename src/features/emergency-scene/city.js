@@ -348,6 +348,7 @@ export function respond(sim, kind, at = null) {
   C.count++;
   const from = plan.town && plan.town.name ? ` from ${plan.town.name}` : '';
   const words = plan.case === 'town' ? `Emergency services on the way${from}` : plan.case === 'water' ? `Harbour patrol boat on the way${from}` : `Rescue helicopter on the way${from}`;
+  C.R.words = words;
   say(sim, words, 'info', 6);
   addWatchButton(sim);
   return plan.case;
@@ -971,6 +972,14 @@ function addWatchButton(sim) {
     b.dataset.cityWatch = '1';
     b.addEventListener('click', () => watchRescue(sim));
     host.appendChild(b);
+    // And what is coming, on the card it belongs to (Clear Air): the notice at the top of the screen was out of sight of it.
+    const body = document.querySelector('[data-screen="debrief"] [data-body]');
+    if (body && R.words && !body.querySelector('.debrief-rescue')) {
+      const p = document.createElement('p');
+      p.className = 'debrief-rescue';
+      p.textContent = R.words;
+      body.appendChild(p);
+    }
   } catch (e) {
     /* the card as it was */
   }

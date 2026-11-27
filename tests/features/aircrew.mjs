@@ -93,14 +93,20 @@ function ok(name, pass, detail = '') {
   const heliFree = PR.profileIn('harrier', 'free');
   const heliMission = PR.profileIn('harrier', 'mission');
   ok('the helicopter: out of the side door in Free Flight, higher than an aeroplane’s door, and it does not fly on without you',
-    heliFree.escape === 'bail' && heliFree.bailFrom > PR.profileIn('skylark', 'free').bailFrom && !heliFree.runaway && heliFree.uniform === 'heli',
+    heliFree.escape === 'bail' && heliFree.bailFrom > 60 && !heliFree.runaway && heliFree.uniform === 'heli',
     JSON.stringify({ escape: heliFree.escape, bailFrom: heliFree.bailFrom, runaway: heliFree.runaway }));
   ok('the helicopter in a mission: as it always was — no way out, and the rotor words',
     heliMission.escape === 'none' && /rotor/i.test(heliMission.noneWhy) && !heliMission.runaway
       && ['skylark', 'f22', 'a320', 'tpose'].every((id) => PR.profileIn(id, 'mission').escape === PR.profileIn(id, 'free').escape),
     heliMission.escape);
   ok('the fast jets have rocket seats', ['vanguard', 'f22', 'f35b', 'fa18', 'osprey', 'nightjar', 'massimo'].every((id) => PR.profileFor(id).escape === 'seat'));
-  ok('the light aeroplanes bail out of the door', ['skylark', 'courier', 'tempest'].every((id) => PR.profileFor(id).escape === 'bail'));
+  // The owner, 2026-11-25: "remove eject on civil light planes" — no seat, no EJECT button, kind words on Enter.
+  const light = ['skylark', 'courier', 'petrel', 'tempest'];
+  ok('the civil light aeroplanes have no EJECT: no way out in the air, and kind words that say land and hop out',
+    light.every((id) => { const p = PR.profileFor(id); return p.escape === 'none' && /light planes/i.test(p.noneWhy) && /\bO\b/.test(p.noneWhy) && p.bailFrom === 0; }),
+    light.map((id) => `${id}:${PR.profileFor(id).escape}`).join(' '));
+  ok('an unlisted propeller aeroplane is a light one too (no EJECT); an unlisted jet still has a seat',
+    PR.profileFor({ id: 'p1', shape: { power: { kind: 'prop' } } }).escape === 'none' && PR.profileFor({ id: 'j1', shape: { power: { kind: 'jet' } } }).escape === 'seat');
   ok('T-Pose Harrison opens his own parachute, and nothing flies on without him (he IS the aeroplane)',
     PR.profileFor('tpose').escape === 'jump' && PR.profileFor('tpose').ends && !PR.profileFor('massimo').ends);
   ok('passengers first: the Nightjar B-2 and the Osprey carry crew with seats of their own',
@@ -579,8 +585,8 @@ function harrisonModelChecks(t) {
 
 /* -------------------------------------------------------- runaway plane --- */
 {
-  ok('runaway: the small planes run away (Skylark, Courier), the rest do not',
-    PR.profileFor('skylark').runaway && PR.profileFor('courier').runaway
+  ok('runaway: the small planes run away (Skylark, Courier, Petrel), the rest do not',
+    PR.profileFor('skylark').runaway && PR.profileFor('courier').runaway && PR.profileFor('petrel').runaway
       && ['tempest', 'meridian', 'a320', 'b747', 'a380', 'vanguard', 'f22', 'f35b', 'fa18', 'osprey', 'nightjar', 'massimo', 'tpose', 'harrier'].every((id) => !PR.profileFor(id).runaway),
     AIRCRAFT.filter((t) => PR.profileFor(t).runaway).map((t) => t.id).join(', '));
   const RW = await import(SRC + 'features/runaway.js');

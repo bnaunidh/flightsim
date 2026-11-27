@@ -365,11 +365,16 @@ async function checkWithComic(sim, r, say) {
  * same things with the default settings.
  */
 export async function check(sim, r, say) {
+  // Comic effects are retired (owner decision 6, 2026-11-26): the setting no longer turns them on, so
+  // this check — the cartoon choreography — drives the module itself while that dormant code exists.
+  const CM = await import('../../src/render/comic.js');
   const comicWas = sim.settings.comicEffects;
-  sim.applySetting('comicEffects', true);
+  sim.settings.comicEffects = true;
+  CM.setComicEffects(true);
   try {
     return await checkWithComic(sim, r, say);
   } finally {
-    sim.applySetting('comicEffects', comicWas === true);
+    sim.settings.comicEffects = comicWas === true;
+    CM.setComicEffects(false);
   }
 }

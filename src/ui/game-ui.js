@@ -57,14 +57,15 @@ export const GAME_UI = {
     line: 'Learn to fly a real aeroplane',
     fly: { act: 'fly-now', word: 'Fly' },
     cards: [
+      // Clear Air (2026-11-26, owner decision 4): Play first, then Yours (the `group` starts a heading).
       { to: 'tutorial', icon: 'learn', title: 'Tutorial', sub: 'Start here: take-off, turning, landing' },
       // `counted`: rewritten from MISSIONS by refreshMissionsLine().
       { to: 'missions', icon: 'target', title: 'Missions', sub: 'Training, rescues, deliveries and emergencies — sorted into groups', counted: true },
       { to: 'free', icon: 'cloud', title: 'Free Flight', sub: 'Any weather, any time of day, no rules' },
-      { to: 'hangar', icon: 'hangar', title: 'Hangar', sub: 'Pick an aircraft, or unlock a new one' },
-      { to: 'maps', icon: 'map', title: 'Choose Map', sub: 'From flat grassland to a volcano' },
       { to: 'multiplayer', icon: 'players', title: 'Multiplayer', sub: 'Fly with friends, or a private match' },
-      { to: 'more', icon: 'more', title: 'More', sub: 'Rank, leaderboard, other vehicles' },
+      { to: 'hangar', icon: 'hangar', title: 'Hangar', sub: 'Pick an aircraft, or unlock a new one', group: 'Yours' },
+      { to: 'maps', icon: 'map', title: 'Choose Map', sub: 'From flat grassland to a volcano' },
+      { to: 'more', icon: 'more', title: 'Rank & records', sub: 'Your rank, best flights, other vehicles' },
     ],
   },
   heli: {
@@ -75,10 +76,10 @@ export const GAME_UI = {
       { to: 'tutorial', icon: 'learn', title: 'Tutorial', sub: 'Start here — your first hover' },
       { to: 'missions', icon: 'target', title: 'Missions', sub: 'Winch work, mountain pads and places with no runway' },
       { to: 'free', icon: 'cloud', title: 'Free Flight', sub: 'Any weather, any time of day, no rules' },
-      { to: 'hangar', icon: 'hangar', title: 'Hangar', sub: 'The Skyhook on the podium — and every aeroplane beside it' },
-      { to: 'maps', icon: 'map', title: 'Choose Map', sub: 'Anywhere with somewhere flat to set down' },
       { to: 'multiplayer', icon: 'players', title: 'Multiplayer', sub: 'Fly with friends, or a private match' },
-      { to: 'more', icon: 'more', title: 'More', sub: 'Rank, leaderboard, other vehicles' },
+      { to: 'hangar', icon: 'hangar', title: 'Hangar', sub: 'The Skyhook on the podium — and every aeroplane beside it', group: 'Yours' },
+      { to: 'maps', icon: 'map', title: 'Choose Map', sub: 'Anywhere with somewhere flat to set down' },
+      { to: 'more', icon: 'more', title: 'Rank & records', sub: 'Your rank, best flights, other vehicles' },
     ],
   },
   boat: {
@@ -416,7 +417,7 @@ export function installGameUi(menus, hooks = {}) {
       // innerHTML is safe: the click handler is delegated on the <section>.
       nav.innerHTML = def.cards
         .map(
-          (c) => `<button class="card-btn" data-act="${c.to}">
+          (c) => `${c.group ? `<div class="board-group" aria-hidden="true">${c.group}</div>` : ''}<button class="card-btn" data-act="${c.to}">
             <span class="card-icon">${icon(c.icon, 24)}</span>
             <span class="card-body"><strong>${c.title}</strong><em${c.counted ? ' data-missions-line' : ''}>${c.sub}</em></span>
           </button>`

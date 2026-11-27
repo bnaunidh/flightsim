@@ -49,16 +49,20 @@ import { registerExtension } from '../game/extensions.js';
 import { MAP, AIRPORT, heightAt, harbourMouth, harbourBerth } from '../world/terrain.js';
 import { planTown, lighthouseSpot } from '../world/scenery.js';
 import { PADS } from '../world/pads.js';
-import { AMBIENT, ambientFor, countsFor, DENSITY, AIR_CAP, AIRPORT_CAP, MISSION_DEFAULT } from '../world/ambient.js';
+import { AMBIENT, ambientFor, countsFor, DENSITY, AIR_CAP, OVER_CAP, AIRPORT_CAP, MISSION_DEFAULT } from '../world/ambient.js';
 import { buildLanes, routeAround, routeBetween, routeArrays, seaKeepOuts, nearestSea } from './ambient/lanes.js';
 import { CarLayer } from './ambient/cars.js';
 import { BoatLayer } from './ambient/boats.js';
-import { HeliFlyer, PlaneFlyer } from './ambient/flyers.js';
-import { spawnTraffic, trafficState, _nudge as nudgeTraffic } from './traffic.js';
+import { HeliFlyer, PlaneFlyer, deconflict, bakeModel } from './ambient/flyers.js';
+import { spawnTraffic, trafficState, pickAirlineScheme, _nudge as nudgeTraffic } from './traffic.js';
+import { bodies } from './sky.js';
+import { getAircraft } from '../aircraft/types.js';
+import { radioBrand } from '../aircraft/liveries.js';
+import { createAircraftModel } from '../aircraft/model-adapter.js';
 import { multiplayer } from './multiplayer.js';
 import { makeRandom } from '../core/noise.js';
 
-export { DENSITY, AIR_CAP, AIRPORT_CAP };
+export { DENSITY, AIR_CAP, OVER_CAP, AIRPORT_CAP };
 
 /** Lanes from elsewhere: (more: { streets, lanes }, { mapId, quality, roads }) => void, called as the lanes are planned. */
 const EXTENDERS = [];
@@ -76,6 +80,8 @@ const FOLLOW_OVER = 60000;
 export const AIR_START_S = 20;
 /** Metres from the player a flyer first appears. */
 export const AIR_START_FAR = 2500;
+/** Seconds between one flyer's model being built and the next's. */
+export const AIR_GAP = 1.5;
 
 const A = {
   sim: null,
@@ -86,6 +92,13 @@ const A = {
   flyers: [],
   pendingAir: [],
   airT: 0,
+  nextAirT: 0,
+  frame: 0,
+  /** The overflights' models built while the flight started, not yet flown (prebuild). */
+  prebuilt: [],
+  /** Seconds to the next deconflict(), and the airport traffic it is handed (a list kept, never made per frame). */
+  ttT: 0,
+  others: [],
   on: false,
   mode: null,
   level: 'full',
@@ -95,7 +108,7 @@ const A = {
   ctx: { player: { pos: null, vel: null }, noFly: [], weather: null, missionPads: new Set() },
   rnd: makeRandom(17),
   /** The update's cost: a ring of the last 600 frames, made once, never grown. */
-  stats: { ms: new Float32Array(600), n: 0, msMax: 0, frames: 0, msSum: 0 },
+  stats: { ms: new Float32Array(600), n: 0, msMax: 0, frames: 0, msSum: 0, parting: 0 },
   night: false,
   carsPlayer: { x: 0, z: 0, heading: 0, kind: undefined, r: 0, vx: 0, vz: 0, speed: 0 },
   /** () => the player on foot ({ x, z }) or null: set by whoever knows (features/street-life.js has onfoot.js). */
@@ -379,8 +392,52 @@ function populateWater(sim, counts) {
 
 /** Queue the flyers; they appear at AIR_START_S, far from the player. */
 function queueAir(sim, counts) {
+  dropPrebuilt();
   A.pendingAir = [];
-  for (const e of counts.air) A.pendingAir.push(e);
+  for (const e of counts.air) A.pendingAir.push(Number.isFinite(e.aboveField) ? prebuild(sim, e) : e);
+}
+
+/*
+ * An overflight's model, built now — while the flight starts, behind its
+ * loading screen — and its shaders compiled in the background: an airliner's
+ * first build was 30-90 ms (136 ms measured over Gateway at High), a hitch
+ * in the sky at T+20 s. Its paint and name are chosen now too.
+ */
+function prebuild(sim, e) {
+  const pre = flyerOpts(e, {});
+  try {
+    pre.model = createAircraftModel({ type: getAircraft(e.type), livery: pre.livery || getAircraft(e.type).livery });
+    pre.small = bakeModel(pre.model);
+    A.prebuilt.push(pre.model);
+    if (typeof sim.warmShaders === 'function') sim.warmShaders(pre.model);
+  } catch (err) {
+    delete pre.model;
+  }
+  return { ...e, pre };
+}
+
+/** Models built ahead and never flown: let go (never in the scene; their parts may be shared, so not disposed). */
+function dropPrebuilt() {
+  A.prebuilt.length = 0;
+}
+
+/**
+ * A flyer's options from its entry. `aboveField` (the overflights) is metres
+ * over the field; `airline: true` paints it in one of the airlines that fly
+ * its type, and names it the way the tower would ("Kanal 47").
+ */
+export function flyerOpts(e, { orbit = null, transit = null, land = null, n = 0, rand = Math.random } = {}) {
+  const alt = e.alt || (Number.isFinite(e.aboveField) ? AIRPORT.elev + e.aboveField : null);
+  const o = { id: `ambient-${e.kind}-${e.role}-${n}`, role: e.role, orbit, transit, agl: e.agl, alt, land: land && land.id ? land : null, shy: e.shy, sep: e.sep, type: e.type };
+  if (Number.isFinite(e.aboveField)) o.yields = true;
+  if (e.airline && e.type) {
+    const scheme = pickAirlineScheme(rand, getAircraft(e.type));
+    if (scheme) {
+      o.livery = scheme;
+      o.name = `${radioBrand(scheme)} ${10 + Math.floor(rand() * 89)}`;
+    }
+  }
+  return o;
 }
 
 /** Build one queued flyer, placed at least AIR_START_FAR from the player. */
@@ -401,7 +458,9 @@ function startFlyer(sim, e) {
     if (e.orbit === 'carrier' && sim.carrier && sim.carrier.escort) sim.carrier.escort.add(orbit);
   } else return null;
   const land = e.land ? placeOf(e.land, sim) : null;
-  const opts = { id: `ambient-${e.kind}-${e.role}-${A.flyers.length}`, role: e.role, orbit, transit, agl: e.agl, alt: e.alt || null, land: land && land.id ? land : null, shy: e.shy, sep: e.sep, type: e.type };
+  const opts = e.pre ? { ...e.pre, orbit, transit, id: `ambient-${e.kind}-${e.role}-${A.flyers.length}` } : flyerOpts(e, { orbit, transit, land, n: A.flyers.length });
+  const i = opts.model ? A.prebuilt.indexOf(opts.model) : -1;
+  if (i >= 0) A.prebuilt.splice(i, 1);
   // Where to appear: on the pattern, as far from the player as the pattern allows.
   let x;
   let z;
@@ -596,6 +655,7 @@ export function ambientState() {
     flyers: A.flyers.filter((f) => !f.gone).map((f) => ({ id: f.id, role: f.role, kind: f instanceof HeliFlyer ? 'heli' : 'plane', x: Math.round(f.pos.x), y: Math.round(f.pos.y), z: Math.round(f.pos.z), minClear: Math.round(f.minClear), evades: f.stats.evades, knocked: !!f.knocked })),
     pendingAir: A.pendingAir.length,
     airT: A.airT,
+    parting: A.stats.parting,
     traffic: A.traffic,
     thin: A.thin.slice(),
     update: { median: median(A.stats.ms, A.stats.n), max: A.stats.msMax, mean: A.stats.frames ? A.stats.msSum / A.stats.frames : 0, frames: A.stats.frames },
@@ -629,6 +689,8 @@ function clearFlight() {
   A.on = false;
   A.mode = null;
   A.airT = 0;
+  A.nextAirT = 0;
+  dropPrebuilt();
   A.thin.length = 0;
   A.ctx.noFly.length = 0;
   A.stats.n = 0;
@@ -791,17 +853,34 @@ registerExtension({
       A.ctx.player.vel = ac && ac.vel ? ac.vel : null;
       A.ctx.weather = w;
       A.ctx.cam = cam;
-      if (A.pendingAir.length && A.airT >= AIR_START_S) {
+      if (A.pendingAir.length && A.airT >= AIR_START_S && A.airT >= A.nextAirT) {
         const e = A.pendingAir[0];
         const f = startFlyer(sim, e);
         // null: it cannot be placed on this map, drop it; false: the player is too close, try later.
         if (f !== false) A.pendingAir.shift();
         else if (A.airT > AIR_START_S + 120) A.pendingAir.shift();
+        // A model built is a frame's hitch: one every AIR_GAP seconds, not one a frame.
+        if (f) A.nextAirT = A.airT + AIR_GAP;
       }
+      // Out of each other's way, and the airport traffic's, four times a second.
+      A.ttT -= dt;
+      if (A.ttT <= 0 && A.flyers.length) {
+        A.ttT = 0.25;
+        A.others.length = 0;
+        for (const b of bodies()) if (b && b.kind === 'traffic') A.others.push(b);
+        A.stats.parting = deconflict(A.flyers, A.others);
+      }
+      A.frame++;
       for (let i = 0; i < A.flyers.length; i++) {
         const f = A.flyers[i];
         if (f.gone) continue;
-        f.update(dt, A.ctx);
+        // An overflight a long way off (2 km and more, a few pixels) is stepped every other frame, with both frames' time.
+        if (f.yields && !f.knocked && (A.frame + i) & 1 && cam && f.pos.distanceToSquared(cam) > 4e6) {
+          f.heldDt = (f.heldDt || 0) + dt;
+          continue;
+        }
+        f.update(dt + (f.heldDt || 0), A.ctx);
+        f.heldDt = 0;
       }
       // Tidy the ones that have come down.
       for (let i = A.flyers.length - 1; i >= 0; i--) if (A.flyers[i].gone) A.flyers.splice(i, 1);

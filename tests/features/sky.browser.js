@@ -344,14 +344,17 @@ export async function check(sim, r, say) {
     r.ok('sky: ramming a drone is a crash for you and the end of the drone (it pops, no crew, no parachute)', tookD >= 0 && dronesAfter === dronesBefore - 1, `took ${tookD.toFixed(1)} s; drones ${dronesBefore} → ${dronesAfter}; chutes ${SKY.skyDebug().chutes}`);
     quit();
 
-    /* ---- 6. the yellow button ---- */
+    /* ---- 6. no Races button ---- */
     say('sky: the races bar');
     await free();
     steps(1);
     const bar = document.querySelector('.race-solobar');
     const barText = bar ? bar.textContent.replace(/\s+/g, ' ').trim() : '';
     const yellow = bar ? [...bar.querySelectorAll('button')].filter((b) => !b.hidden).map((b) => getComputedStyle(b).backgroundColor).filter((c) => /^rgba?\(25[0-5], (2[0-9][0-9]|1[89][0-9]), ([0-9]|[1-9][0-9]|1[01][0-9])/.test(c)) : [];
-    r.ok('sky: the yellow "Races" button is gone from the flight screen — one quiet "🏁 Races" remains', !!bar && !bar.querySelector('.race-solo-main') && !bar.querySelector('[data-race-solo]') && /Races/.test(barText) && yellow.length === 0, `bar "${barText}", yellow buttons: ${yellow.join(' ') || 'none'}`);
+    // The owner, 2026-11-25: the always-on "🏁 Races" went too — nothing of the races on the flight screen unless a race is on (the card is in the pause menu).
+    const pauseRaces = document.querySelector('[data-screen="pause"] [data-race-pause]');
+    r.ok('sky: no Races button on the flight screen at all (yellow or quiet) — the Races card is in the pause menu', (!bar || bar.hidden || !/Races/.test(barText)) && yellow.length === 0
+      && !!pauseRaces && !pauseRaces.closest('[data-pause-item]').hidden, `bar "${barText}" ${bar && bar.hidden ? '(hidden)' : ''}, yellow buttons: ${yellow.join(' ') || 'none'}, pause item ${pauseRaces ? 'there' : 'missing'}`);
 
     /* ---- 7. cost ---- */
     for (let i = 0; i < 4; i++) TR.spawnTraffic(sim, i % 2 ? 'arrive' : 'depart');

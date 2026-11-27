@@ -143,6 +143,9 @@ export const DEFAULT_SETTINGS = {
    */
   modelSetRev: 2,
   hudRev: 1, // the Clean HUD handed back once to every save (owner, 2026-11-11)
+  // Other aeroplanes (features/traffic/setting.js): on, and handed back on once to every save (owner, 2026-11-25).
+  traffic: true,
+  trafficRev: 1,
   /*
    * See MIGRATIONS: bumping this hands the damage default back once.
    *
@@ -298,6 +301,8 @@ const MIGRATIONS = [
   { rev: 'damageRev', keys: ['damageModel'] },
   // The HUD: Clean is the default; a save on another density is handed back to it once.
   { rev: 'hudRev', keys: ['hudDensity'] },
+  // Other aeroplanes, on by default: a save with them switched off gets them back once.
+  { rev: 'trafficRev', keys: ['traffic'] },
 ];
 
 const QUALITY_TIERS = ['low', 'medium', 'high', 'ultra'];

@@ -1,5 +1,11 @@
 /**
- * Comic effects — Settings → Graphics, OFF by default.
+ * RETIRED 2026-11-26 (owner decision 6, "no cartoons"): there is no Comic
+ * effects switch in Settings any more and main.js keeps COMIC.on false for
+ * every player, whatever an old save says. The plain versions described below
+ * are the game. The comic branches still in the features are dead code now,
+ * left for a clean-up pass; nothing a player can do reaches them.
+ *
+ * Comic effects — Settings → Graphics, OFF by default (as it was).
  *
  * The owner: "remove the comic stuff, put it in settings and default off".
  * "Comic" is everything that draws the game as a cartoon instead of as a

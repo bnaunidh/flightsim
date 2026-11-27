@@ -91,6 +91,16 @@ export async function check(sim, r, say = () => {}) {
   sim.tap('Enter');
   run(0.1);
   r.ok('eject: not while parked — it says to stop and press O', E.phase === 'idle' && /press O/i.test(lastToast()), lastToast());
+  // The owner, 2026-11-25: no EJECT on civil light planes — in the air, Enter twice does nothing but say land and hop out, and no button shows.
+  await sim.startMode('free', { aircraft: 'skylark', airborne: true, taxi: false, traffic: false });
+  run(0.5);
+  sim.tap('Enter');
+  run(0.1);
+  sim.tap('Enter');
+  run(0.3);
+  const ejBtn = document.querySelector('.ej-col .ej-eject');
+  r.ok('eject: a civil light plane in the air has no EJECT — Enter says land and hop out, no button shows', E.phase === 'idle' && /light planes/i.test(lastToast())
+    && E.profile && E.profile.escape === 'none' && !(ejBtn && ejBtn.classList.contains('is-on')), `${lastToast()} · ${E.profile && E.profile.escape} · button ${ejBtn ? ejBtn.className : 'none'}`);
   await sim.startMode('free', { aircraft: 'a320', airborne: true, taxi: false, passengers: true });
   run(0.5);
   sim.tap('Enter');

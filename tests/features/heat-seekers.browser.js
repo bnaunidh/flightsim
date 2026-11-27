@@ -446,14 +446,15 @@ export async function check(sim, r, say = () => {}) {
 
     /* ---- armed before departure ---- */
     say('heat-seekers: armed before departure');
-    await sim.startMode('free', { time: 'day', condition: 'clear', airborne: false, aircraft: 'skylark', events: { heatSeeker: { afterMin: 0 } } });
+    // A jet with a seat (a civil light plane has no EJECT since 2026-11-25: its big hits say land her, and no seat fires).
+    await sim.startMode('free', { time: 'day', condition: 'clear', airborne: false, aircraft: 'vanguard', events: { heatSeeker: { afterMin: 0 } } });
     sim.autoPauseOnHide = false;
     r.ok('heat-seekers: armed on the Free Flight screen, it waits for departure', !!sim.armedEvents && 'heatSeeker' in sim.armedEvents, JSON.stringify(Object.keys(sim.armedEvents || {})));
     steps(3);
     r.ok('heat-seekers: ...it is lit once the clock runs, but nothing fires at an aeroplane on the ground', dbg().E.on && !dbg().E.started && hs.liveMissiles((x) => x.owner === 'threat').length === 0);
     // Up it goes.
     const ground = Math.max(0, T.heightAt(ac().pos.x, ac().pos.z));
-    ac().reset({ pos: new THREE.Vector3(ac().pos.x, 0, ac().pos.z), headingDeg: ac().heading, speed: 60, altAGL: 400, engineOn: true, gearDown: false });
+    ac().reset({ pos: new THREE.Vector3(ac().pos.x, 0, ac().pos.z), headingDeg: ac().heading, speed: 110, altAGL: 400, engineOn: true, gearDown: false });
     sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6 };
     steps(4);
     r.ok('heat-seekers: ...and begins after takeoff', dbg().E.started && dbg().sites.length === 2, JSON.stringify({ started: dbg().E.started }));

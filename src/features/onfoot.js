@@ -1209,7 +1209,9 @@ function idleFrame(sim, dt) {
   const staffDrive = driving(sim) && sim.vehicle.spec && sim.vehicle.spec.staff;
   // On a keyboard it is a hint that comes and goes; on a touch screen it is
   // the only door there is, so it stays.
-  const show = S.stoppedT > 1.5 && (isTouch(sim) || S.stoppedT < 9 || staffDrive);
+  // Not in Flight School: its first minute is "start the engine", and a
+  // "get out" door beside that was one voice too many (Clear Air, one voice).
+  const show = S.stoppedT > 1.5 && (isTouch(sim) || S.stoppedT < 9 || staffDrive) && sim.mode !== 'tutorial';
   const rulePrompt = show && !driving(sim) && S.exitRule && typeof S.exitRule.prompt === 'function' ? safePrompt(sim) : '';
   if (rulePrompt) {
     UI.setPrompt(rulePrompt, pressOFromPrompt);

@@ -38,6 +38,9 @@ export async function check(sim, r, say = () => {}) {
     ok('...and the HUD says how, naming the radio key', /To report your intentions: .*(press (F8|Z)|RADIO)/i.test(toasts()), toasts().slice(-220));
 
     say('tomm1z-atc: an ejection');
+    // From a jet with a seat: a civil light plane like the Skylark has no EJECT since 2026-11-25 (eject/profiles.js LIGHT).
+    await sim.startMode('free', { aircraft: 'vanguard', airborne: true, time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 90, traffic: false });
+    sim.step(0.5);
     const ac = sim.aircraft;
     ac.pos.y = Math.max(ac.pos.y, 900);
     sim.step(0.5);

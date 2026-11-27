@@ -837,8 +837,10 @@ async function run(sim, r, say) {
     const stub = sim.renderer.render;
     const reduceWas = sim.settings.reduceFlashing;
     const comicWas = sim.settings.comicEffects;
+    let CM = null;
     try {
       const P = await import('../flicker-probe.js');
+      CM = await import('../../src/render/comic.js');
       if (real) sim.renderer.render = real;
       sim.applySetting('reduceFlashing', true);
       sim.settings.crashSlowMo = true;
@@ -848,7 +850,10 @@ async function run(sim, r, say) {
       const scenes = [['a320', 'noseplant', CRASH_WINDOW_MAX, false], ['a320', 'cartwheel', 0.3, true], ['skylark', 'bellyflop', CRASH_WINDOW_MAX, false]];
       for (const [id, kind, max, replay, comicOn] of [true, false].flatMap((c) => scenes.map((sc) => [...sc, c]))) {
         const tag = comicOn ? '' : ' (Comic effects off, the default)';
-        sim.applySetting('comicEffects', comicOn);
+        // Comic effects are retired (owner decision 6, 2026-11-26): the setting no longer turns them on, so the
+        // comic half drives the dormant module itself, as crashes.browser.js does, until that code is removed.
+        sim.settings.comicEffects = comicOn;
+        CM.setComicEffects(comicOn);
         await fly(id);
         sim.rig.setMode('chase');
         sim.step(0.5);
@@ -904,7 +909,7 @@ async function run(sim, r, say) {
       // is a new flight (it snaps behind the aeroplane); measured then,
       // with the real wreck, 1-2%.
       if (deep) {
-        sim.applySetting('comicEffects', false);
+        sim.settings.comicEffects = false; CM.setComicEffects(false);
         await fly('a380');
         sim.rig.setMode('chase');
         sim.step(0.5);
@@ -923,7 +928,7 @@ async function run(sim, r, say) {
       noDebrief();
       sim.renderer.render = stub;
       if (sim.settings.reduceFlashing !== reduceWas) sim.applySetting('reduceFlashing', reduceWas !== false);
-      if (sim.settings.comicEffects !== comicWas) sim.applySetting('comicEffects', comicWas === true);
+      sim.settings.comicEffects = comicWas === true; if (CM) CM.setComicEffects(false);
     }
   }
 

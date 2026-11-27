@@ -26,7 +26,7 @@ export const TUTORIAL = {
   steps: [
     {
       id: 'welcome',
-      text: 'Welcome to flight school! Look around with C to change the camera, then we will start the engine.',
+      text: 'Welcome to flight school! Press <kbd>C</kbd> to change the camera and look around, then we will start the engine.',
       hint: 'Press C to switch between the cockpit and the outside views.',
       atc: {
         text: 'Hello, and welcome aboard. I am your instructor. Have a look around the cockpit, then we will get the engine going.',
@@ -37,17 +37,17 @@ export const TUTORIAL = {
     },
     {
       id: 'engine',
-      text: 'Press I to start the engine.',
+      text: 'Press <kbd>I</kbd> to start the engine.',
       hint: 'The I key is the starter. Listen for the propeller catching.',
       atc: {
-        text: 'Clear prop! Press the I key to turn the starter, and give it a moment to catch.',
+        text: 'Clear prop! Turn the starter, and give it a moment to catch.',
         voice: 'instructor',
       },
       check: (ctx) => ctx.ac.engineOn && ctx.ac.rpm > 0.15,
     },
     {
       id: 'power',
-      text: 'Hold Shift for full power and let the aeroplane roll down the runway.',
+      text: 'Hold <kbd>Shift</kbd> for full power and let the aeroplane roll down the runway.',
       hint: 'Hold Shift until the green power bar is all the way up. Ctrl takes power off.',
       atc: {
         text: 'Good. Now smoothly all the way up with the power, and let her run down the centre line.',
@@ -59,7 +59,7 @@ export const TUTORIAL = {
     },
     {
       id: 'steer',
-      text: 'Keep straight with the rudder: Q nudges the nose left, E nudges it right.',
+      text: 'Keep straight with the rudder: <kbd>Q</kbd> nudges the nose left, <kbd>E</kbd> nudges it right.',
       hint: 'Little taps of Q and E. On the ground the rudder steers the nose wheel.',
       atc: {
         text: 'Keep her straight with your feet. Small nudges only, do not chase it.',
@@ -69,7 +69,7 @@ export const TUTORIAL = {
     },
     {
       id: 'rotate',
-      text: 'You are at flying speed — pull back gently with S and fly!',
+      text: 'You are at flying speed — pull back gently with <kbd>S</kbd> and fly!',
       hint: 'Ease back on S. Do not yank it: a small, steady pull is all you need.',
       atc: { text: 'Fifty five knots. Rotate! Ease back, and up we go.', voice: 'instructor' },
       // agl is in metres: 10 m is a clear, unambiguous lift-off.
@@ -88,7 +88,7 @@ export const TUTORIAL = {
     },
     {
       id: 'level',
-      text: 'Level off: push gently forward and take a little power off with Ctrl. Hold your height for five seconds.',
+      text: 'Level off: push gently forward and take a little power off with <kbd>Ctrl</kbd>. Hold your height for five seconds.',
       hint: 'Aim for a climb needle reading of zero. Nose on the horizon, power about three quarters.',
       atc: {
         text: 'Now level off. Lower the nose to the horizon and ease the power back a touch.',
@@ -107,7 +107,7 @@ export const TUTORIAL = {
     },
     {
       id: 'turn',
-      text: 'Now a turn. Roll left with A until you are heading north — 360 degrees — then centre the controls.',
+      text: 'Now a turn. Roll left with <kbd>A</kbd> until you are heading north — 360 degrees — then centre the controls.',
       hint: 'Hold A to bank left, watch the heading numbers, then release to level the wings.',
       atc: {
         text: 'Let us try a turn. Gentle bank to the left, and roll out heading north.',
@@ -192,7 +192,7 @@ export const TUTORIAL = {
     },
     {
       id: 'land',
-      text: 'Power back with Ctrl, keep two white and two red on the PAPI lights, and land on the runway.',
+      text: 'Power back with <kbd>Ctrl</kbd>, keep two white and two red on the PAPI lights, and land on the runway.',
       hint: 'All red means too low, all white means too high. Flare gently just before touchdown.',
       atc: {
         text: 'You are on final. Power back, watch those PAPI lights, and hold the centre line. I have every confidence.',

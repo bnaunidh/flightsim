@@ -29,6 +29,7 @@ store.clear();
 let s = S.loadSettings();
 ok('fresh: alternative models off by default (held off in v81.0)', s.fleetModels === false);
 ok('fresh: the Clean HUD by default', s.hudDensity === 'clean');
+ok('fresh: other aeroplanes (AI traffic) on by default', s.traffic !== false && s.trafficRev === 1);
 
 store.clear();
 store.set(KEY, JSON.stringify({ fleetModels: true, modelSetRev: 2, hudDensity: 'full' }));
@@ -42,6 +43,16 @@ store.clear();
 store.set(KEY, JSON.stringify({ fleetModels: false, modelSetRev: 2, hudDensity: 'full', hudRev: 1 }));
 s = S.loadSettings();
 ok('after the hand-back, the player\'s own choices stay', s.fleetModels === false && s.hudDensity === 'full', `${s.fleetModels} ${s.hudDensity}`);
+
+// Other aeroplanes (the owner, 2026-11-25: "on by default"): a save with them off gets them back once, then the choice stays.
+store.clear();
+store.set(KEY, JSON.stringify({ traffic: false, hudRev: 1, modelSetRev: 2 }));
+s = S.loadSettings();
+ok('old save: other aeroplanes switched off are handed back on, once', s.traffic === true && s.trafficRev === 1 && JSON.parse(store.get(KEY)).trafficRev === 1, `${s.traffic} rev ${s.trafficRev}`);
+store.clear();
+store.set(KEY, JSON.stringify({ traffic: false, trafficRev: 1, hudRev: 1, modelSetRev: 2 }));
+s = S.loadSettings();
+ok('after the hand-back, switching other aeroplanes off stays off', s.traffic === false, String(s.traffic));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

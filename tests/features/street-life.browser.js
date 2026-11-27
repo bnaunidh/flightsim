@@ -189,6 +189,10 @@ export async function check(sim, r, say) {
       let stopped = 0;
       let who = '';
       let flying = true;
+      // A car already under the aeroplane when it is put down cannot stop short of it: the check is about
+      // cars driving up to it. (Where cars happen to be depends on everything else in the world, so this
+      // spot sometimes lands on one.)
+      const under = new Set(cars().filter((c) => !c.parked && c.lane >= 0 && Math.hypot(c.px - hold.x, c.pz - hold.z) < 12));
       for (let k = 0; k < 120; k++) {
         run(0.5);
         sim.aircraft.onGround = true;
@@ -198,7 +202,7 @@ export async function check(sim, r, say) {
           break;
         }
         for (const c of cars()) {
-          if (c.parked || c.lane < 0) continue;
+          if (c.parked || c.lane < 0 || under.has(c)) continue;
           const d = Math.hypot(c.px - hold.x, c.pz - hold.z);
           if (Math.abs(c.py - L.ys[i0]) < 3 && d < closest) {
             closest = d;
@@ -208,7 +212,7 @@ export async function check(sim, r, say) {
           if (d < 40 && c.speed === 0 && Math.abs(c.py - L.ys[i0]) < 3) stopped++;
         }
       }
-      r.ok('street-life: cars stop short of an aeroplane stood on the carriageway (never through it)', flying && closest > 5.5 + 2 && stopped > 0, `the nearest any came: ${closest.toFixed(1)} m (a Skylark's half span is about 5.5 m): ${who}; ${stopped} car-samples stopped behind it${flying ? '' : '; THE FLIGHT ENDED: ' + sim.state}`);
+      r.ok('street-life: cars stop short of an aeroplane stood on the carriageway (never through it)', flying && closest > 5.5 + 2 && stopped > 0, `the nearest any came: ${closest.toFixed(1)} m (a Skylark's half span is about 5.5 m): ${who}; ${stopped} car-samples stopped behind it; ${under.size} already under it when it was put down${flying ? '' : '; THE FLIGHT ENDED: ' + sim.state}`);
     }
 
     /* ---- the town ---- */

@@ -109,5 +109,25 @@ ok('the front page keeps every destination, on the board or the one Fly button',
   && /class="fly-now" data-act="fly-now"/.test(menusJs), acts.join(', '));
 ok('the polish is styles only: no new element, class hook or key in menus.js for it', !/fx-low|deck-/.test(menusJs));
 
+
+/* ---- 8. Clear Air (2026-11-26): the colour roles stay readable, and nothing is under 12 px ---- */
+{
+  const hex = (name) => { const m = rootBlock.match(new RegExp(`${name.replace(/-/g, '\\-')}: (#[0-9a-f]{6})`, 'i')); return m ? m[1] : null; };
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
+  const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const ratio = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // The HUD glass (rgba(10,17,30,0.8)) over the brightest thing behind it, a cloud.
+  const glass = [10, 17, 30].map((c, i) => Math.round(c * 0.8 + [232, 240, 248][i] * 0.2));
+  const roles = ['--ink-1', '--ink-2', '--sky-ink', '--go', '--attn', '--danger', '--text-dim', '--red'];
+  const low = roles.map((r) => [r, hex(r)]).filter(([, h]) => !h || ratio(rgb(h), glass) < 4.5);
+  ok('Clear Air: every text colour role is at least 4.5:1 on the HUD glass over a bright cloud', low.length === 0,
+    low.map(([r, h]) => `${r} ${h || 'missing'}`).join(', ') || roles.map((r) => `${r} ${ratio(rgb(hex(r)), glass).toFixed(1)}`).join(' · '));
+  ok('Clear Air: text on the sky fill is the dark ink (white on sky would be 1.9:1)', ratio(rgb(hex('--on-sky')), rgb(hex('--sky'))) >= 7);
+  const sys = css.slice(css.lastIndexOf('Clear Air — the system layer'));
+  const small = [...sys.matchAll(/font-size: (\d+(?:\.\d+)?)px/g)].map((m) => +m[1]).filter((v) => v < 12);
+  ok('Clear Air: the system layer sets nothing under 12 px', sys.length > 100 && small.length === 0, small.join(', '));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

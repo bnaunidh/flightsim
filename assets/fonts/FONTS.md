@@ -8,7 +8,7 @@ on their own. Credited in the game's Credits screen (`src/ui/credits.js`, Typogr
 | File | Family | Designers |
 |---|---|---|
 | montserrat-700/800-normal.woff2 | Montserrat 700, 800 | Julieta Ulanovsky and the Montserrat Project Authors |
-| jost-600/700-normal.woff2 | Jost 600, 700 | Owen Earl (indestructible type*) |
+| jost-400/500/600/700-normal.woff2 | Jost 400, 500, 600, 700 | Owen Earl (indestructible type*) — 400 and 500 added 2026-11-26 (owner decision 5), @fontsource/jost@5.1.1 latin from cdn.jsdelivr.net, OFL 1.1 |
 | league-spartan-700-normal.woff2 | League Spartan 700 | The League of Moveable Type and the League Spartan Project Authors |
 | playfair-display-700-normal.woff2 | Playfair Display 700 | Claus Eggers Sørensen and the Playfair Project Authors |
 | cinzel-700-normal.woff2 | Cinzel 700 | Natanael Gama and the Cinzel Project Authors |

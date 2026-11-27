@@ -122,6 +122,19 @@ ok('ambient: all 31 map ids have data', MAPS.every((m) => AM.AMBIENT[m.id]), MAP
 ok('ambient: no data for a map that does not exist', AM.AMBIENT_IDS.every((id) => MAPS.some((m) => m.id === id)), AM.AMBIENT_IDS.filter((id) => !MAPS.some((m) => m.id === id)).join(','));
 ok('ambient: DENSITY is low 0.2, medium 0.5, high 1, ultra 1.5', AM.DENSITY.low === 0.2 && AM.DENSITY.medium === 0.5 && AM.DENSITY.high === 1 && AM.DENSITY.ultra === 1.5);
 ok('ambient: AIR_CAP is 1, 2, 3, 4', AM.AIR_CAP.low === 1 && AM.AIR_CAP.medium === 2 && AM.AIR_CAP.high === 3 && AM.AIR_CAP.ultra === 4);
+// The owner, 2026-11-25: more other aircraft about, on by default. Overflights on top of each map's own flyers; none at Low.
+if (AM.OVER_CAP) {
+  ok('ambient: OVER_CAP is 0, 1, 2, 3 (Low none: its extra is an airport aeroplane built while the flight starts)', AM.OVER_CAP.low === 0 && AM.OVER_CAP.medium === 1 && AM.OVER_CAP.high === 2 && AM.OVER_CAP.ultra === 3);
+  const ov = AM.OVERFLIGHTS;
+  ok('ambient: the overflights are airliners that exist, in airline paint, each 500 m over the one below and all over the highest traffic tour (1,500 m)',
+    ov.length >= 3 && ov.every((e) => e.kind === 'plane' && AM.PLANE_ROLES.includes(e.role) && TYPES.AIRCRAFT.some((t) => t.id === e.type) && e.airline && e.orbit === 'field' && e.aboveField >= 1700)
+      && ov.every((e, i) => i === 0 || (e.aboveField - ov[i - 1].aboveField >= 500 && e.r > ov[i - 1].r)), ov.map((e) => `${e.type} r${e.r} +${e.aboveField}`).join(', '));
+  const lowAir = AM.countsFor('kestrel', 'low').air.length;
+  const k = (q) => AM.countsFor('kestrel', q).air.length;
+  ok('ambient: Kestrel\'s flyers by tier: Low as it was, then more on each tier', lowAir === Math.min(AM.AIR_CAP.low, AM.AMBIENT.kestrel.air.length) && k('medium') > lowAir && k('high') > k('medium') && k('ultra') > k('high'),
+    ['low', 'medium', 'high', 'ultra'].map(k).join('/'));
+  ok('ambient: no overflights in a mission that says nothing, nor on the World Map', AM.countsFor('kestrel', 'ultra', AM.MISSION_DEFAULT).air.length === 0 && AM.countsFor('world-preview', 'ultra').air.length === 0);
+}
 // Medium 0 and High 2, not the plan's 1 and 3: traffic.js's models measured over the draw and frame budgets (see world/ambient.js).
 ok('ambient: AIRPORT_CAP is 0, 0, 2, 4, inside traffic\'s 6', AM.AIRPORT_CAP.low === 0 && AM.AIRPORT_CAP.medium === 0 && AM.AIRPORT_CAP.high === 2 && AM.AIRPORT_CAP.ultra === 4);
 
@@ -155,7 +168,11 @@ for (const m of maps) {
     const nHigh = high.ground.reduce((a, g) => a + g.n, 0) + high.water.reduce((a, w) => a + w.n, 0);
     ok(`${m.id}: counts rise with the tier (low ${sum(lo)}, medium ${sum(me)}, high ${sum(hi)}, ultra ${sum(ul)})`, sum(lo) <= sum(me) && sum(me) <= sum(hi) && sum(hi) <= sum(ul) && sum(hi) === nHigh);
     ok(`${m.id}: Low is sparse (${sum(lo)} of ${nHigh})`, sum(lo) <= Math.ceil(nHigh * 0.25) + high.ground.length + high.water.length);
-    ok(`${m.id}: flyers capped by tier`, lo.air.length <= 1 && me.air.length <= 2 && hi.air.length <= 3 && ul.air.length <= 4 && hi.air.length === Math.min(3, high.air.length));
+    // The map's own flyers by AIR_CAP, and the overflights on top by OVER_CAP (none at Low).
+    const own = (c) => c.air.filter((e) => !Number.isFinite(e.aboveField)).length;
+    const over = (c) => c.air.length - own(c);
+    ok(`${m.id}: flyers capped by tier`, own(lo) <= 1 && own(me) <= 2 && own(hi) <= 3 && own(ul) <= 4 && own(hi) === Math.min(3, high.air.length)
+      && over(lo) === 0 && over(me) === 1 && over(hi) === 2 && over(ul) === 3, `own ${own(lo)}/${own(me)}/${own(hi)}/${own(ul)}, over ${over(lo)}/${over(me)}/${over(hi)}/${over(ul)}`);
     const apHi = hi.airport ? hi.airport.n : 0;
     ok(`${m.id}: airport traffic capped by tier (low and medium none, high ${apHi})`, !lo.airport && !me.airport && apHi <= 3 && (!ul.airport || ul.airport.n <= 4));
     const mis = AM.countsFor(m.id, 'high', AM.MISSION_DEFAULT);
@@ -165,7 +182,7 @@ for (const m of maps) {
     const full = AM.countsFor(m.id, 'high', 'full');
     ok(`${m.id}: def.ambient 'full' is the free-flight population`, sum(full) === sum(hi) && full.air.length === hi.air.length);
     const custom = AM.countsFor(m.id, 'high', { ground: 0.5, water: 0, air: 1, airport: 0 });
-    ok(`${m.id}: def.ambient { ground: 0.5, water: 0, air: 1 } is honoured`, custom.water.every((w) => w.count === 0) && custom.air.length === Math.min(1, high.air.length) && !custom.airport && custom.ground.every((g, i) => g.count === Math.round(high.ground[i].n * 0.5)));
+    ok(`${m.id}: def.ambient { ground: 0.5, water: 0, air: 1 } is honoured`, custom.water.every((w) => w.count === 0) && custom.air.length === 1 && (high.air.length === 0 || custom.air[0] === high.air[0]) && !custom.airport && custom.ground.every((g, i) => g.count === Math.round(high.ground[i].n * 0.5)));
   }
 }
 
@@ -374,7 +391,8 @@ for (const m of maps) {
       orbit = { x: c.x, z: c.z, r: e.r || 1000 };
     }
     const land = e.land ? EXT.placeOf(e.land, sim) : null;
-    const opts = { id: `soak-${m.id}-${e.role}`, role: e.role, orbit, transit, agl: e.agl, alt: e.alt || null, land: land && land.id ? land : null, shy: e.shy, sep: e.sep, type: e.type };
+    const opts = EXT.flyerOpts ? { ...EXT.flyerOpts(e, { orbit, transit, land }), id: `soak-${m.id}-${e.role}-${flyers.length}` }
+      : { id: `soak-${m.id}-${e.role}`, role: e.role, orbit, transit, agl: e.agl, alt: e.alt || null, land: land && land.id ? land : null, shy: e.shy, sep: e.sep, type: e.type };
     const f = e.kind === 'heli' ? new FL.HeliFlyer(scene, opts) : new FL.PlaneFlyer(scene, opts);
     const start = orbit ? { x: orbit.x + orbit.r, z: orbit.z, h: 180 } : { x: transit[0].x, z: transit[0].z, h: 0 };
     f.place(start.x, start.z, null, start.h);
@@ -392,10 +410,37 @@ for (const m of maps) {
   let minAgl = Infinity;
   let worstFloor = '';
   let landings = 0;
+  // Flyer to flyer: the closest an overflight came to anybody (3D), and the closest two of the map's own came.
+  let minOver = Infinity;
+  let overWho = '';
+  let minPair = Infinity;
+  let pairWho = '';
+  let ttT = 0;
   const steps = Math.round(SOAK_S / DT);
   const t0 = Date.now();
   for (let s = 0; s < steps; s++) {
     P.step(DT);
+    ttT -= DT;
+    if (FL.deconflict && ttT <= 0) {
+      ttT = 0.25;
+      FL.deconflict(flyers, []);
+    }
+    for (let i = 0; i < flyers.length; i++) {
+      for (let j = 0; j < i; j++) {
+        const a = flyers[i];
+        const b = flyers[j];
+        if ((a.mode && a.mode !== 'fly') || (b.mode && b.mode !== 'fly')) continue;
+        const d = a.pos.distanceTo(b.pos);
+        const who = `${a.role}${a.yields ? '(over)' : ''}/${b.role}${b.yields ? '(over)' : ''} ${d.toFixed(0)} m at t=${(s * DT).toFixed(0)} s`;
+        if ((a.yields || b.yields) && d < minOver) {
+          minOver = d;
+          overWho = who;
+        } else if (!a.yields && !b.yields && d < minPair) {
+          minPair = d;
+          pairWho = who;
+        }
+      }
+    }
     for (const f of flyers) {
       f.update(DT, ctx);
       const p = f.pos;
@@ -428,6 +473,9 @@ for (const m of maps) {
   ok(`${m.id}: no flyer under its floor (150 m AGL)`, floorBreach === 0, `${floorBreach} steps; least ${minAgl.toFixed(0)} m; ${worstFloor}`);
   ok(`${m.id}: no flyer under 600 m inside the player's corridors`, corridorBreach === 0, `${corridorBreach} steps; ${worstFloor}`);
   ok(`${m.id}: no flyer within 300 m of the player`, minSep >= FL.SEP, `nearest ${minSep.toFixed(0)} m`);
+  // The overflights (2026-11-25) keep well clear of every other flyer; the map's own fly as they always did (reported).
+  if (flyers.some((f) => f.yields) && flyers.length > 1) ok(`${m.id}: no overflight within 500 m of another flyer`, minOver >= 500, `closest ${overWho || '-'}`);
+  if (flyers.filter((f) => !f.yields).length > 1) ok(`${m.id}: the map's own flyers, unchanged by the overflights: closest pair (reported)`, true, pairWho || '-');
   const bodies = SKY.bodies().filter((b) => !b.gone && flyers.some((f) => f.body === b));
   ok(`${m.id}: every flyer is a sky body of kind npc (helicopters rotor:true)`, bodies.length === flyers.length && bodies.every((b) => b.kind === 'npc') && flyers.every((f) => !(f instanceof FL.HeliFlyer) || f.body.rotor === true), `${bodies.length} of ${flyers.length}`);
   for (const f of flyers) f.dispose();

@@ -3,7 +3,7 @@
  *
  * The wishlist: "Add planes that fly around everywhere and can land/takeoff
  * and at the end park in their hangars." So two to six AI aeroplanes live at
- * the airfield (two at Low; more by graphics tier, see populate). Each one starts its engine, leaves its slot, taxis out, holds
+ * the airfield (three at Low; more by graphics tier, see populate). Each one starts its engine, leaves its slot, taxis out, holds
  * short, lines up, takes off, flies a circuit or a tour of the islands, comes
  * back down a glideslope, lands, rolls out, turns off, taxis back and parks —
  * nose in on a stand, or pushed back into a hangar tail first, the way the
@@ -156,7 +156,12 @@ import { paintTrafficSwitches, isOn as switchOn } from './traffic/setting.js';
 /* Tuning                                                              */
 /* ------------------------------------------------------------------ */
 
-const MAX_AIRCRAFT = 6;
+/**
+ * At most this many at once. Tried at 8 (2026-11-25): the node soak's busy field (Dev buttons pressed until
+ * they say no) then had two holding 93 m apart on Fjord, under the 100 m the traffic keeps — so 6, and the
+ * busier sky comes from the overflights (features/ambient.js) instead.
+ */
+export const MAX_AIRCRAFT = 6;
 /** Beyond this the model is hidden and a single dot stands in for it. */
 const LOD_FAR = 3600;
 /**
@@ -550,6 +555,10 @@ function poolTypes() {
  * some already out flying, so the sky is not empty for the first ten minutes
  * and the apron is not empty either.
  */
+/** populate()'s starts in turn: 0 parked leaving soon, 1 out in the circuit, 2 parked leaving later, 3 out on a tour. */
+const ROLES = [0, 1, 2, 3];
+const LOW_ROLES = [1, 0, 3, 2];
+
 function populate(sim) {
   const field = T.field;
   if (!field || !field.ok) return 0;
@@ -564,8 +573,9 @@ function populate(sim) {
   // A mission that asks for traffic may say how much: `traffic: 2`.
   const def = sim.mode === 'mission' && sim.runner && sim.runner.def;
   const asked = def && Number.isFinite(def.traffic) ? Math.max(1, Math.min(MAX_AIRCRAFT, Math.round(def.traffic))) : null;
-  // "add more npc aircraft" (2026-11-11): Low keeps its 2; Medium +1, High +2, Ultra +3 on the old 3 (4 on a long runway).
-  const want = asked || (quality === 'low' ? 2 : Math.min(MAX_AIRCRAFT, (field.length >= 2400 ? 4 : 3) + ({ medium: 1, high: 2, ultra: 3 }[quality] || 0)));
+  // How many: 3 at Low; on the old 3 (4 on a long runway) Medium +2, High +3, Ultra +4, up to MAX_AIRCRAFT —
+  // "more AI planes, on by default" (the owner, 2026-11-25; +1/+2/+3 and Low's 2 before). Never more than there are slots to park in.
+  const want = asked || (quality === 'low' ? 3 : Math.min(MAX_AIRCRAFT, (field.length >= 2400 ? 4 : 3) + ({ medium: 2, high: 3, ultra: 4 }[quality] || 0)));
   // Shuffle the pool so each flight has a different mix.
   const order = [...pool].sort(() => T.rand() - 0.5);
   let made = 0;
@@ -585,8 +595,9 @@ function populate(sim) {
     const c = makeCraft(type, made, home);
     T.list.push(c);
     // Staggered: one leaves soon, one is already out and coming back, one
-    // later, one on a long tour.
-    const role = made % 4;
+    // later, one on a long tour. At Low the sky first — out in the circuit,
+    // leaving soon, on the tour — so two of its three are flying at the start.
+    const role = (quality === 'low' ? LOW_ROLES : ROLES)[made % 4];
     if (role === 0) parkAt(c, 12 + T.rand() * 10);
     else if (role === 2) parkAt(c, 80 + T.rand() * 60);
     else if (!launchAirborne(sim, c, role === 1 ? 'circuit' : 'tour', role === 1 ? 0.45 : 0.2)) parkAt(c, 40 + T.rand() * 40);
@@ -3944,7 +3955,8 @@ export function spawnTraffic(sim, how = 'depart', typeId = null) {
   const type = choose[Math.floor(T.rand() * choose.length)];
   const perf = PL.perfFor(type);
   const home = freeSlot(perf, perf.cat === 'light' ? 'hangar' : 'stand');
-  const idx = [0, 1, 2, 3, 4, 5].find((i) => !T.list.some((c) => c.idx === i)) ?? T.list.length;
+  let idx = 0;
+  while (T.list.some((c) => c.idx === idx)) idx++;
   const c = makeCraft(type, idx, home);
   T.list.push(c);
   rebuildPub();

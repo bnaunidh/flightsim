@@ -156,7 +156,8 @@ const html = readFileSync(new URL('index.html', ROOT), 'utf8');
 ok('--font starts with a bundled face', /--font:\s*'Jost'/.test(css));
 ok('--mono starts with a bundled face', /--mono:\s*'Barlow Condensed'/.test(css));
 const faces = css.match(/@font-face\s*\{[^}]*\}/g) || [];
-ok('three @font-face rules, all swap, all in assets/fonts', faces.length === 3 && faces.every((f) => /font-display:\s*swap/.test(f) && /assets\/fonts\//.test(f)), faces.length);
+// Five since Clear Air (2026-11-26, owner decision 5): Jost 400 and 500 joined 600, 700 and Barlow Condensed.
+ok('five @font-face rules, all swap, all in assets/fonts', faces.length === 5 && faces.every((f) => /font-display:\s*swap/.test(f) && /assets\/fonts\//.test(f)), faces.length);
 ok('the numbers are tabular', /font-variant-numeric:\s*tabular-nums/.test(css));
 ok('the menu faces are preloaded, so it paints in them', /rel="preload"[^>]*jost-600/.test(html) && /rel="preload"[^>]*jost-700/.test(html));
 

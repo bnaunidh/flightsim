@@ -477,9 +477,11 @@ export class Hud {
     const tray = el('div', 'hud-tray');
     tray.hidden = true;
 
-    const mkBtn = (name, action, title, host, label) => {
+    // Clear Air (2026-11-26): a dock button has a word under its icon too —
+    // "Pause", "View", "HUD", "More" — so nothing on the screen is a guess.
+    const mkBtn = (name, action, title, host, label, word) => {
       const b = el('button', host === tray ? 'hud-btn hud-btn-wide' : 'hud-btn');
-      b.innerHTML = icon(name, 20) + (label ? `<span>${label}</span>` : '');
+      b.innerHTML = icon(name, 20) + (label ? `<span>${label}</span>` : '') + (word ? `<i class="hud-btn-word">${word}</i>` : '');
       b.title = title;
       b.setAttribute('aria-label', title);
       b.addEventListener('click', (e) => {
@@ -492,15 +494,15 @@ export class Hud {
       return b;
     };
 
-    this.btnPause = mkBtn('pause', 'pause', 'Pause (Esc)', dock);
-    this.btnCamera = mkBtn('camera', 'camera', 'Change camera (C)', dock);
+    this.btnPause = mkBtn('pause', 'pause', 'Pause (Esc)', dock, null, 'Pause');
+    this.btnCamera = mkBtn('camera', 'camera', 'Change camera (C)', dock, null, 'View');
     // HUD mode, Full / Clean / Photo (conditions.js). In the dock, not the
     // tray: it is the touch control for the mode key, and Photo hides most
     // of the screen, so the way back must stay in sight.
-    this.btnHud = mkBtn('hud', 'hudMode', `HUD mode: Full / Clean / Photo (${keyName('hudMode')})`, dock);
+    this.btnHud = mkBtn('hud', 'hudMode', `HUD mode: Full / Clean / Photo (${keyName('hudMode')})`, dock, null, 'HUD');
     this.btnHud.classList.add('hud-btn-mode');
     this.btnMore = el('button', 'hud-btn');
-    this.btnMore.innerHTML = icon('more', 20);
+    this.btnMore.innerHTML = icon('more', 20) + '<i class="hud-btn-word">More</i>';
     this.btnMore.title = 'More';
     this.btnMore.setAttribute('aria-label', 'More controls');
     this.btnMore.addEventListener('click', (e) => {
@@ -856,6 +858,9 @@ export class Hud {
       if (!b) continue;
       b.classList.toggle('is-on', photo);
       b.dataset.mode = this.density;
+      // The dock's word says the mode when it is not the usual one.
+      const w = b.querySelector('.hud-btn-word');
+      if (w) w.textContent = this.density === 'clean' ? 'HUD' : DENSITY_SHORT[this.density];
       b.setAttribute('aria-label', `HUD mode: ${DENSITY_SHORT[this.density]} (${keyName('hudMode')} cycles Full / Clean / Photo)`);
     }
     this.wakeBottom();
@@ -989,17 +994,61 @@ export class Hud {
     return true;
   }
 
+  /**
+   * ONE VOICE AT A TIME (Clear Air, 2026-11-26). A tip — "your speed is up
+   * there", "this is how you look round" — used to be a card of its own in
+   * the right-hand column, a fourth or fifth thing talking at the start of a
+   * flight. Now it joins the coach line: under the instruction as a second,
+   * quieter line, or alone when there is no instruction. One box, one place
+   * to look. Tips wait their turn (one at a time) and a stale one is dropped.
+   */
+  tip(text, seconds = 8) {
+    if (!text) return false;
+    if (!this.tipQueue) this.tipQueue = [];
+    this.tipQueue.push({ text: String(text), seconds: Math.max(2, Number(seconds) || 8), at: Date.now() });
+    if (this.tipQueue.length > 3) this.tipQueue.shift();
+    return true;
+  }
+
+  /** The tip on show and the ones waiting (for the checks). */
+  tips() {
+    const out = [];
+    if (this.tipNow && Date.now() < this.tipNow.until) out.push(this.tipNow.text);
+    for (const t of this.tipQueue || []) out.push(t.text);
+    return out;
+  }
+
+  /** The tip to show now, if any: the current one until its time is up, then the next still fresh. */
+  currentTip() {
+    const now = Date.now();
+    if (this.tipNow && now < this.tipNow.until) return this.tipNow.text;
+    this.tipNow = null;
+    const q = this.tipQueue || [];
+    while (q.length) {
+      const t = q.shift();
+      if (now - t.at > 30000) continue; // waited too long: it was about a moment that has passed
+      this.tipNow = { text: t.text, until: now + t.seconds * 1000 };
+      return t.text;
+    }
+    return null;
+  }
+
   setCoach(text) {
-    if (!text) {
+    const tip = this.currentTip();
+    if (!text && !tip) {
       if (this.coach.style.display !== 'none') this.coach.style.display = 'none';
       this.lastValues.coach = null;
+      this.lastValues.coachTip = null;
       return;
     }
     // "Press <kbd>I</kbd> to start the engine" names the key you have now — or, on a touchscreen, the ENGINE pad.
-    text = this.words(text);
-    if (this.lastValues.coach !== text) {
-      this.coach.innerHTML = text;
-      this.lastValues.coach = text;
+    text = text ? this.words(text) : '';
+    const tipHtml = tip ? this.words(tip) : '';
+    if (this.lastValues.coach !== text || this.lastValues.coachTip !== tipHtml) {
+      this.coach.innerHTML = text + (tipHtml ? `<span class="hud-coach-tip">${tipHtml}</span>` : '');
+      this.coach.classList.toggle('is-tip', !text);
+      this.lastValues.coach = text || null;
+      this.lastValues.coachTip = tipHtml;
     }
     if (this.coach.style.display === 'none') this.coach.style.display = '';
   }
@@ -1027,6 +1076,9 @@ export class Hud {
     this.wakeBottom();
     for (const t of this.toasts) t.node.remove();
     this.toasts.length = 0;
+    // A tip waiting from the last flight is not about this one.
+    this.tipQueue = [];
+    this.tipNow = null;
     this.setCoach(null);
     this.setTaxi(null);
     this.papiHint.style.display = 'none';
@@ -1182,6 +1234,9 @@ export class Hud {
   setObjective(title, text) {
     // "Press X to release the crate", with the player's X (or the touch control).
     text = this.words(text);
+    // The objective is plain text: a key written as <kbd> (Flight School's lines, so touch-words can
+    // find it) shows as its name, not as markup (Clear Air, 2026-11-26).
+    if (typeof text === 'string' && text.includes('<kbd>')) text = text.replace(/<kbd>([^<]*)<\/kbd>/g, '$1');
     let changed = false;
     if (this.lastValues.objTitle !== title) {
       this.objectiveTitle.textContent = title;
@@ -1471,6 +1526,29 @@ export class Hud {
       if (act) document.documentElement.style.setProperty('--rs-act', `${act}px`);
       else document.documentElement.style.removeProperty('--rs-act');
       if (this.stack) this.stack.roomPx = 0;
+    }
+    /*
+     * And the coach line over those buttons (Clear Air, 2026-11-26): on an
+     * iPad on its side the fighter's LOCK / FLARES / FIRE row stood right on
+     * "Climbing — keep the nose…" (74% of LOCK under it, in v81.4 too). When
+     * one of them is in the coach line's middle span, --coach-lift is how far
+     * up the coach line must sit to clear the highest; the stylesheet only
+     * uses it while html.coach-lift is on, so nothing else moves.
+     */
+    let lift = 0;
+    for (const n of nodes.act) {
+      if (n.classList.contains('co-btn') && !n.classList.contains('is-on')) continue;
+      if (!n.isConnected || !n.getClientRects().length) continue;
+      const r = n.getBoundingClientRect();
+      if (r.width < 4 || r.height < 4 || r.right <= W * 0.22 || r.left >= W * 0.78 || r.top < H * 0.3) continue;
+      lift = Math.max(lift, Math.round(H - r.top + 10));
+    }
+    if (lift !== this._coachLift) {
+      this._coachLift = lift;
+      const de = document.documentElement;
+      de.classList.toggle('coach-lift', lift > 0);
+      if (lift) de.style.setProperty('--coach-lift', `${lift}px`);
+      else de.style.removeProperty('--coach-lift');
     }
   }
 
@@ -1806,6 +1884,16 @@ export class Hud {
   setMinimal(on) {
     this.wrap.classList.toggle('is-minimal', !!on);
   }
+  /**
+   * The cockpit view (Clear Air, 2026-11-26): the coach line and the radio
+   * line sat right on the instrument panel — in the A320 over the PFD and
+   * the ND. In the seat they move up into the windscreen (styles/main.css
+   * `.hud.is-seat`), on a screen with room; a phone keeps its own layout.
+   */
+  setSeat(on) {
+    this.wrap.classList.toggle('is-seat', !!on);
+  }
+
 
   setMuted(m) {
     this.btnMute.innerHTML = icon(m ? 'soundOff' : 'soundOn', 20) + `<span>${m ? 'Sound off' : 'Sound on'}</span>`;

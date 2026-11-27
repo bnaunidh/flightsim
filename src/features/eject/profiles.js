@@ -7,10 +7,11 @@
  *
  *   escape      'seat'  a rocket ejection seat (the fast jets): out in one go,
  *                       at any height, parachute opens by itself
- *               'bail'  a light aeroplane: open the door and jump; needs a
- *                       little height for the parachute to open (`bailFrom`
- *                       metres). The helicopter too, from its side door, in
- *                       Free Flight only (`freeOnly`, see profileIn)
+ *               'bail'  open the door and jump; needs a little height for
+ *                       the parachute to open (`bailFrom` metres). The
+ *                       helicopter, from its side door, in Free Flight only
+ *                       (`freeOnly`, see profileIn). Civil light aeroplanes
+ *                       bailed out too until 2026-11-25; now they are 'none'
  *               'jump'  T-Pose Harrison: there is no seat and no door — he IS the
  *                       aeroplane — so he opens his own parachute where he is
  *               'evac'  an airliner: no seats, but parachutes for everybody
@@ -21,8 +22,9 @@
  *                       of the front door — eject.js runs it, on
  *                       passengers/evac.js's timetable. Needs `bailFrom`
  *                       metres (150, about 500 ft) for everybody's canopy.
- *               'none'  no way out in the air (the helicopter in a mission;
- *                       Air Force One in its own missions, eject.js) — and
+ *               'none'  no way out in the air (a civil light aeroplane; the
+ *                       helicopter in a mission; Air Force One in its own
+ *                       missions, eject.js) — and
  *                       `noneWhy` says so kindly
  *   crew        how many OTHER people ride along with ejection seats of their
  *               own. They go first: "Crew out first — press again".
@@ -33,8 +35,8 @@
  *               The real military jets stop on their wheel brakes.
  *   uniform     what the pilot wears on foot (see ../uniforms.js)
  *   runaway     a small plane: get out with the power on and it goes without
- *               you (../runaway.js). Every light aeroplane that bails out,
- *               unless it says otherwise.
+ *               you (../runaway.js). Every civil light aeroplane, and anything
+ *               that bails out, unless it says otherwise.
  *   ends        nothing is left flying when the pilot leaves (T-Pose Harrison:
  *               the man is the whole aeroplane). Out in the air, the flight
  *               simply ends — no empty aeroplane flies on and crashes — and on
@@ -56,17 +58,27 @@
  */
 const HELI = { escape: 'bail', uniform: 'heli', why: 'heli', runaway: false, bailFrom: 100, freeOnly: true };
 
+/**
+ * A civil light aeroplane (a trainer, a tourer, a floatplane): no ejection
+ * seat and no EJECT — the owner, 2026-11-25. Enter says so kindly; the way
+ * out is a landing and the Get out key. `runaway` keeps the small plane that
+ * takes off without you when you hop out with the power on (../runaway.js).
+ */
+const LIGHT = { escape: 'none', uniform: 'casual', why: 'light', runaway: true };
+
 /** Any airliner: everybody out under a canopy, passengers first (see 'evac' above). */
 const AIRLINER = { escape: 'evac', uniform: 'captain', runaway: false, bailFrom: 150 };
 
 /** Ejection seats, crews and specials, by type id. */
 const BY_ID = {
-  // Light aircraft: no ejection seat, but you can bail out with a parachute.
-  skylark: { escape: 'bail', uniform: 'casual', runaway: true },
-  courier: { escape: 'bail', uniform: 'casual', runaway: true },
-  petrel: { escape: 'bail', uniform: 'casual', runaway: true },
-  // A twin turboprop research ship: you bail out, but it is not a small plane.
-  tempest: { escape: 'bail', uniform: 'casual', crew: 1, runaway: false },
+  // Civil light aircraft: no ejection seat, and no EJECT button either (the
+  // owner, 2026-11-25: "remove eject on civil light planes") — land it, then
+  // get out. On the ground with the power on, the small ones still run away.
+  skylark: LIGHT,
+  courier: LIGHT,
+  petrel: LIGHT,
+  // A twin turboprop research ship: civil and light, no seat — but not a small plane that runs off.
+  tempest: { ...LIGHT, runaway: false },
   // Airliners: no ejection seats for anybody — parachutes for everybody, the
   // passengers first, then the cabin crew, then you ('evac').
   meridian: AIRLINER,
@@ -95,6 +107,7 @@ const BY_ID = {
 /** The words for a type that has no way out, kind and short. */
 export const NONE_WHY = {
   airliner: 'Airliners don’t have ejection seats — the safest way out is a good landing. You can do it!',
+  light: 'Light planes don’t have ejection seats — fly her down and land, then press O to hop out. You can do it!',
   // Air Force One's own missions (eject.js asks): the President is aboard, and so is the story.
   afo: 'Not on Air Force One — the President is counting on you. The safest way out is a good landing. You can do it!',
   heli: 'Helicopters don’t have ejection seats — the rotor is in the way! Land it, then press O to hop out.',
@@ -115,7 +128,7 @@ export function profileFor(type) {
   if (/transport|cargo|freighter/.test(cls)) return fill(t, { escape: 'none', uniform: 'captain' });
   if (t.military || /fighter|bomber|carrier/.test(cls)) return fill(t, { escape: 'seat', uniform: 'fighter' });
   const jet = !!(t.shape && t.shape.power && t.shape.power.kind === 'jet');
-  return fill(t, jet ? { escape: 'seat', uniform: 'fighter' } : { escape: 'bail', uniform: 'casual' });
+  return fill(t, jet ? { escape: 'seat', uniform: 'fighter' } : LIGHT);
 }
 
 function fill(t, p) {

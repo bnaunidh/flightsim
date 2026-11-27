@@ -52,6 +52,8 @@ const DETAIL_N = 256;
 /** How far the billows push the field, and the width of a cloud's edge in it. */
 const DETAIL_AMP = 0.2;
 const EDGE = 0.05;
+/** How far sunward (and away) the sheets look to tell a cloud's lit side from its shaded one, metres. */
+const SIDE_M = 500;
 /** The field's drift, m/s, and the time it takes: see the file's head. */
 export const DRIFT = { x: 4.1, z: -2.7 };
 /** The sheets' reach, metres: past the sea plane, inside the far plane (60 km). */
@@ -265,28 +267,60 @@ const sheetFrag = /* glsl */ `
        * ray runs some metres across the field while it is in there: far off
        * and low down, (kilometres). A sample at one point of that drew every
        * sheet's own edge, a comb of teeth that a screen dither then made into
-       * dots. So the field is read no finer than the run (the mip), at its
-       * two ends (a slab's width either way, so neighbours overlap), and the
-       * cover is the mean between. No dither: nothing here depends on which
-       * pixel it is.
+       * dots. So the field is averaged along that run, and only along it:
+       * a footprint as long as the run in the ray's direction and no wider
+       * across it than it must be (below). A round blur as wide as the run
+       * (the mip alone) smeared every cloud sideways, the billows into
+       * streaks. Everything shaded from the field
+       * (the billows' light, the fine grain) is read through the same
+       * footprint: one read at a point was a stripe a sheet. No dither:
+       * nothing here depends on which pixel it is.
        */
-      float f = texture2D(uDetail, vF / ${(DETAIL_SIZE / 3.7).toFixed(2)}).r;
-      vec2 run = vRay.xz / max(abs(vRay.y), len * 0.1) * (uSpan.y - uSpan.x) * vGap;
-      float grain = max(length(run) * 0.5, max(length(dFdx(vF)), length(dFdy(vF))));
-      float lod = log2(max(1.0, grain / ${(DETAIL_SIZE / DETAIL_N).toFixed(1)}));
-      vec2 F0 = F - run;
-      vec2 F1 = F + run;
-      float lodM = log2(max(1.0, grain / ${(FIELD_SIZE / MACRO_N).toFixed(1)}));
-      float m0 = textureLod(uMacro, F0 / ${FIELD_SIZE.toFixed(1)}, lodM).r;
-      float m = textureLod(uMacro, F1 / ${FIELD_SIZE.toFixed(1)}, lodM).r;
-      float b0 = textureLod(uDetail, F0 / ${DETAIL_SIZE.toFixed(1)}, lod).r;
-      float b = textureLod(uDetail, F1 / ${DETAIL_SIZE.toFixed(1)}, lod).r;
-      // (The threshold falls by about this much over the slab too.)
-      float wide = abs(m - m0 + (b - b0) * ${DETAIL_AMP.toFixed(3)}) + vGap * 1.5 * uShape.x * (1.0 - uShape.y) * 0.5;
-      m = 0.5 * (m + m0);
-      b = 0.5 * (b + b0);
-      float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)} + (f - 0.5) * 0.09 * exp2(-lod);
-      float body = smoothstep(thr - wide * 0.5, thr + vEdge + wide * 0.5, v);
+      vec2 run = vRay.xz / max(abs(vRay.y), len * 0.04) * (uSpan.y - uSpan.x) * vGap;
+      float rl = length(run);
+      vec2 rd = rl > 1e-3 ? run / rl : vec2(1.0, 0.0);
+      vec2 pd = vec2(-rd.y, rd.x);
+      vec2 gx = dFdx(vF);
+      vec2 gy = dFdy(vF);
+      vec2 gA = rd * max(rl, max(abs(dot(gx, rd)), abs(dot(gy, rd))));
+      vec2 gP = pd * max(abs(dot(gx, pd)), abs(dot(gy, pd)));
+      const float MS = ${FIELD_SIZE.toFixed(1)};
+      const float DS = ${DETAIL_SIZE.toFixed(1)};
+      const float FS = ${(DETAIL_SIZE / 3.7).toFixed(2)};
+      /*
+       * Over the whole run (a slab's width either way, so neighbours
+       * overlap). The billows by four reads along it, each as fine as an
+       * eighth of it or the pixel across; the big field and the fine grain
+       * by two, a quarter of it wide. (textureGrad on anisotropic
+       * textures did the same at twice the time on this Mac: two
+       * milliseconds a frame more, at any anisotropy.)
+       */
+      vec2 gR = gA * 2.0;
+      float gq = length(gP);
+      float gr = length(gR);
+      float lm = log2(max(1.0, max(gq, gr * 0.25) / ${(FIELD_SIZE / MACRO_N).toFixed(1)}));
+      float m = 0.5 * (textureLod(uMacro, (F - gR * 0.25) / MS, lm).r + textureLod(uMacro, (F + gR * 0.25) / MS, lm).r);
+      float lb = log2(max(1.0, max(gq, gr * 0.125) / ${(DETAIL_SIZE / DETAIL_N).toFixed(1)}));
+      float b = 0.25 * (textureLod(uDetail, (F - gR * 0.375) / DS, lb).r + textureLod(uDetail, (F - gR * 0.125) / DS, lb).r
+        + textureLod(uDetail, (F + gR * 0.125) / DS, lb).r + textureLod(uDetail, (F + gR * 0.375) / DS, lb).r);
+      float lf = log2(max(1.0, max(gq, gr * 0.25) / ${(DETAIL_SIZE / 3.7 / DETAIL_N).toFixed(2)}));
+      float f = 0.5 * (textureLod(uDetail, (F - gR * 0.25) / FS, lf).r + textureLod(uDetail, (F + gR * 0.25) / FS, lf).r);
+      /*
+       * Each half at its own height: the ray climbs (or sinks) a slab's
+       * width over the run, and the threshold, the tops and the density all
+       * change with height. Read at the sheet's one height they changed a
+       * step a sheet: the terraces down the tops, the stripes up a side.
+       */
+      float up = vRay.y < 0.0 ? -0.5 * vGap : 0.5 * vGap;
+      vec2 Kh = clamp(vec2(K - up, K + up), 0.0, 1.0);
+      float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)} + (f - 0.5) * 0.09;
+      vec2 sh = Kh * Kh * (3.0 - 2.0 * Kh);
+      vec2 th = 1.0 - uShape.x * (uShape.y + (1.0 - uShape.y) * sh);
+      vec2 bh = smoothstep(th, th + vEdge, vec2(v));
+      float inner0 = 1.0 - clamp((v - (1.0 - uShape.x)) / clamp(uShape.x, 0.04, 0.3), 0.0, 1.0);
+      float tp = 1.0 - inner0 * inner0 * 0.18 - b * 0.08;
+      vec2 rh = (0.34 + 0.66 * Kh) * bh * (1.0 - smoothstep(tp - vSoft, tp, Kh));
+      float body = 0.5 * (bh.x + bh.y);
     #else
       float m = texture2D(uMacro, F / ${FIELD_SIZE.toFixed(1)}).r;
       float b = texture2D(uDetail, F / ${DETAIL_SIZE.toFixed(1)}).r;
@@ -297,6 +331,9 @@ const sheetFrag = /* glsl */ `
     float inner = 1.0 - clamp((v - (1.0 - uShape.x)) / clamp(uShape.x, 0.04, 0.3), 0.0, 1.0);
     float top = 1.0 - inner * inner * 0.18 - b * 0.08;
     float rho = vRho * body * (1.0 - smoothstep(top - vSoft, top, K));
+    #ifdef DECK_FINE
+      rho = 0.5 * (rh.x + rh.y);
+    #endif
     if (rho < 0.004) discard;
     float path = uSpan.w * len / max(abs(vRay.y), len * 0.35);
     #ifdef DECK_FINE
@@ -308,7 +345,33 @@ const sheetFrag = /* glsl */ `
     a *= smoothstep(uNear.x, uNear.y, len) * (1.0 - smoothstep(0.74, 0.98, len / uSpan.z)) * (1.0 - uVeil * 0.8);
     // The thickness of cloud over this point: its light has come through that.
     float sub = clamp((top - K) * 3.0, 0.0, 1.0);
-    vec3 col = mix(uLit, uDim, sub);
+    #ifdef DECK_FINE
+      sub = 0.5 * (clamp((tp - Kh.x) * 3.0, 0.0, 1.0) + clamp((tp - Kh.y) * 3.0, 0.0, 1.0));
+      /*
+       * Which side of the cloud faces the sun: more cloud a few hundred
+       * metres sunward than away from it is the shaded side. Read soft (a
+       * round footprint as wide as the step), so it is the cloud's shape that
+       * is lit, not a stripe of billows; and the same at every height, so no
+       * sheet differs from the next in it.
+       */
+      vec2 toSun = uSun.xy * ${(SIDE_M / 70).toFixed(3)};
+      // (The big field only: the billows average out over a footprint this wide. Two slabs' runs wide, so no sheet's light differs from the next one's: narrower, it striped a cloud's side.)
+      float ls = log2(max(1.0, max(${(SIDE_M * 0.6).toFixed(1)}, gr) / ${(FIELD_SIZE / MACRO_N).toFixed(1)}));
+      vec2 q = gR * 0.5;
+      float side = clamp((textureLod(uMacro, (F + toSun - q) / MS, ls).r + textureLod(uMacro, (F + toSun + q) / MS, ls).r
+        - textureLod(uMacro, (F - toSun - q) / MS, ls).r - textureLod(uMacro, (F - toSun + q) / MS, ls).r) * 1.5, -1.0, 1.0);
+      vec3 col = mix(uLit, uDim, clamp(sub * 0.8 + max(side, 0.0) * 0.7 * (1.0 - 0.5 * sub), 0.0, 1.0));
+      col *= 1.0 + clamp(-side, 0.0, 1.0) * 0.08 * (1.0 - sub);
+    #else
+      /*
+       * Low's one sheet stands for the whole layer. Seen from under it, the
+       * more the field is over the threshold, the thicker the cloud over the
+       * eye and the greyer its base; the thin edges stay white: a flat sheet
+       * reads as clouds with bodies. (No extra reads.)
+       */
+      float thick = clamp((v - thr) * 5.0, 0.0, 1.0) * smoothstep(-0.05, 0.15, vRay.y / len);
+      vec3 col = mix(uLit, uDim, max(sub, thick * 0.6));
+    #endif
     // Thin edges glow.
     col = mix(col, uLit, (1.0 - body) * 0.35 * (1.0 - sub));
     #ifdef DECK_FINE
@@ -318,9 +381,13 @@ const sheetFrag = /* glsl */ `
     #endif
     #ifdef DECK_RELIEF
       // Lit across the billows: the side of each that faces the sun is bright, the far side is shade.
-      float b2 = texture2D(uDetail, (F + uSun.xy) / ${DETAIL_SIZE.toFixed(1)}).r;
-      float shade = (b2 - b) * uSun.z;
-      col = mix(col * (1.0 + clamp(shade, 0.0, 0.12)), uDim, clamp(-shade, 0.0, 0.62) * (1.0 - sub));
+      // Seen from above only: from under or beside the sheets it ran up the cloud in stripes.
+      float down = smoothstep(0.1, 0.4, -vRay.y / len);
+      if (down > 0.0) {
+        float b2 = 0.5 * (textureLod(uDetail, (F + uSun.xy - gR * 0.25) / DS, lb).r + textureLod(uDetail, (F + uSun.xy + gR * 0.25) / DS, lb).r);
+        float shade = (b2 - b) * uSun.z * down;
+        col = mix(col * (1.0 + clamp(shade, 0.0, 0.12)), uDim, clamp(-shade, 0.0, 0.62) * (1.0 - sub));
+      }
     #endif
     float fd = uFogD * len;
     col = mix(col, uFogColor, 1.0 - exp(-fd * fd));

@@ -312,6 +312,14 @@ const FLYBY_S = 4.5;
 
 /** The orbit view's radius, as a multiple of the airframe's radius (setFrame). */
 const ORBIT_K = 2.8;
+/**
+ * ...but no more than this multiple of its half size seen end on (the lesser
+ * of the half span and the half length, or half its height if more). The
+ * orbit sees every side, and from along its long axis a flying wing is only
+ * its length: the Nightjar (33 m span, 13 m long) circled at 47 m was a
+ * 0.14-wide sliver edge on. The other types are well inside it (4.7 at most).
+ */
+const ORBIT_SIDE_K = 5;
 /** How much of the trainer's old speed allowance (9 m, 2 m up) a fitted airframe gets, per 17 m of its standoff. */
 const GROW = 0.35;
 
@@ -657,7 +665,8 @@ export class CameraRig {
    *           13% of the picture's width from 39 m and the jets 10-14% from
    *           42-48 m: specks.
    *   Orbit   circles at ORBIT_K x the airframe's radius (it was 26 m for
-   *           everything: 3 m outside a Skylark's tip, inside the B-1B's).
+   *           everything: 3 m outside a Skylark's tip, inside the B-1B's),
+   *           nearer for a long thin plan (ORBIT_SIDE_K).
    *   Wing    stands off the right tip, over and aft of it, at the distance
    *           fitted to show the whole airframe (wingFit), bolted to the
    *           aeroplane: it trailed by speed / 9 (44 m behind the F-22 at
@@ -1289,7 +1298,8 @@ export class CameraRig {
       // Round the airframe's middle, at a radius from its size (setFrame):
       // the trainer's 26 m when nothing is known.
       const F = this.frame;
-      let base = F ? clamp(F.radius * ORBIT_K, 8, 420) * (this.tune.orbit || 1) : this.orbitDist;
+      const side = F ? Math.max(Math.min(F.halfSpan, F.halfLength), F.height / 2) : 0;
+      let base = F ? clamp(Math.min(F.radius * ORBIT_K, side * ORBIT_SIDE_K), 8, 420) * (this.tune.orbit || 1) : this.orbitDist;
       if (F) base *= this.narrowK(F.radius, base);
       const k = base / 26;
       // Slower round a big one: the same speed along the circle, not the same angle.

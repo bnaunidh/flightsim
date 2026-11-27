@@ -644,7 +644,7 @@ export async function check(sim, r, say) {
     const cs = panel ? getComputedStyle(panel) : null;
     const pLeft = cs ? (window.innerWidth - parseFloat(cs.right) - parseFloat(cs.width)) : 0;
     const sameColumn = !!b && cs && b.right > pLeft;
-    r.ok('traffic: the caution panel is placed below the Races buttons, not under them',
+    r.ok('traffic: the caution panel is placed below the Races bar (now only "Leave race", while racing), not under it',
       !b || (b.height > 0 && Number.isFinite(top) && (!sameColumn || top >= b.bottom + 8)),
       b ? `Races bar ${Math.round(b.left)}-${Math.round(b.right)} x ${Math.round(b.top)}-${Math.round(b.bottom)}; panel top ${top}px (column from ${Math.round(pLeft)})${pr ? `, rect ${Math.round(pr.top)}` : ''}` : `no Races bar shown (${bar ? 'hidden' : 'missing'})`);
   }
