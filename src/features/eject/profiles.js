@@ -67,7 +67,16 @@ const HELI = { escape: 'bail', uniform: 'heli', why: 'heli', runaway: false, bai
 const LIGHT = { escape: 'none', uniform: 'casual', why: 'light', runaway: true };
 
 /** Any airliner: everybody out under a canopy, passengers first (see 'evac' above). */
-const AIRLINER = { escape: 'evac', uniform: 'captain', runaway: false, bailFrom: 150 };
+// No EJECT on an airliner either (the owner, 2026-11-27: "yes remove eject from airliners too"): land it.
+// The everybody-out evacuation ('evac', passengers/evac.js) stays in the code, unused, as AIRLINER_EVAC.
+export const AIRLINER_EVAC = { escape: 'evac', uniform: 'captain', runaway: false, bailFrom: 150 };
+const AIRLINER = { escape: 'none', uniform: 'captain', runaway: false, why: 'airliner' };
+let evacOn = false;
+/** Tests only: put the retired airliner evacuation back, so its code stays checked (passengers*.js). */
+export function setAirlinerEvac(on) {
+  evacOn = !!on;
+}
+const airliner = () => (evacOn ? AIRLINER_EVAC : AIRLINER);
 
 /** Ejection seats, crews and specials, by type id. */
 const BY_ID = {
@@ -118,13 +127,13 @@ export function profileFor(type) {
   const t = typeof type === 'string' ? { id: type } : type || {};
   // A version of a listed aeroplane (a secret plane: aircraft/extra/secret.js `variantOf`) escapes like it.
   const own = BY_ID[t.id] || (t.variantOf ? BY_ID[t.variantOf] : null);
-  if (own) return fill(t, own);
+  if (own) return fill(t, own === AIRLINER ? airliner() : own);
   // An aeroplane nobody listed: guess from what it says it is.
   const cls = String(t.class || '').toLowerCase();
   const cat = String(t.category || '').toLowerCase();
   const rotor = !!(t.shape && t.shape.power && t.shape.power.rotor);
   if (rotor || /heli|rotor/.test(cls)) return fill(t, HELI);
-  if (cat === 'airliner' || /airliner|jumbo/.test(cls)) return fill(t, AIRLINER);
+  if (cat === 'airliner' || /airliner|jumbo/.test(cls)) return fill(t, airliner());
   if (/transport|cargo|freighter/.test(cls)) return fill(t, { escape: 'none', uniform: 'captain' });
   if (t.military || /fighter|bomber|carrier/.test(cls)) return fill(t, { escape: 'seat', uniform: 'fighter' });
   const jet = !!(t.shape && t.shape.power && t.shape.power.kind === 'jet');

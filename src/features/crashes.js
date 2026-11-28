@@ -719,7 +719,11 @@ function wrapDebrief(sim) {
     if (CAM.active) endCam(sim);
     try {
       const cr = C.crash;
-      if (live() && o && o.title === 'Crashed' && cr && !cr.quiet && now() - cr.real < 12000) {
+      // Within 12 s of the crash — or again later for the SAME crash: closing
+      // the replay or coming back from the rescue shows the card a second
+      // time, and "Crashed into the sea" had turned into a bare "Crashed".
+      if (live() && o && o.title === 'Crashed' && cr && !cr.quiet && (cr.titled || now() - cr.real < 12000)) {
+        cr.titled = true;
         o = {
           ...o,
           title: agreeingTitle(cr),

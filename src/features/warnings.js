@@ -1019,7 +1019,7 @@ function hintFor(sim, id) {
   return h
     .replace('{gear}', touch ? 'tap GEAR' : `press ${keyFor(sim, 'gear')}`)
     .replace('{flaps}', touch ? 'tap FLAPS' : `press ${keyFor(sim, 'flapsDown')}`)
-    .replace('{Starter}', touch ? 'Tap ENGINE' : `Press ${keyFor(sim, 'starter')}`)
+    .replace('{Starter}', touch ? 'Tap START' : `Press ${keyFor(sim, 'starter')}`)
     .replace('{Ack}', ackWords(sim, true));
 }
 

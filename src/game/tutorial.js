@@ -21,6 +21,17 @@ export const TUTORIAL = {
   id: 'tutorial',
   name: 'Flight School',
   failOnCrash: false,
+  /*
+   * One voice in the lesson, the instructor's (game/atc-director.js
+   * missionRadio). The lesson starts lined up on the runway with the engine
+   * off, so the moment the engine caught Ground said "Taxi and hold" — over
+   * the instructor's "all the way up with the power", and in its place in
+   * the radio line — and in the first climb Approach asked a beginner to
+   * "report your intentions", with a notice about the RADIO menu. Those two
+   * generic calls stay off the air here; the take-off clearance and the
+   * landing calls, which agree with the instructor, are still made.
+   */
+  radio: { quiet: ['start', 'airborne'] },
   weather: { time: 'day', condition: 'clear', windSpeedKts: 3, windDirDeg: 95 },
   spawn: { ...RUNWAY_START, engineOn: false },
   steps: [
@@ -207,6 +218,14 @@ export const TUTORIAL = {
       check: landedOnRunway,
     },
   ],
+  /*
+   * A stall in the lesson is a lesson too (the owner, 2026-11-27: "incase a
+   * stall happens in training school it'll tell you how to get out of it").
+   * The moment the wing lets go, the instructor says how to recover and a
+   * card spells it out; once she is flying again, a word of praise. Words a
+   * keyboard and an iPad both fit: nose down, full power, wings level.
+   */
+  tick: (ctx, dt) => stallCoach(ctx, dt),
   onComplete: (ctx) => {
     ctx.sim.speak(
       'That was a real landing, and you flew it yourself. You are cleared for solo flight. Well done.',
@@ -218,3 +237,31 @@ export const TUTORIAL = {
     return l ? Math.max(60, l.score) : 60;
   },
 };
+
+/** Seconds between two stall talks, so a wing that drops twice in a row is not nagged at. */
+export const STALL_COACH_GAP = 12;
+export const STALL_RECOVERY_LINE = 'Stall! Push the nose down, full power, and level the wings. Ease back up once the speed builds.';
+
+export function stallCoach(ctx, dt) {
+  const ac = ctx.ac;
+  const d = ctx.data;
+  if (!ac || !(dt > 0)) return;
+  d.stallGap = Math.max(0, (d.stallGap || 0) - dt);
+  const stalled = !!ac.stalled && !ac.onGround && !ac.crashed;
+  if (stalled && !d.stallCoaching && d.stallGap <= 0) {
+    d.stallCoaching = true;
+    d.stallFlying = 0;
+    d.stallTalks = (d.stallTalks || 0) + 1;
+    ctx.sim.speak('Stall! Nose down, full power, wings level. Let the speed build, then ease back gently.', 'instructor', 1);
+    if (ctx.sim.hud && ctx.sim.hud.notify) ctx.sim.hud.notify(STALL_RECOVERY_LINE, 'warn', 7);
+  }
+  if (d.stallCoaching) {
+    // Flying again: not stalled, and a couple of seconds of it, before the praise.
+    d.stallFlying = !ac.stalled && !ac.crashed ? (d.stallFlying || 0) + dt : 0;
+    if (d.stallFlying > 2 || ac.onGround || ac.crashed) {
+      d.stallCoaching = false;
+      d.stallGap = STALL_COACH_GAP;
+      if (!ac.onGround && !ac.crashed) ctx.sim.speak('Nicely recovered. That is exactly how you get out of a stall.', 'instructor');
+    }
+  }
+}

@@ -37,6 +37,16 @@ export async function check(sim, r, say = () => {}) {
   r.ok('menu: Fly says what it takes off in, and where', /\S/.test(main.querySelector('[data-fly-craft]').textContent) && /\S/.test(fly.querySelector('[data-map-name]').textContent), fly.textContent.replace(/\s+/g, ' ').trim());
   r.ok('menu: no emoji on the front page', !/\p{Extended_Pictographic}/u.test(main.textContent.replace(/[©→™]/g, '')));
   menus.setGame('heli');
+  // ...and each game's button names its own ride (the boat's said "Sail — Skylark 172").
+  {
+    const craft = main.querySelector('[data-fly-craft]');
+    menus.setGame('boat');
+    const boat = craft.textContent;
+    menus.setGame('car');
+    const car = craft.textContent;
+    menus.setGame('heli');
+    r.ok('menu: the boat\'s and the van\'s big button names the boat and the van, not an aeroplane', /Launch/.test(boat) && /Van/.test(car) && !/Skylark/.test(boat + car), `${boat} / ${car}`);
+  }
   r.ok('menu: the helicopter front page keeps the Fly button', fly.dataset.act === 'fly-now' && shown(fly));
   menus.setGame('flight');
 
@@ -93,6 +103,13 @@ export async function check(sim, r, say = () => {}) {
   look.click();
   r.ok('pause: Free look still switches', shown(look) && look.textContent !== look0);
   look.click();
+  // One name per thing: the button that puts you back on the runway said "Return to the airfield", the same
+  // words as the autopilot mode that flies you there, two rows under it. It is "Back to the airfield", as in the More tray.
+  {
+    const names = [...pause.querySelectorAll('[data-pause-sheet] button')].filter(shown).map((b) => (b.querySelector('strong') || b.querySelector('span') || b).textContent.trim()).filter(Boolean);
+    const twice = names.filter((n, i) => names.indexOf(n) !== i);
+    r.ok('pause: no two buttons on the Flight tab have the same name', names.length > 3 && twice.length === 0, twice.join(', ') || `${names.length} names`);
+  }
   r.ok('pause: the autopilot and its sliders are there', shown(pause.querySelector('[data-apmode]')) && shown(pause.querySelector('[data-apalt]')));
   // The owner, 2026-11-25: the always-on Races button left the HUD; its card opens from here (features/race.js pauseItem).
   const racesBtn = pause.querySelector('[data-race-pause]');
@@ -125,9 +142,44 @@ export async function check(sim, r, say = () => {}) {
   sim.hud.controlsCard.click();
   r.ok('touch: the Controls card closes with a tap', sim.hud.controlsCard.style.display === 'none');
 
+  // Every vehicle's Controls page is its own, with a keyboard and on a touchscreen: the rocket's listed the
+  // aeroplane's stick and flaps, and the boat's and the van's were all but empty on a tablet (no touch names).
+  {
+    const I = await import('../../src/flight/input.js');
+    const hud = sim.hud;
+    const wasTouch = hud.wrap.classList.contains('is-touch');
+    const page = (ctx, asTouch) => {
+      hud.wrap.classList.toggle('is-touch', asTouch);
+      hud.showControls(sim.input.bindings, I.keyLabel, I.actionsFor(ctx));
+      const basics = hud.controlsCard.querySelector('.cc-basics');
+      const out = { title: hud.controlsCard.querySelector('.cc-head').textContent, rows: basics ? basics.querySelectorAll('.cc-row').length : 0, text: basics ? basics.textContent : '' };
+      hud.hideControls();
+      return out;
+    };
+    const rk = page('rocket', false);
+    const rkT = page('rocket', true);
+    const boatT = page('boat', true);
+    const carT = page('car', true);
+    const heliT = page('heli', true);
+    hud.wrap.classList.toggle('is-touch', wasTouch);
+    r.ok('pause: the rocket has its own Controls page (not the aeroplane\'s)', rk.title === 'Flying a rocket' && rk.rows >= 5 && !/Flaps|Wheels up/.test(rk.text), `${rk.title}, ${rk.rows} rows`);
+    r.ok('pause: on a touchscreen the rocket, the boat, the van and the helicopter each name their own controls',
+      /BURN/.test(rkT.text) && rkT.rows >= 5 && /Lever/.test(boatT.text) && /CRASH STOP/.test(boatT.text) && boatT.rows >= 5
+        && /STEER/.test(carT.text) && /HAND/.test(carT.text) && carT.rows >= 5 && /Lever/.test(heliT.text) && !/Throttle/.test(heliT.text),
+      `rocket ${rkT.rows}, boat ${boatT.rows}, van ${carT.rows} rows; heli: ${heliT.text.slice(0, 60)}`);
+    r.ok('pause: Controls asks which game is being played now, not what the last frame said', /return actionsFor\(this\.keyContext\(\)\)/.test(String(sim.helpActions)));
+  }
+
   say('settings and back');
   act('settings').click();
   r.ok('pause: Settings opens', menus.current === 'settings');
+  // The flight is still behind it: the HUD, the minimap and the touch controls must not show through the
+  // page, and the game switcher at the top (one tap from another game, mid-flight) stays away.
+  {
+    const through = ['.hud-panel', '.hud-buttons', '.hud-top'].map((q) => sim.hud.wrap.querySelector(q)).filter(shown).length
+      + (shown(sim.minimap && sim.minimap.el) ? 1 : 0) + (shown(document.querySelector('#ui > .touch-layer')) ? 1 : 0);
+    r.ok('pause: Settings opened from the pause card has no HUD showing through, and no game switcher', through === 0 && !shown(menus.bar), `${through} HUD parts showing, switcher ${shown(menus.bar) ? 'showing' : 'away'}`);
+  }
   menus.screens.settings.querySelector('[data-back]').click();
   await sleep(40);
   r.ok('pause: ...and Back comes back to the card', menus.current === 'pause' && shown(card));

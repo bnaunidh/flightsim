@@ -38,6 +38,7 @@ import {
   claddingNormal,
   roofTexture,
   puddleRoughness,
+  RUNWAY_PAINT,
 } from '../render/textures.js';
 import { glassMaterial, metalMaterial, registerWetSurface } from '../render/surfaces.js';
 import { airportLayout, onAirportPavement, pavedIn, standSlot } from './airport-layout.js';
@@ -408,6 +409,50 @@ export function runwayDesignators() {
   return out;
 }
 
+const PAVE_UNDER = 0.75;
+
+/** `rects` with `holes` cut out, as rectangles. Pure. */
+export function rectsMinus(rects, holes) {
+  let out = rects.map((r) => ({ x0: r.x0, x1: r.x1, z0: r.z0, z1: r.z1 }));
+  for (const h of holes) {
+    const next = [];
+    for (const r of out) {
+      const x0 = Math.max(r.x0, h.x0);
+      const x1 = Math.min(r.x1, h.x1);
+      const z0 = Math.max(r.z0, h.z0);
+      const z1 = Math.min(r.z1, h.z1);
+      if (!(x1 - x0 > 0.05 && z1 - z0 > 0.05)) {
+        next.push(r);
+        continue;
+      }
+      if (x0 - r.x0 > 0.05) next.push({ x0: r.x0, x1: x0, z0: r.z0, z1: r.z1 });
+      if (r.x1 - x1 > 0.05) next.push({ x0: x1, x1: r.x1, z0: r.z0, z1: r.z1 });
+      if (z0 - r.z0 > 0.05) next.push({ x0, x1, z0: r.z0, z1: z0 });
+      if (r.z1 - z1 > 0.05) next.push({ x0, x1, z0: z1, z1: r.z1 });
+    }
+    out = next;
+  }
+  return out;
+}
+
+/** A crosswind runway's plane less the part over the main runway. Returns the metres cut. */
+export function cutUnderMain(geo, r2, rot, main = RUNWAY) {
+  const L = r2.length;
+  const az = Math.cos(rot);
+  if (Math.abs(az) < 0.99 || Math.abs(r2.cx - main.cx) > main.length / 2 - r2.halfWidth) return 0;
+  const a = (main.cz - main.halfWidth - r2.cz) / az;
+  const b = (main.cz + main.halfWidth - r2.cz) / az;
+  const t = [Math.max(-L / 2, Math.min(a, b)), Math.min(L / 2, Math.max(a, b))];
+  if (!(t[1] - t[0] > 0.5)) return 0;
+  for (let i = 2; i < 6; i++) {
+    const z = t[(i >> 1) - 1];
+    geo.attributes.position.setZ(i, z);
+    geo.attributes.uv.setY(i, 0.5 - z / L);
+  }
+  geo.setIndex([...geo.index.array].filter((_, k) => k < 6 || k > 11));
+  return t[1] - t[0];
+}
+
 /** One cell per designator, digits drawn tall and narrow the way runway digits are. */
 function designatorAtlas(texts) {
   const cw = 256;
@@ -419,7 +464,7 @@ function designatorAtlas(texts) {
     ctx.save();
     ctx.translate(i * cw + cw / 2, ch / 2);
     ctx.scale(1, 2.1);
-    ctx.fillStyle = 'rgba(240,240,234,0.95)';
+    ctx.fillStyle = RUNWAY_PAINT;
     ctx.font = 'bold 132px "Jost", Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -599,10 +644,13 @@ export class Airport {
      */
     const r2 = RUNWAY2;
     if (AIRPORT.runway2) {
-      const r2geo = new THREE.PlaneGeometry(r2.halfWidth * 2, r2.length);
+      const r2geo = new THREE.PlaneGeometry(r2.halfWidth * 2, r2.length, 1, 3);
       r2geo.rotateX(-Math.PI / 2);
       const r2rot = THREE.MathUtils.degToRad(180 - (r2.headingDeg ?? 180));
+      // Not drawn under the main runway where they cross (same material 5 mm apart: they swapped pixel by pixel).
+      cutUnderMain(r2geo, r2, r2rot);
       const runway2 = new THREE.Mesh(r2geo, rwMat);
+      runway2.name = 'runway2';
       runway2.rotation.y = r2rot;
       runway2.position.set(r2.cx, ELEV + 0.055, r2.cz);
       runway2.receiveShadow = true;
@@ -660,7 +708,9 @@ export class Airport {
     // Taxiways, connectors, apron, hangar lead-ins, the fire station's
     // driveway: every piece of made ground in the layout, as one mesh.
     const lay = this.layout;
-    for (const r of lay.pavement) {
+    // Not under a runway (a crossing taxiway lay 5 mm under it and the two swapped from the air).
+    const rwRects = (lay.runways || []).map((r) => ({ x0: r.x0 + PAVE_UNDER, x1: r.x1 - PAVE_UNDER, z0: r.z0 + PAVE_UNDER, z1: r.z1 - PAVE_UNDER }));
+    for (const r of rectsMinus(lay.pavement, rwRects)) {
       const g = new THREE.PlaneGeometry(r.x1 - r.x0, r.z1 - r.z0);
       g.rotateX(-Math.PI / 2);
       pave.add(g, trs((r.x0 + r.x1) / 2, ELEV + 0.05, (r.z0 + r.z1) / 2), 0xffffff);

@@ -21,6 +21,9 @@ import { toLatLon, fromLatLon } from './geo.js';
 
 const DEG = Math.PI / 180;
 export const MAGENTA = '#e83ee6';
+/** The route behind you, and the leg you are flying now (the plan is three colours: flown, active, to come). */
+export const ROUTE_FLOWN = '#9aa3ad';
+export const ROUTE_ACTIVE = '#3fa9ff';
 const FONT = '"Jost", Arial, sans-serif';
 const MONO = '"Barlow Condensed", "Arial Narrow", sans-serif';
 
@@ -471,9 +474,27 @@ export function drawLayers(g, v, P, st, placer = new LabelPlacer()) {
     g.stroke();
   }
 
-  /* ---- the flight plan: magenta, the active leg solid, the rest dashed ---- */
+  /*
+   * ---- the flight plan, in three colours (the owner, 2026-11-27: "gray for
+   * everything you've done already, then blue for the one you're on (minus
+   * the gray part) and purple for the next routes like normal") ----
+   *   flown          grey, solid: the legs behind you, and the part of the
+   *                  active leg you have already covered
+   *   the active leg blue, solid: from abeam you to its waypoint
+   *   still to come  magenta, dashed, as before
+   */
   const plan = st.plan;
   if (plan && plan.legs.length) {
+    const seg = (ax, az, bx, bz, colour, width, dash) => {
+      g.strokeStyle = colour;
+      g.lineWidth = width;
+      g.setLineDash(dash);
+      g.beginPath();
+      g.moveTo(X(ax), Z(az));
+      g.lineTo(X(bx), Z(bz));
+      g.stroke();
+      g.setLineDash([]);
+    };
     const from = plan.fromOf(0) || st.me;
     let px = from ? from.x : st.me.x;
     let pz = from ? from.z : st.me.z;
@@ -487,25 +508,27 @@ export function drawLayers(g, v, P, st, placer = new LabelPlacer()) {
         px = f.x;
         pz = f.z;
       }
-      if (!done) {
-        g.strokeStyle = MAGENTA;
-        g.lineWidth = active ? 3 : 2.2;
-        g.setLineDash(active ? [] : [9, 7]);
-        g.beginPath();
-        g.moveTo(X(px), Z(pz));
-        g.lineTo(X(w.x), Z(w.z));
-        g.stroke();
-        g.setLineDash([]);
-      }
+      if (done) seg(px, pz, w.x, w.z, ROUTE_FLOWN, 2.2, []);
+      else if (active && st.me) {
+        // Split the leg where you are abeam it: behind that, flown; ahead, blue.
+        const dx = w.x - px;
+        const dz = w.z - pz;
+        const L2 = dx * dx + dz * dz;
+        const t = L2 > 1 ? Math.min(1, Math.max(0, ((st.me.x - px) * dx + (st.me.z - pz) * dz) / L2)) : 0;
+        const sx = px + dx * t;
+        const sz = pz + dz * t;
+        if (t > 0) seg(px, pz, sx, sz, ROUTE_FLOWN, 2.6, []);
+        seg(sx, sz, w.x, w.z, ROUTE_ACTIVE, 3.2, []);
+      } else seg(px, pz, w.x, w.z, MAGENTA, 2.2, [9, 7]);
       px = w.x;
       pz = w.z;
     }
     for (let i = 0; i < plan.legs.length; i++) {
       const w = plan.legs[i];
-      if (i < plan.active || !on(w.x, w.z)) continue;
+      if (!on(w.x, w.z)) continue;
       const x = X(w.x);
       const y = Z(w.z);
-      g.fillStyle = i === plan.active ? MAGENTA : 'rgba(232, 62, 230, 0.55)';
+      g.fillStyle = i < plan.active ? ROUTE_FLOWN : i === plan.active ? ROUTE_ACTIVE : 'rgba(232, 62, 230, 0.55)';
       g.strokeStyle = '#ffffff';
       g.lineWidth = 1.6;
       g.beginPath();

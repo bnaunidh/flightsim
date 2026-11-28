@@ -85,7 +85,12 @@ export async function check(sim, r) {
     /* ---- snow ---- */
     await goto(sim, -66000, 11000, 900, 90, 30);
     const px = () => {
+      // The ground, not the aeroplane: the Follow view now sits behind an aeroplane that was just put here
+      // (flight/camera.js TELEPORT_M), and this pixel was its tail.
+      const shown = sim.model && sim.model.visible;
+      if (sim.model) sim.model.visible = false;
       sim.renderer.render(sim.scene, sim.camera);
+      if (sim.model) sim.model.visible = shown;
       const c = new Uint8Array(4);
       gl.readPixels(gl.drawingBufferWidth >> 1, gl.drawingBufferHeight >> 2, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, c);
       return [...c];

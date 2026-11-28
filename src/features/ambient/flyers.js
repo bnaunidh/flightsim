@@ -162,6 +162,10 @@ export function inCorridor(x, z, pad = 0) {
   return false;
 }
 
+/** How far out the corridor's floor starts to rise for a flyer: CORRIDOR_LEAD_STEPS x CORRIDOR_LEAD_DT seconds of its flying. */
+const CORRIDOR_LEAD_STEPS = 14;
+const CORRIDOR_LEAD_DT = 5;
+
 /** The highest obstacle top within `r` of (x, z), or -Infinity. */
 function obstacleTop(x, z, r) {
   let top = -Infinity;
@@ -192,9 +196,21 @@ export function floorFor(x, z, headingDeg, v, climb = 4) {
   let floor = need + FLOOR_AGL;
   const ot = obstacleTop(x, z, 300);
   if (ot + 60 > floor) floor = ot + 60;
-  if (inCorridor(x, z, v * 15)) {
+  /*
+   * The corridor's floor comes up to meet a flyer on its way in, at a rate it
+   * can climb, from a minute out. It used to appear whole 15 s out, and the
+   * hard floor below then lifted the flyer onto it in one frame: a helicopter
+   * at 320 m was at 616 m the next (seen from the cockpit, an aircraft
+   * jumping up the sky) — and into the path of whatever was already there
+   * (Longbank: 26 m from the map's own aeroplane).
+   */
+  for (let k = 0; k <= CORRIDOR_LEAD_STEPS; k++) {
+    const s = k * CORRIDOR_LEAD_DT;
+    if (!inCorridor(x, z, v * s)) continue;
     const elev = (AIRPORT && AIRPORT.elev) || 0;
-    if (elev + CORRIDOR_MIN > floor) floor = elev + CORRIDOR_MIN;
+    const want = elev + CORRIDOR_MIN - climb * 0.75 * Math.max(0, s - 5);
+    if (want > floor) floor = want;
+    break;
   }
   return floor;
 }
@@ -288,6 +304,10 @@ export function deconflict(flyers, others = []) {
   let n = 0;
   for (let i = 0; i < flyers.length; i++) {
     const f = flyers[i];
+    if (f && !f.yields) {
+      if (partOwn(flyers, i)) n++;
+      continue;
+    }
     if (!f || !f.yields || f.gone || f.knocked || !f.pos || !f.vel) continue;
     const check = (o) => {
       if (!o || o === f || o === f.body || !o.pos || o.onGround) return false;
@@ -312,6 +332,42 @@ export function deconflict(flyers, others = []) {
     if (hit || f.liftT > 0) n++;
   }
   return n;
+}
+
+/** Two of a map's own flyers predicted closer than this, sideways and in height, part (partOwn); the step and its hold. */
+export const OWN_H = 1600;
+export const OWN_V = 220;
+export const OWN_STEP = 170;
+const OWN_HOLD = 10;
+
+/**
+ * A map's own flyers and each other. Their orbits and transits are authored
+ * one at a time and cross: two came within 25 m of each other on Fjord and
+ * Longbank, 46 m on Lagoon, 85 m on Archipelago (tests/features/ambient.mjs
+ * reported it and held nothing). The later of a pair takes a height step out
+ * of the earlier one's way — up, or down when the other is above and there is
+ * room over its own floor — and holds it a while after; the earlier one flies
+ * on as it always did. Not while it is itself landing or lifting off a pad.
+ * True while flyers[i] steps.
+ */
+function partOwn(flyers, i) {
+  const f = flyers[i];
+  if (!f || f.gone || f.knocked || !f.pos || !f.vel || (f.mode && f.mode !== 'fly')) return false;
+  for (let j = 0; j < i; j++) {
+    const o = flyers[j];
+    // The other may be landing or lifting off its pad (it is as solid there): only the one that steps has to be flying.
+    if (!o || o.yields || o.gone || o.knocked || !o.pos || !o.vel) continue;
+    const rx = o.pos.x - f.pos.x;
+    const ry = o.pos.y - f.pos.y;
+    const rz = o.pos.z - f.pos.z;
+    // By range alone: both are turning (an orbit, a transit's end), so where they are heading says little, and a
+    // helicopter climbs 6 m/s — the step has to start a kilometre and more out to be there in time.
+    if (Math.hypot(rx, rz) > OWN_H || Math.abs(ry) > OWN_V + Math.abs(f.lift || 0)) continue;
+    if (!(f.liftT > 0)) f.lift = ry > 0 && f.pos.y - OWN_STEP > (f.floorNow || 0) + 40 ? -OWN_STEP : OWN_STEP;
+    f.liftT = OWN_HOLD;
+    return true;
+  }
+  return f.liftT > 0;
 }
 
 /* ------------------------------------------------------------------ */
@@ -359,6 +415,8 @@ export class HeliFlyer {
     this.minClear = Infinity;
     this.evading = 0;
     this.floorNow = 0;
+    this.lift = 0;
+    this.liftT = 0;
     this.stats = { evades: 0, floorPushes: 0 };
     this.type = heliType();
     this.model = null;
@@ -496,6 +554,14 @@ export class HeliFlyer {
       const py = P.pos.y;
       wantAlt = this.pos.y >= py ? Math.max(wantAlt, py + 250) : Math.min(wantAlt, py - 250);
       wantV = Math.min(50, this.cruise * 1.3);
+    }
+
+    // A height step out of another of the map's flyers' way (partOwn). While stepping out of YOURS as well, only
+    // further from you: two flyers leaving the player both made for 250 m over them, and met there (26 m, Longbank).
+    if (this.liftT > 0) {
+      this.liftT -= dt;
+      if (!(this.evading > 0)) wantAlt += this.lift;
+      else wantAlt += this.pos.y >= P.pos.y ? Math.abs(this.lift) : -Math.abs(this.lift);
     }
 
     // The floor wins over everything.
@@ -808,6 +874,8 @@ export class PlaneFlyer {
     if (this.liftT > 0) {
       this.liftT -= dt;
       if (this.evading <= 0) wantAlt += this.lift;
+      // One of the map's own, stepping out of yours and another flyer's way at once: only further from you (partOwn).
+      else if (!this.yields) wantAlt += p.y >= P.pos.y ? Math.abs(this.lift) : -Math.abs(this.lift);
     }
     // An overflight, high over everything, asks for its floor (20 s of ground ahead and every box within 300 m) twice a second.
     this._floorT -= dt;

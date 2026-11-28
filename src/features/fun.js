@@ -198,7 +198,7 @@ function update(sim, dt) {
     const show = sim.state === 'flying' && !(sim.hud && sim.hud.hidden) && !sim.riding;
     F.hud.setVisible(show);
     if (show) {
-      F.hud.set({ smokeOk, smokeOn: F.smokeOn && smokeOk, tank: F.tank.level, dry: !F.tank.canStart() });
+      F.hud.set({ smokeOk, smokeOn: F.smokeOn && smokeOk, tank: F.tank.level, dry: !F.tank.canStart(), colour: activeColour(F.data) });
       F.hud.place(dt, typeof document !== 'undefined' ? document.body : null);
     }
   }

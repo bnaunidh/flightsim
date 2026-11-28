@@ -11,9 +11,7 @@
 
 export const id = 'tomm1z-hints';
 
-// Since Clear Air (2026-11-26) a tip is said on the coach line (hud.tip), not as a card: read both, and the ones waiting.
-const toasts = () => [...document.querySelectorAll('.hud-toast, .hud-coach')].map((t) => t.textContent)
-  .concat((window.__sim && window.__sim.hud && window.__sim.hud.tips) ? window.__sim.hud.tips() : []).join(' | ');
+const toasts = () => [...document.querySelectorAll('.hud-toast')].map((t) => t.textContent).join(' | ');
 
 export async function check(sim, r, say = () => {}) {
   const ok = (name, pass, detail = '') => r.ok(`tomm1z-hints: ${name}`, !!pass, detail);
@@ -38,8 +36,7 @@ export async function check(sim, r, say = () => {}) {
     sim.rig.setMode('cockpit');
     sim.step(0.3);
     ok('the first cockpit view says how to look round', /Look round the cockpit/i.test(toasts()), toasts().slice(-300));
-    // The hat and the numpad snaps left the tip for H (Clear Air: a first tip names one way to look, not five).
-    ok('...naming free look and the mouse (keyboard) or a finger (touch)', sim.touch ? /finger/i.test(toasts()) : /Free look/i.test(toasts()) && /mouse/i.test(toasts()) && /\bH\b/.test(toasts()), toasts().slice(-300));
+    ok('...naming free look, the hat and the numpad snaps (keyboard) or a finger (touch)', sim.touch ? /finger/i.test(toasts()) : /Free look/i.test(toasts()) && /hat/i.test(toasts()) && /Numpad/i.test(toasts()), toasts().slice(-300));
     sim.rig.setMode('chase');
     sim.step(0.2);
     // Again: neither is said twice.

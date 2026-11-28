@@ -21,6 +21,7 @@ import {
 } from '../render/textures.js';
 import { cloudShadow, CLOUD_SHADE_GLSL } from './clouds.js';
 import { RENDER_ORIGIN } from '../render/render-origin.js';
+import { LAND_DEPTH } from '../render/depth-layers.js';
 import { SNOW_COVER } from '../render/surfaces.js';
 import { landClimate, landCover, landGlsl, LAND_FRAG_COMMON } from './land-look.js';
 
@@ -2544,6 +2545,8 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
     roughness: 0.9,
     metalness: 0,
     envMapIntensity: 0.35,
+    // Behind everything that lies on it (render/depth-layers.js LAND_DEPTH).
+    ...LAND_DEPTH,
   });
 
   // Per-map ground tint. The three procedural textures are generated once and

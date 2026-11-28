@@ -1429,6 +1429,22 @@ function A_refresh() { A.refreshRunways(); }
   WPF.cycleWarp(s3);
 }
 
+/* The field you start from is built in full (a terminal a kilometre long, a forecourt loop behind it): an extra
+   the tool sited against the simple far field is moved back clear of it. Haven's concourse stood in the loop,
+   17 m off the terminal's back wall. */
+{
+  const a = { x: 0, z: 0, extras: [{ kind: 'concourse', x0: -280, x1: -60, z0: -430, z1: -390, h: 16, x: -170, z: -410 }, { kind: 'radar', x0: 900, x1: 914, z0: -700, z1: -686, h: 26 }] };
+  const terminal = { x0: -695, x1: 365, z0: -372, z1: -316 };
+  const loop = { x0: -559, x1: 229, z0: -422.6, z1: -372 };
+  const out = OS.clearOfHomeField(a, [terminal, loop], -1);
+  const c = out.extras[0];
+  const clear = (e, r, m) => !(e.x0 < r.x1 + m && e.x1 > r.x0 - m && e.z0 < r.z1 + m && e.z1 > r.z0 - m);
+  ok('the home field: an extra that stands in the real terminal\'s forecourt is moved straight back clear of it, and one already clear is left alone',
+    clear(c, terminal, 10) && clear(c, loop, 10) && Math.abs((c.z1 - c.z0) - 40) < 1e-9 && c.x0 === -280 && c.z1 < loop.z0 && c.z1 > loop.z0 - 30 && out.extras[1] === a.extras[1]
+      && OS.clearOfHomeField({ x: 0, z: 0, extras: [a.extras[1]] }, [terminal, loop], -1).extras[0] === a.extras[1],
+    `concourse z ${c.z0.toFixed(0)}..${c.z1.toFixed(0)} (was -430..-390), loop to ${loop.z0}`);
+}
+
 const fails = results.filter((r) => !r.pass);
 console.log(`\n${results.length - fails.length}/${results.length} passed, ${(performance.now() - t0).toFixed(0)} ms`);
 process.exit(fails.length ? 1 : 0);

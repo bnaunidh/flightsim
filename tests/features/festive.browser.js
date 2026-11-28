@@ -21,12 +21,11 @@ export async function check(sim, r) {
   r.ok('festive: down before December unless asked', dbg0.forced || today || !dbg0.visible, JSON.stringify(dbg0));
 
   sim.menus.show('settings');
-  // Settings was re-tabbed (Clear Air, 2026-11-26): the picker is under Display, where Graphics was.
-  const tab = sim.menus.screens.settings.querySelector('[data-tab="display"]');
+  const tab = sim.menus.screens.settings.querySelector('[data-tab="graphics"]');
   if (tab) tab.click();
   await sleep(50);
   const sel = sim.menus.screens.settings.querySelector('select[data-set="festive"]');
-  r.ok('festive: the Holiday decorations picker is in Settings → Display', !!sel && !!sel.closest('[data-panel="display"]'));
+  r.ok('festive: the Holiday decorations picker is in Settings → Graphics', !!sel);
   if (sel) r.ok('festive: ...finger-sized (>= 40 px tall)', sel.getBoundingClientRect().height >= 40, `${Math.round(sel.getBoundingClientRect().height)} px`);
   sim.menus.show('main');
 

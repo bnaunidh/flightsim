@@ -165,6 +165,34 @@ export async function check(sim, r, say) {
     }
     r.ok('ipad: the hangar\'s Find box and Sort picker are 16 px text', seen > 0 && small.length === 0, small.join(', ') || `${seen} boxes, all 16 px or more`);
 
+    {
+      const k = menus.screens.hangar.querySelector('.hs-hint .kbd-only');
+      const hadKeys = html.classList.contains('has-keys');
+      html.classList.remove('has-keys');
+      r.ok('ipad: the hangar\'s hint does not say "press ← →" on a tablet with no keyboard', !!k && getComputedStyle(k).display === 'none', k ? getComputedStyle(k).display : 'no kbd-only part in the hint');
+      if (hadKeys) html.classList.add('has-keys');
+    }
+
+    // Every text box and picker in the page, built or hidden, whichever screen it is on: none under 16 px on a
+    // tablet (the Free Flight bar's "Start at" was 12 px and the story's difficulty picker 14).
+    {
+      const tiny = [...document.querySelectorAll('input[type="text"], input[type="search"], input[type="number"], input:not([type]), select, textarea')]
+        .filter((n) => fontPx(n) < 16).map((n) => `${n.getAttribute('aria-label') || n.placeholder || n.dataset.set || n.id || n.className || n.tagName}:${fontPx(n)}px`);
+      r.ok('ipad: no text box or picker anywhere in the page is under 16 px', tiny.length === 0, tiny.join(', ') || 'all 16 px or more');
+    }
+
+    {
+      // The page is written when it is opened, the way a player opens it: the front page's Fun Stuff button.
+      const funBtn = [...menus.screens.main.querySelectorAll('button')].find((b) => /Fun Stuff/.test(b.textContent));
+      if (funBtn) funBtn.click();
+      await sleep(80);
+      const k = menus.screens.fun && menus.screens.fun.querySelector('p .kbd-only');
+      const hadKeys = html.classList.contains('has-keys');
+      html.classList.remove('has-keys');
+      r.ok('ipad: Fun Stuff says "tap the 💨 button", without "press T", on a tablet with no keyboard', !!k && getComputedStyle(k).display === 'none' && /tap the 💨 button/.test(k.parentElement.textContent), k ? k.parentElement.textContent.slice(0, 60) : 'no kbd-only part');
+      if (hadKeys) html.classList.add('has-keys');
+    }
+
     log('the Dev console');
     DC = await import('../../src/features/dev-console.js');
     DC.open(sim);
@@ -177,8 +205,113 @@ export async function check(sim, r, say) {
     menus.show('main');
   }
 
+  /* ---- Multiplayer's boxes do not zoom the page, and its chips take a finger ---- */
+  let mpMod = null;
+  try {
+    mpMod = await import('../../src/features/multiplayer.js');
+    mpMod.openMultiplayer(sim);
+    await sleep(200);
+  } catch (e) {
+    mpMod = null;
+  }
+  if (menus.screens.lobbies) {
+    log('the multiplayer page');
+    const had = html.classList.contains('is-touch-device');
+    html.classList.add('is-touch-device');
+    await sleep(60);
+    const sc = menus.screens.lobbies;
+    const small = [...sc.querySelectorAll('input[type="text"], input[type="search"], input:not([type]), select')].filter((n) => fontPx(n) < 16).map((n) => `${n.id || n.className}:${fontPx(n)}px`);
+    const word = sc.querySelector('.mp-words button:not([hidden])');
+    const sw = sc.querySelector('button.mp-swatch');
+    const ride = sc.querySelector('.mp-rides button');
+    const hOf = (n) => (n ? Math.round(n.getBoundingClientRect().height) : 0);
+    r.ok('ipad: every text box and picker on the Multiplayer page is 16 px text (iPad Safari zooms into anything smaller)', small.length === 0, small.join(', ') || 'all 16 px or more');
+    r.ok('ipad: the username word chips, the colours and the rides take a finger (40 px or more)', hOf(word) >= 40 && hOf(sw) >= 40 && hOf(ride) >= 44, `word ${hOf(word)}, colour ${hOf(sw)}, ride ${hOf(ride)}`);
+    if (!had) html.classList.remove('is-touch-device');
+    try {
+      const mp = mpMod && mpMod.multiplayer;
+      if (mp && mp.stopLooking) mp.stopLooking();
+    } catch (e) { /* nothing was looking */ }
+    menus.show('main');
+  } else {
+    r.ok('ipad: the Multiplayer page is there to be measured', false, 'menus.screens.lobbies missing');
+  }
+
+  /* ---- Settings sliders read as a share, above 100% too ---- */
+  {
+    menus.show('settings');
+    const s = menus.screens.settings;
+    const range = s.querySelector('[data-set="sensitivity"]');
+    const out = s.querySelector('[data-out="sensitivity"]');
+    const was = range.value;
+    range.value = '1.5';
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    const live = out.textContent;
+    menus.syncSettings(sim.settings);
+    r.ok('ipad: a sensitivity above 100% reads "150%", not "1.5" (as it is dragged, and when Settings opens)', live === '150%' && out.textContent === '150%', `${live} / ${out.textContent}`);
+    range.value = was;
+    range.dispatchEvent(new Event('input', { bubbles: true }));
+    menus.show('main');
+  }
+
+  /* ---- the centre lane starts under the objective ---- */
+  {
+    log('the centre lane');
+    await sim.startMode('free', { loadingScreen: false, airborne: true, aircraft: 'skylark' });
+    if (sim.state === 'paused') sim.resume();
+    const hud = sim.hud;
+    const wasTouch = hud.wrap.classList.contains('is-touch');
+    hud.wrap.classList.add('is-touch');
+    hud.setObjective('Flight School · step 6 of 12', 'Climb to 1,000 feet. Keep the nose just above the horizon, and hold it there while the speed settles. Watch the altimeter — the big needle counts hundreds of feet — and level off when you get there.');
+    if (hud.expandObjective) hud.expandObjective();
+    hud.objective.classList.remove('is-chip');
+    const shownWas = hud.stallWarn.style.display;
+    hud.stallWarn.style.display = '';
+    hud.stallWarn.textContent = 'TOO SLOW — add power';
+    await sleep(60);
+    if (hud.syncTopBottom) hud.syncTopBottom();
+    const o = hud.objective.getBoundingClientRect();
+    const w = hud.stallWarn.getBoundingClientRect();
+    r.ok('ipad: "TOO SLOW" is never printed across the objective (the centre lane starts under it)', o.height > 10 && w.height > 10 && w.top >= o.bottom - 0.5,
+      `objective ends at ${Math.round(o.bottom)}, the warning starts at ${Math.round(w.top)} (window ${innerWidth}x${innerHeight})`);
+    hud.stallWarn.style.display = shownWas;
+    // The radio menu's ✕ and its calls are finger-sized on a tablet (they were 18 px and 40 px).
+    {
+      const hadT = html.classList.contains('is-touch-device');
+      html.classList.add('is-touch-device');
+      const x = document.querySelector('.ps-radio .ps-close') || document.querySelector('.ps-close');
+      const b = document.querySelector('.ps-radio .ps-btn') || document.querySelector('.ps-btn');
+      const xs = x ? getComputedStyle(x) : null;
+      const bs = b ? getComputedStyle(b) : null;
+      r.ok('ipad: the radio menu\'s ✕ is a 44 px target and its calls are 44 px tall on a touch device',
+        !!xs && !!bs && parseFloat(xs.minWidth) >= 44 && parseFloat(xs.minHeight) >= 44 && (innerHeight < 561 || parseFloat(bs.minHeight) >= 44),
+        xs && bs ? `✕ ${xs.minWidth} x ${xs.minHeight}, a call ${bs.minHeight}` : 'no radio menu in the page');
+      if (!hadT) html.classList.remove('is-touch-device');
+    }
+    if (!wasTouch) hud.wrap.classList.remove('is-touch');
+    sim.quitToMenu();
+  }
+
+  /* ---- the helicopter's first lesson says "lever" from its first line ---- */
+  {
+    log('First Light, step 1');
+    const hud = sim.hud;
+    const wasTouch = hud.wrap.classList.contains('is-touch');
+    hud.wrap.classList.add('is-touch');
+    hud.wrap.classList.remove('is-rotor');
+    try {
+      await sim.startMode('mission', { id: 'firstlight', loadingScreen: false });
+      const first = hud.objectiveText.textContent;
+      r.ok('ipad: First Light\'s first objective says "the lever", not "the throttle" (the slider is called LEVER)', /lever/.test(first) && !/throttle|Shift/.test(first), first.slice(0, 90));
+    } catch (e) {
+      r.ok('ipad: First Light started for the wording check', false, String(e && e.message));
+    }
+    if (!wasTouch) hud.wrap.classList.remove('is-touch');
+    sim.quitToMenu();
+  }
+
   /* ---- the words ---- */
   const TW = await import('../../src/ui/touch-words.js');
   const line = TW.touchWording('Press I to start the engine.');
-  r.ok('ipad: the helicopter\'s "Press I to start the engine." reads as a tap on a tablet', !TW.hasKeyWords(line) && /ENGINE/.test(line), line);
+  r.ok('ipad: the helicopter\'s "Press I to start the engine." reads as a tap on a tablet', !TW.hasKeyWords(line) && /Tap START/.test(line), line);
 }

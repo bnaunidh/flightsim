@@ -136,6 +136,20 @@ export async function check(sim, r, say = () => {}) {
     const duskTint = C.batches[0].material.uniforms.uBaseTint.value.clone();
     w.time = was2;
     r.ok('clouds: at sunset the clouds\' undersides are lit warm (golden hour)', duskTint.r - duskTint.b > dayTint.r - dayTint.b + 0.08, `day #${dayTint.getHexString()}, sunset #${duskTint.getHexString()}`);
+    // ...and under a sunset overcast they are not dark blotches on the layer above: the base is at least 60% as bright as the haze it stands in (it was a quarter to a third).
+    {
+      const CL = await import('../../src/world/clouds.js');
+      const was3 = w.time;
+      phase('overcast', 2);
+      w.time = 'sunset';
+      sim.step(0.2);
+      const u = C.batches[0].material.uniforms;
+      const lum3 = (c) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
+      const baseL = lum3(u.uBaseTint.value);
+      const hazeL = lum3(u.uFogColor.value);
+      w.time = was3;
+      r.ok('clouds: under a sunset overcast the puffs\' bases stay close to the haze they stand in (they were mauve-grey blotches)', CL.sunsetBaseBlend(0) === 0 && CL.sunsetBaseBlend(1) <= 0.7 && baseL > hazeL * 0.6 && baseL < hazeL * 1.2, `base ${baseL.toFixed(3)}, haze ${hazeL.toFixed(3)}`);
+    }
     // Every cloud program links (a precision mismatch between the stages once left them all undrawn).
     const gl = sim.renderer.getContext();
     const mats = [...C.batches.map((b) => b.material), ...(C.shafts ? [C.shafts.material] : [])];

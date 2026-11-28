@@ -86,7 +86,7 @@ export function noteBest(aircraftId, vsFpm, store) {
   const prev = all[id] && Number.isFinite(all[id].rate) ? all[id].rate : null;
   const isNew = prev === null || rate < prev;
   if (isNew) {
-    all[id] = { rate, grade: landingGrade(rate).id, date: new Date().toISOString().slice(0, 10) };
+    all[id] = { rate, grade: landingGrade(rate).id, date: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()) };
     const s = storage(store);
     if (s) {
       try {

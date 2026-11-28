@@ -168,6 +168,11 @@ const frag = /* glsl */ `
   }
 `;
 
+/** How far a puff's shaded base goes to the haze colour at sunset, by the sky's cover (0..1). Pure. */
+export function sunsetBaseBlend(cover) {
+  return Math.min(0.7, Math.max(0, cover) * 0.9);
+}
+
 export class PuffBatch {
   constructor(texture, count, defines) {
     const base = new THREE.PlaneGeometry(1, 1);
@@ -784,7 +789,11 @@ export class CloudField {
       u.uSunTint.value.copy(p.sun).lerp(_white, 0.45);
       u.uBaseTint.value.copy(p.horizon).lerp(weather.isNight ? _greyNight : _greyDay, 0.55 + cover * 0.25);
       // Golden hour: a low sun lights the clouds' undersides warm (less so under a heavy sky).
-      if (weather.time === 'sunset') u.uBaseTint.value.lerp(p.sun, 0.3 * (1 - cover * 0.6));
+      if (weather.time === 'sunset') {
+        u.uBaseTint.value.lerp(p.sun, 0.3 * (1 - cover * 0.6));
+        // ...and toward the haze they stand in (they were dark blotches on a sunset overcast).
+        u.uBaseTint.value.lerp(fog ? fog.color : p.fogColor, sunsetBaseBlend(cover));
+      }
       u.uFogColor.value.copy(fog ? fog.color : p.fogColor);
       u.uFogDensity.value = fog ? fog.density : p.fogDensity;
       u.uFlash.value = dim(weather.lightningFlash, CAPS.lightning) * 0.7;

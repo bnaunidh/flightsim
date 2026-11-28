@@ -158,6 +158,16 @@ async function checkWithComic(sim, r, say) {
   r.ok('crashes: the debrief is titled with the crash, the joke over the reason', !!dbTitle && dbTitle.textContent === C.crash.title && dbBody.textContent.includes(C.crash.caption) && dbBody.textContent.includes(C.crash.reason),
     dbTitle ? `${dbTitle.textContent} / ${dbBody.textContent.slice(0, 120)}` : 'no debrief');
 
+  // Shown again much later for the SAME crash (the replay closed, back from
+  // the rescue): the card had turned into a bare "Crashed" after 12 s.
+  {
+    const real = C.crash.real;
+    C.crash.real = real - 60000;
+    sim.showCrashDebrief(C.crash.reason);
+    r.ok('crashes: the card keeps the crash\'s own title when it is shown again later (after the replay or the rescue)', dbTitle.textContent === C.crash.title, dbTitle.textContent);
+    C.crash.real = real;
+  }
+
   /* ---- restart: everything put away, the chart clean ---------------------- */
   await sim.startMode(sim.mode || 'free', sim.modeOpts || {});
   sim.step(0.3);

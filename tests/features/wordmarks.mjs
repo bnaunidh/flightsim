@@ -156,8 +156,9 @@ const html = readFileSync(new URL('index.html', ROOT), 'utf8');
 ok('--font starts with a bundled face', /--font:\s*'Jost'/.test(css));
 ok('--mono starts with a bundled face', /--mono:\s*'Barlow Condensed'/.test(css));
 const faces = css.match(/@font-face\s*\{[^}]*\}/g) || [];
-// Five since Clear Air (2026-11-26, owner decision 5): Jost 400 and 500 joined 600, 700 and Barlow Condensed.
-ok('five @font-face rules, all swap, all in assets/fonts', faces.length === 5 && faces.every((f) => /font-display:\s*swap/.test(f) && /assets\/fonts\//.test(f)), faces.length);
+// Seven: Jost 600 / 700 and Barlow Condensed as in v81.4, and the front page's own 'Jost Home' in four weights
+// (400 / 500 / 600 / 700, the last two in three ranges each — the screens that kept the Clear Air redesign, 2026-11-27).
+ok('eleven @font-face rules (Jost 2, Jost Home 8, Barlow Condensed 1), all swap, all in assets/fonts', faces.length === 11 && faces.filter((f) => /'Jost Home'/.test(f)).length === 8 && faces.filter((f) => /'Jost'/.test(f)).length === 2 && faces.every((f) => /font-display:\s*swap/.test(f) && /assets\/fonts\//.test(f)), faces.length);
 ok('the numbers are tabular', /font-variant-numeric:\s*tabular-nums/.test(css));
 ok('the menu faces are preloaded, so it paints in them', /rel="preload"[^>]*jost-600/.test(html) && /rel="preload"[^>]*jost-700/.test(html));
 

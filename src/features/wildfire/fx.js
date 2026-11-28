@@ -97,7 +97,7 @@ export class Flames {
           vPhase = iData.x;
           vec3 cr = vec3(viewMatrix[0][0], viewMatrix[1][0], viewMatrix[2][0]);
           vec3 right = normalize(vec3(cr.x, 0.0, cr.z) + vec3(1e-4, 0.0, 0.0));
-          float flick = 1.0 + (0.16 * sin(uTime * 7.3 + iData.x * 40.0) + 0.09 * sin(uTime * 12.7 + iData.x * 17.0)) * (1.0 - 0.75 * uCalm);
+          float flick = 1.0 + (0.16 * sin(uTime * 7.3 + iData.x * 40.0) + 0.09 * sin(uTime * 12.7 + iData.x * 17.0)) * (1.0 - 0.85 * uCalm);
           float h = iSize.y * (0.3 + 0.7 * iData.y) * flick;
           float w = iSize.x * (0.55 + 0.45 * iData.y);
           vec3 wp = iPos + right * (position.x * w);
@@ -725,7 +725,7 @@ export class Scar {
           float wet = t.b * (1.0 - c);
           col = mix(col, vec3(0.05, 0.07, 0.08) * uLight, wet);
           a = max(a, wet * 0.32);
-          float flick = 0.65 + 0.35 * (1.0 - 0.75 * uCalm) * sin(uTime * 5.0 + n * 40.0 + n2 * 17.0) + 0.22 * uCalm;
+          float flick = 0.65 + 0.35 * (1.0 - 0.85 * uCalm) * sin(uTime * 5.0 + n * 40.0 + n2 * 17.0) + 0.22 * uCalm;
           float g = t.g * smoothstep(0.25, 0.75, n2 + t.g * 0.5);
           col += vec3(1.0, 0.3, 0.05) * g * flick * (0.7 + uNight * 2.2);
           a = max(a, g * 0.95);

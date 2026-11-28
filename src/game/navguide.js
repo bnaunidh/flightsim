@@ -22,9 +22,15 @@ const COLOUR_NEAR = new THREE.Color(0x7dffb4);
 
 /** Points along each rail. More is smoother; 26 is plenty and costs nothing. */
 const SEGMENTS = 26;
-/** Where the wingtips are, in the aeroplane's own frame. */
 const WING_SPAN = 5.1;
 const WING_DROP = 0.35;
+/** Half the span the rails start from: this type's own. */
+export function railHalfSpan(type) {
+  const span = type && type.plan && type.plan.span;
+  const rotor = type && ((type.shape && type.shape.power && type.shape.power.rotor) || /heli|rotor/i.test(String(type.class || '')));
+  if (!(span > 0) || rotor) return WING_SPAN;
+  return Math.max(WING_SPAN, Math.min(46, span / 2));
+}
 
 class Rail {
   constructor(group) {
@@ -166,6 +172,7 @@ export class NavGuide {
     this.group.name = 'navguide';
     this.enabled = true;
     this.t = 0;
+    this.halfSpan = WING_SPAN;
 
     this.left = new Rail(this.group);
     this.right = new Rail(this.group);
@@ -182,6 +189,10 @@ export class NavGuide {
 
   toggle() {
     return this.setEnabled(!this.enabled);
+  }
+
+  setType(type) {
+    this.halfSpan = railHalfSpan(type);
   }
 
   /**
@@ -233,8 +244,8 @@ export class NavGuide {
     }
 
     // Real wingtip positions, so the rails roll with the aeroplane.
-    _tipL.set(-WING_SPAN, WING_DROP, 0.1).applyQuaternion(quat).add(from);
-    _tipR.set(WING_SPAN, WING_DROP, 0.1).applyQuaternion(quat).add(from);
+    _tipL.set(-this.halfSpan, WING_DROP, 0.1).applyQuaternion(quat).add(from);
+    _tipR.set(this.halfSpan, WING_DROP, 0.1).applyQuaternion(quat).add(from);
 
     const phase = (this.t * 0.55) % 1;
     this.left.update(_tipL, target, eye, _colour, phase);

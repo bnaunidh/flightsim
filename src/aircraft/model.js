@@ -988,6 +988,7 @@ export function createAircraftModel(opts = {}) {
     })
   );
   disc.position.z = -0.05;
+  disc.userData.blurDisc = true;
   unit.add(disc);
   propGroup.add(unit);
   spinners.push({ blades, disc });

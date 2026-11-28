@@ -197,15 +197,15 @@ const CH = Chapters.CHAPTERS.map((c) => ({ id: c.id, available: c.available, bea
   const MAPS = (await imp('src/world/maps.js')).MAPS;
   ok('chapters: every map id is a real map', C.every((c) => MAPS.some((m) => m.id === c.map)), C.filter((c) => !MAPS.some((m) => m.id === c.map)).map((c) => c.map).join());
   ok('chapters: chapter 1 is available with its module; later shipped ones load lazily; every locked one is "coming soon" with neither', C[0].available && C[0].module && C[1].available && typeof C[1].load === 'function' && !C[1].module && C.every((c) => (c.available ? !!(c.module || c.load) : !c.module && !c.load)));
-  // DEV MODE: chapters 2-4 are dev-only until the demo is done. With the door shut they are "coming soon"; open, they are playable.
+  // Chapters 2-4 were dev-only for the class demo; released to everyone 2026-11-27. Dev mode off, they are offered all the same.
   Chapters.setDevCheck(() => false);
-  ok('dev: with Dev mode off, only chapter 1 is offered; 2-4 read as not shipped (coming soon) and will not load', Chapters.availableChapters().map((c) => c.n).join() === '1' && !Chapters.chapterOffered(C[1]) && !Chapters.chapterPlayable(C[2]) && Chapters.offeredChapters().slice(1, 4).every((c) => c.available === false && !c.load) && (await Chapters.loadModule(C[1])) === null);
+  ok('released: with Dev mode off, chapters 1-4 are offered and playable (no longer dev-only)', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4' && [1, 2, 3].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.CHAPTERS.slice(1, 4).every((c) => !c.dev));
   {
     const one = Save.blank();
     Save.recordChapter(one, 'ch01-the-glint', { medal: 'gold', score: 90, time: 380 });
     one.chapter = 'ch02-fire-line';
     const plan = Save.resumePlan(one, Chapters.offeredChapters());
-    ok('dev: with Dev mode off, chapter 1 done → Continue is TO BE CONTINUED from chapter 1 (as before chapters 2-4 existed)', plan.kind === 'tbc' && plan.last === 'ch01-the-glint', JSON.stringify(plan));
+    ok('released: with Dev mode off, chapter 1 done → Continue starts chapter 2', plan.kind === 'start' && plan.chapter === 'ch02-fire-line', JSON.stringify(plan));
   }
   Chapters.setDevCheck(() => true);
   ok('dev: with Dev mode on, chapters 1-4 are offered and playable', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4' && [1, 2, 3].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.offeredChapters()[1].available === true);

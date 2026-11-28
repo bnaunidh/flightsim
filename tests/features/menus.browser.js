@@ -139,6 +139,19 @@ export async function check(sim, r, say) {
     return;
   }
 
+  // The front page counts in words that agree: "1 mission done", "1 landing" (it said "1 missions done").
+  {
+    const real = menus._lastProgress || sim.progress;
+    const stats = menus.screens.main.querySelector('[data-stats]');
+    menus.syncProgress({ ...real, missions: { a: { complete: true } }, landings: 1 });
+    const one = stats.textContent.replace(/\s+/g, ' ').trim();
+    menus.syncProgress({ ...real, missions: { a: { complete: true }, b: { complete: true } }, landings: 2 });
+    const two = stats.textContent.replace(/\s+/g, ' ').trim();
+    if (real) menus.syncProgress(real);
+    r.ok('menus: the front page says "1 mission done" and "1 landing", and "2 missions" / "2 landings"',
+      /\b1 mission done/.test(one) && /\b1 landing\b/.test(one) && /\b2 missions done/.test(two) && /\b2 landings\b/.test(two), `${one} / ${two}`);
+  }
+
   let Menus;
   let Types;
   let Missions;

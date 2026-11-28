@@ -152,13 +152,22 @@ const CONTROL_BASICS = [
     ['Drive', [['Go / brake', 'carGo', 'carBrake'], ['Steer left / right', 'carLeft', 'carRight'], ['Handbrake', 'carHandbrake']]],
     ['Handy', [['Change view', 'camera'], ['Map', 'minimap'], ['Pause', 'pause']]],
   ] },
+  // The rocket's own game: its pause card's Controls listed the aeroplane's stick, rudder, gear and flaps.
+  { when: 'rocketAction', title: 'Flying a rocket', sections: [
+    ['Fly', [['Launch · drop the booster · let the satellite go', 'rocketAction'], ['Fire the engine (hold)', 'rocketBurn'], ['Lean left / right', 'rocketLeanLeft', 'rocketLeanRight']]],
+    ['Handy', [['Change view', 'rocketView'], ['Faster time', 'rocketWarp'], ['Pause', 'pause']]],
+  ] },
 ];
 
 /** The Controls page on a touchscreen: what to touch instead of a key, by each row's first action. */
 const TOUCH_KEYS = {
   pitchDown: 'Stick', rollLeft: 'Stick', yawLeft: 'RUDDER', throttleUp: 'Throttle', gear: 'GEAR', flapsDown: 'FLAPS',
-  brakes: 'BRAKES', starter: 'ENGINE', camera: 'Camera button', minimap: 'SYSTEMS', autopilot: 'SYSTEMS', pause: 'Pause button',
-  heliUp: 'Throttle', heliForward: 'Stick', heliLeft: 'Stick', heliTurnLeft: 'RUDDER',
+  brakes: 'BRAKES', starter: 'START / STOP', camera: 'Camera button', minimap: 'Tap the minimap', autopilot: 'SYSTEMS', pause: 'Pause button',
+  heliUp: 'Lever', heliForward: 'Stick', heliLeft: 'Stick', heliTurnLeft: 'RUDDER',
+  // The boat, the van and the rocket had no entries, so on a tablet their page was a title over an almost empty card.
+  boatFaster: 'Lever', boatLeft: 'Wheel', boatStop: 'CRASH STOP',
+  carGo: 'GO / STOP', carLeft: 'STEER', carHandbrake: 'HAND',
+  rocketAction: 'The big button', rocketBurn: 'BURN', rocketLeanLeft: '◀ ▶', rocketView: 'View button', rocketWarp: '×1 button',
 };
 
 export class Hud {
@@ -477,11 +486,9 @@ export class Hud {
     const tray = el('div', 'hud-tray');
     tray.hidden = true;
 
-    // Clear Air (2026-11-26): a dock button has a word under its icon too —
-    // "Pause", "View", "HUD", "More" — so nothing on the screen is a guess.
-    const mkBtn = (name, action, title, host, label, word) => {
+    const mkBtn = (name, action, title, host, label) => {
       const b = el('button', host === tray ? 'hud-btn hud-btn-wide' : 'hud-btn');
-      b.innerHTML = icon(name, 20) + (label ? `<span>${label}</span>` : '') + (word ? `<i class="hud-btn-word">${word}</i>` : '');
+      b.innerHTML = icon(name, 20) + (label ? `<span>${label}</span>` : '');
       b.title = title;
       b.setAttribute('aria-label', title);
       b.addEventListener('click', (e) => {
@@ -494,15 +501,15 @@ export class Hud {
       return b;
     };
 
-    this.btnPause = mkBtn('pause', 'pause', 'Pause (Esc)', dock, null, 'Pause');
-    this.btnCamera = mkBtn('camera', 'camera', 'Change camera (C)', dock, null, 'View');
+    this.btnPause = mkBtn('pause', 'pause', 'Pause (Esc)', dock);
+    this.btnCamera = mkBtn('camera', 'camera', 'Change camera (C)', dock);
     // HUD mode, Full / Clean / Photo (conditions.js). In the dock, not the
     // tray: it is the touch control for the mode key, and Photo hides most
     // of the screen, so the way back must stay in sight.
-    this.btnHud = mkBtn('hud', 'hudMode', `HUD mode: Full / Clean / Photo (${keyName('hudMode')})`, dock, null, 'HUD');
+    this.btnHud = mkBtn('hud', 'hudMode', `HUD mode: Full / Clean / Photo (${keyName('hudMode')})`, dock);
     this.btnHud.classList.add('hud-btn-mode');
     this.btnMore = el('button', 'hud-btn');
-    this.btnMore.innerHTML = icon('more', 20) + '<i class="hud-btn-word">More</i>';
+    this.btnMore.innerHTML = icon('more', 20);
     this.btnMore.title = 'More';
     this.btnMore.setAttribute('aria-label', 'More controls');
     this.btnMore.addEventListener('click', (e) => {
@@ -569,6 +576,26 @@ export class Hud {
      */
     this.center = el('div', 'hud-center');
     wrap.appendChild(this.center);
+    /*
+     * The lane starts 30% down the screen, or under the objective when that
+     * reaches lower (--top-b). On a touchscreen the objective stands under
+     * the instrument band, and on an iPad on its side (768 px tall) a
+     * two-line Flight School step ended at 280 px while the lane began at
+     * 230: "TOO SLOW — add power" was printed across the step it belongs to.
+     */
+    const topEl = wrap.querySelector(':scope > .hud-top');
+    if (topEl) {
+      this.syncTopBottom = () => {
+        const r = topEl.getBoundingClientRect();
+        const b = r.height > 2 ? Math.round(r.bottom) : 0;
+        if (b === this._topB) return;
+        this._topB = b;
+        // On the root: the story's lesson card (story/lessons.js) is not inside the HUD and stands under the objective too.
+        document.documentElement.style.setProperty('--top-b', `${b}px`);
+      };
+      if (typeof ResizeObserver !== 'undefined') new ResizeObserver(this.syncTopBottom).observe(topEl);
+      if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', this.syncTopBottom);
+    }
     this.stallWarn = el('div', 'hud-stall', 'STALL — LOWER THE NOSE');
     this.stallWarn.style.display = 'none';
     this.addCallout(this.stallWarn, 1);
@@ -737,7 +764,25 @@ export class Hud {
       }
     }
     layer.classList.remove('is-in-bar', 'is-low');
-    if (!bar) return;
+    if (!bar) {
+      /*
+       * No bar, but a card is up (the debrief, the pause card): the bar is
+       * put away on those, and the notice kept its top-centre place — 96 px
+       * down, which on the "Mission complete!" card is its title and the
+       * medal: "+145 credits" and "Achievement unlocked" were printed across
+       * both. Where the card starts above the notices' lane they go along
+       * the bottom, as on a phone; a card that starts lower (the crash card)
+       * leaves the top free and they stay there.
+       */
+      const scr = document.querySelector('#ui > .menu-layer:not([hidden]) .screen:not([hidden])');
+      if (scr && scr.getBoundingClientRect) {
+        let r = scr.getBoundingClientRect();
+        const H = window.innerHeight || 768;
+        if (r.height >= H - 4 && scr.firstElementChild) r = scr.firstElementChild.getBoundingClientRect();
+        if (r.height > 0 && r.top < 200) layer.classList.add('is-low');
+      }
+      return;
+    }
     const sw = bar.el.querySelector('.switcher');
     const pill = bar.el.querySelector('.credit-pill');
     const a = sw ? sw.getBoundingClientRect().right : bar.r.left;
@@ -858,9 +903,6 @@ export class Hud {
       if (!b) continue;
       b.classList.toggle('is-on', photo);
       b.dataset.mode = this.density;
-      // The dock's word says the mode when it is not the usual one.
-      const w = b.querySelector('.hud-btn-word');
-      if (w) w.textContent = this.density === 'clean' ? 'HUD' : DENSITY_SHORT[this.density];
       b.setAttribute('aria-label', `HUD mode: ${DENSITY_SHORT[this.density]} (${keyName('hudMode')} cycles Full / Clean / Photo)`);
     }
     this.wakeBottom();
@@ -947,7 +989,10 @@ export class Hud {
   words(text) {
     const t = rekey(text);
     const c = this.wrap && this.wrap.classList;
-    return c && c.contains('is-touch') ? (c.contains('is-rotor') ? touchWording(t).replace(/the throttle/g, 'the lever') : touchWording(t)) : t;
+    // The helicopter by its spec, not only by the HUD's class: the class goes on with the first frame, AFTER a
+    // mission has written its first objective — First Light's step 1 said "Slide the throttle up" over a slider called LEVER.
+    const rotor = !!(c && c.contains('is-rotor')) || !!SPEC.rotor;
+    return c && c.contains('is-touch') ? (rotor ? touchWording(t).replace(/the throttle/g, 'the lever') : touchWording(t)) : t;
   }
 
   setTaxi(text, hint) {
@@ -994,61 +1039,17 @@ export class Hud {
     return true;
   }
 
-  /**
-   * ONE VOICE AT A TIME (Clear Air, 2026-11-26). A tip — "your speed is up
-   * there", "this is how you look round" — used to be a card of its own in
-   * the right-hand column, a fourth or fifth thing talking at the start of a
-   * flight. Now it joins the coach line: under the instruction as a second,
-   * quieter line, or alone when there is no instruction. One box, one place
-   * to look. Tips wait their turn (one at a time) and a stale one is dropped.
-   */
-  tip(text, seconds = 8) {
-    if (!text) return false;
-    if (!this.tipQueue) this.tipQueue = [];
-    this.tipQueue.push({ text: String(text), seconds: Math.max(2, Number(seconds) || 8), at: Date.now() });
-    if (this.tipQueue.length > 3) this.tipQueue.shift();
-    return true;
-  }
-
-  /** The tip on show and the ones waiting (for the checks). */
-  tips() {
-    const out = [];
-    if (this.tipNow && Date.now() < this.tipNow.until) out.push(this.tipNow.text);
-    for (const t of this.tipQueue || []) out.push(t.text);
-    return out;
-  }
-
-  /** The tip to show now, if any: the current one until its time is up, then the next still fresh. */
-  currentTip() {
-    const now = Date.now();
-    if (this.tipNow && now < this.tipNow.until) return this.tipNow.text;
-    this.tipNow = null;
-    const q = this.tipQueue || [];
-    while (q.length) {
-      const t = q.shift();
-      if (now - t.at > 30000) continue; // waited too long: it was about a moment that has passed
-      this.tipNow = { text: t.text, until: now + t.seconds * 1000 };
-      return t.text;
-    }
-    return null;
-  }
-
   setCoach(text) {
-    const tip = this.currentTip();
-    if (!text && !tip) {
+    if (!text) {
       if (this.coach.style.display !== 'none') this.coach.style.display = 'none';
       this.lastValues.coach = null;
-      this.lastValues.coachTip = null;
       return;
     }
     // "Press <kbd>I</kbd> to start the engine" names the key you have now — or, on a touchscreen, the ENGINE pad.
-    text = text ? this.words(text) : '';
-    const tipHtml = tip ? this.words(tip) : '';
-    if (this.lastValues.coach !== text || this.lastValues.coachTip !== tipHtml) {
-      this.coach.innerHTML = text + (tipHtml ? `<span class="hud-coach-tip">${tipHtml}</span>` : '');
-      this.coach.classList.toggle('is-tip', !text);
-      this.lastValues.coach = text || null;
-      this.lastValues.coachTip = tipHtml;
+    text = this.words(text);
+    if (this.lastValues.coach !== text) {
+      this.coach.innerHTML = text;
+      this.lastValues.coach = text;
     }
     if (this.coach.style.display === 'none') this.coach.style.display = '';
   }
@@ -1076,9 +1077,6 @@ export class Hud {
     this.wakeBottom();
     for (const t of this.toasts) t.node.remove();
     this.toasts.length = 0;
-    // A tip waiting from the last flight is not about this one.
-    this.tipQueue = [];
-    this.tipNow = null;
     this.setCoach(null);
     this.setTaxi(null);
     this.papiHint.style.display = 'none';
@@ -1884,17 +1882,6 @@ export class Hud {
   setMinimal(on) {
     this.wrap.classList.toggle('is-minimal', !!on);
   }
-  /**
-   * The cockpit view (Clear Air, 2026-11-26): the coach line and the radio
-   * line sat right on the instrument panel — in the A320 over the PFD and
-   * the ND. In the seat they move up into the windscreen (styles/main.css
-   * `.hud.is-seat`), on a screen with room; a phone keeps its own layout.
-   */
-  setSeat(on) {
-    this.wrap.classList.toggle('is-seat', !!on);
-  }
-
-
   setMuted(m) {
     this.btnMute.innerHTML = icon(m ? 'soundOff' : 'soundOn', 20) + `<span>${m ? 'Sound off' : 'Sound on'}</span>`;
     this.btnMute.classList.toggle('is-off', m);
@@ -2084,6 +2071,13 @@ export class Hud {
      */
     const ias = Math.round(rotor ? r.groundKts : r.iasKts);
     /*
+     * Rolling backwards on the ground (pushback, a slope, reverse thrust past
+     * a stop) the big number reads minus: "-4 kt". The owner, 2026-10-17: "it
+     * should say -# kt if im reversing". _rollFwd is physics.js's speed along
+     * the nose, negative going tail-first; the word under it stays positive.
+     */
+    const backKts = !rotor && r.onGround && ac && Number.isFinite(ac._rollFwd) && ac._rollFwd < -0.5 ? Math.round(-ac._rollFwd * 1.943844) : 0;
+    /*
      * The Mach number, for the types built to go past it (the burners'
      * profiles, aircraft/reheat.js, and the B-1B's swing wing): from Mach
      * 0.5, in place of the speed word, to two places — "Mach 1.42 ·
@@ -2093,9 +2087,10 @@ export class Hud {
     const machType = !rotor && !!(SPEC.reheat || (sim && sim.aircraftType && sim.aircraftType.swingWing));
     const mach = machType && ac && ac.mach >= 0.5 ? Math.round(ac.mach * 100) / 100 : 0;
     const still = !!(r.onGround && r.groundKts <= 1.5);
-    if (this.lastValues.ias !== ias || this.lastValues.mach !== mach || this.lastValues.still !== still) {
+    if (this.lastValues.ias !== ias || this.lastValues.mach !== mach || this.lastValues.still !== still || this.lastValues.back !== backKts) {
+      this.lastValues.back = backKts;
       this.lastValues.still = still;
-      this.speedValue.textContent = fmt(ias);
+      this.speedValue.textContent = backKts ? `-${fmt(backKts)}` : fmt(ias);
       this.lastValues.ias = ias;
       this.lastValues.mach = mach;
       let word;

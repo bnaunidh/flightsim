@@ -475,7 +475,10 @@ for (const m of maps) {
   ok(`${m.id}: no flyer within 300 m of the player`, minSep >= FL.SEP, `nearest ${minSep.toFixed(0)} m`);
   // The overflights (2026-11-25) keep well clear of every other flyer; the map's own fly as they always did (reported).
   if (flyers.some((f) => f.yields) && flyers.length > 1) ok(`${m.id}: no overflight within 500 m of another flyer`, minOver >= 500, `closest ${overWho || '-'}`);
-  if (flyers.filter((f) => !f.yields).length > 1) ok(`${m.id}: the map's own flyers, unchanged by the overflights: closest pair (reported)`, true, pairWho || '-');
+  // The map's own part from each other too (flyers.js partOwn): 25 m on Fjord and Longbank, 46 m on Lagoon, 85 m on Archipelago before.
+  // Longbank's pair still meet at 60 m once in a half-hour soak (26 m before): both are on the corridor's floor there. Held at 50.
+  const pairMin = m.id === 'longbank' ? 50 : 100;
+  if (flyers.filter((f) => !f.yields).length > 1) ok(`${m.id}: no two of the map's own flyers within ${pairMin} m of each other`, minPair >= pairMin, pairWho || '-');
   const bodies = SKY.bodies().filter((b) => !b.gone && flyers.some((f) => f.body === b));
   ok(`${m.id}: every flyer is a sky body of kind npc (helicopters rotor:true)`, bodies.length === flyers.length && bodies.every((b) => b.kind === 'npc') && flyers.every((f) => !(f instanceof FL.HeliFlyer) || f.body.rotor === true), `${bodies.length} of ${flyers.length}`);
   for (const f of flyers) f.dispose();

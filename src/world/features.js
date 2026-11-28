@@ -309,36 +309,56 @@ function coastline(isl, bearings = 96) {
 }
 
 /** A closed band between two radii-per-bearing arrays, lying flat at `y`. */
+/** A band round an island: three rings, alpha 1, 1, 0. */
+const BAND_MID = 0.65;
 function bandGeometry(cx, cz, inner, outer, y, uRepeat = 12) {
   const n = inner.length;
   const pos = [];
   const uv = [];
+  const col = [];
   const idx = [];
   for (let b = 0; b <= n; b++) {
     const i = b % n;
     const a = (b / n) * Math.PI * 2;
     const ca = Math.cos(a);
     const sa = Math.sin(a);
+    const mid = inner[i] + (outer[i] - inner[i]) * BAND_MID;
     pos.push(cx + ca * inner[i], y, cz + sa * inner[i]);
     uv.push((b / n) * uRepeat, 0);
+    col.push(1, 1, 1, 1);
+    pos.push(cx + ca * mid, y, cz + sa * mid);
+    uv.push((b / n) * uRepeat, BAND_MID);
+    col.push(1, 1, 1, 1);
     pos.push(cx + ca * outer[i], y, cz + sa * outer[i]);
     uv.push((b / n) * uRepeat, 1);
+    col.push(1, 1, 1, 0);
   }
   for (let b = 0; b < n; b++) {
-    const a = b * 2;
-    idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+    const a = b * 3;
+    idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3);
+    idx.push(a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
   geo.setIndex(idx);
   geo.computeVertexNormals();
   return geo;
 }
 
+/** The daylight the (unlit) reef is told. */
+export function reefLight(weather) {
+  const night = !!(weather && weather.isNight);
+  const sunset = !!(weather && weather.time === 'sunset');
+  const cloud = (weather && weather.cond && weather.cond.cloud) || 0;
+  return (night ? 0.1 : sunset ? 0.42 : 1) * (1 - cloud * 0.35);
+}
+
 /* ------------------------------------------------------------------ */
 
 const _wind = new THREE.Vector3();
+const _reefDusk = new THREE.Color(0xd9a27a);
 
 export class MapFeatures {
   constructor(scene, quality = 'high') {
@@ -716,11 +736,13 @@ export class MapFeatures {
         depthWrite: false,
         side: THREE.DoubleSide,
         toneMapped: true,
+        vertexColors: true,
         // On the sea, behind the beach, like the surf (render/depth-layers.js).
         ...SEA_DEPTH.band,
       });
       const mesh = new THREE.Mesh(geo, mat);
       mesh.name = 'reef';
+      mat.userData.day = mat.color.clone();
       // After the sea (renderOrder 1 and 2 are the swell and the surf).
       mesh.renderOrder = 3;
       this.group.add(mesh);
@@ -1434,6 +1456,19 @@ export class MapFeatures {
 
     for (const c of this.craterLights) {
       c.light.intensity = c.base * (0.18 + dark * 1.5) * (0.85 + Math.sin(this.t * 0.8) * 0.15);
+    }
+
+    if (this.reefMats.length) {
+      const k = reefLight(weather);
+      if (k !== this._reefK) {
+        this._reefK = k;
+        const sunset = weather && weather.time === 'sunset';
+        for (const m of this.reefMats) {
+          m.color.copy(m.userData.day);
+          if (sunset) m.color.lerp(_reefDusk, 0.3);
+          m.color.multiplyScalar(k);
+        }
+      }
     }
 
     // Falling water scrolls downwards.

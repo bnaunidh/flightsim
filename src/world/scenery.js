@@ -9,7 +9,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { qualityRank } from '../aircraft/model-quality.js';
 import { realModelsOn } from '../aircraft/real-models.js';
-import { heightAt, scatter, MAP, ISLANDS, addObstacleAt, getFlat, flatAt, padWeight, AIRPORT, CORRIDOR, CORRIDOR2 } from './terrain.js';
+import { heightAt, scatter, MAP, ISLANDS, addObstacleAt, getFlat, flatAt, padWeight, AIRPORT, CORRIDOR, CORRIDOR2, isPaved } from './terrain.js';
 import { buildingTexture, buildingNightTexture, roofTexture, foamTexture, asphaltTexture, asphaltNormal, hangarTexture, claddingNormal } from '../render/textures.js';
 import { glassMaterial, metalMaterial } from '../render/surfaces.js';
 import { createFishingBoat } from '../fleet/maritime.js';
@@ -390,6 +390,24 @@ export function addTreeSourceLater(mesh, species) {
   treeSources.push([mesh, species]);
 }
 
+export const BEAM_FADE_M = Object.freeze([380, 800]);
+/** 0..1 of the lighthouse beams drawn, the eye `d` m from the tower. */
+export function beamFarFactor(d) {
+  const t = Math.min(1, Math.max(0, (d - BEAM_FADE_M[0]) / (BEAM_FADE_M[1] - BEAM_FADE_M[0])));
+  return t * t * (3 - 2 * t);
+}
+
+/** Metres a tree keeps from pavement. */
+export const TREE_PAVEMENT_CLEAR = 5;
+export function onPavement(x, z, m = TREE_PAVEMENT_CLEAR) {
+  if (isPaved(x, z) || isPaved(x + m, z) || isPaved(x - m, z) || isPaved(x, z + m) || isPaved(x, z - m)) return true;
+  for (const pd of padsOf(MAP)) {
+    const r = (pd.r || 11) + m;
+    if ((pd.x - x) * (pd.x - x) + (pd.z - z) * (pd.z - z) < r * r) return true;
+  }
+  return false;
+}
+
 function addTrees(group, spots, height = 9, mix = [0.7, 0.15, 0.05, 0.1], solid = true, snow = false) {
   const total = mix.reduce((a, b) => a + b, 0) || 1;
   const buckets = [[], [], [], [], [], []];
@@ -399,6 +417,8 @@ function addTrees(group, spots, height = 9, mix = [0.7, 0.15, 0.05, 0.1], solid 
   let lastLive = 0;
   for (let i = 0; i < mix.length; i++) if (mix[i] > 0) lastLive = i;
   for (const s of spots) {
+    // Not through tarmac (Lagoon: an oak on the runway). Dropped, not redrawn: the other trees stay put.
+    if (onPavement(s.x, s.z)) continue;
     // Deterministic from the spot itself, so a given tree is always the same
     // species however many times the world is rebuilt.
     let r = ((Math.sin(s.x * 12.9898 + s.z * 78.233) * 43758.5453) % 1 + 1) % 1;
@@ -1591,7 +1611,7 @@ function buildLighthouse(group, x, z) {
   group.add(g);
   // Solid, up to the top of the cap. It never was.
   addObstacleAt(x, z, 8, 8, y - 1, top - y + H + 8, 'You flew into the lighthouse');
-  return { lamp, beam, beamMat, nightMats: cottage ? cottage.nightMats : [] };
+  return { lamp, beam, beamMat, x, z, nightMats: cottage ? cottage.nightMats : [] };
 }
 
 /**
@@ -1605,18 +1625,26 @@ export function lighthouseSpot(mapDef) {
   return nearestLand(want[0], want[1], 2) || { x: want[0], z: want[1] };
 }
 
+/** Is the delivery strip on the airfield's paving? */
+export function deliveryPadOnPavement() {
+  return [-110, -55, 0, 55, 110].some((dx) => isPaved(DELIVERY_PAD.x + dx, DELIVERY_PAD.z));
+}
+
 function buildDeliveryPad(group) {
   const y = heightAt(DELIVERY_PAD.x, DELIVERY_PAD.z);
   DELIVERY_PAD.y = y;
 
+  // Longbank, Skerries, Sennen: the pad is on the runway, and its strip and target fought the runway. Not drawn there.
+  const onField = deliveryPadOnPavement();
   // A short grass strip with a painted target circle: the drop zone.
   const padMat = new THREE.MeshStandardMaterial({ color: 0x6b6f5c, roughness: 0.95 });
   const geo = new THREE.PlaneGeometry(240, 44);
   geo.rotateX(-Math.PI / 2);
   const pad = new THREE.Mesh(geo, padMat);
+  pad.name = 'delivery-strip';
   pad.position.set(DELIVERY_PAD.x, y + 0.08, DELIVERY_PAD.z);
   pad.receiveShadow = true;
-  group.add(pad);
+  if (!onField) group.add(pad);
 
   const ring = new THREE.Mesh(
     new THREE.RingGeometry(14, 18, 40),
@@ -1624,17 +1652,18 @@ function buildDeliveryPad(group) {
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.set(DELIVERY_PAD.x, y + 0.14, DELIVERY_PAD.z);
-  group.add(ring);
+  ring.name = 'delivery-target';
+  if (!onField) group.add(ring);
   const cross = new THREE.Mesh(
     new THREE.PlaneGeometry(26, 3.5),
     new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.9 })
   );
   cross.rotation.x = -Math.PI / 2;
   cross.position.set(DELIVERY_PAD.x, y + 0.14, DELIVERY_PAD.z);
-  group.add(cross);
+  if (!onField) group.add(cross);
   const cross2 = cross.clone();
   cross2.rotation.z = Math.PI / 2;
-  group.add(cross2);
+  if (!onField) group.add(cross2);
 
   /*
    * The village round the pad.
@@ -1653,6 +1682,7 @@ function buildDeliveryPad(group) {
     const hz = DELIVERY_PAD.z + Math.sin(a) * r;
     // Not on the strip itself, which runs east-west through the pad.
     if (Math.abs(hz - DELIVERY_PAD.z) < 30 && Math.abs(hx - DELIVERY_PAD.x) < 130) continue;
+    if (onPavement(hx, hz, 14)) continue;
     const hy = heightAt(hx, hz);
     if (hy < 2) continue;
     const sz = 0.8 + rnd() * 0.5;
@@ -3859,6 +3889,9 @@ export class Scenery {
    * is nearer. One distance test a frame, against the town's centre.
    */
   lod(viewerPos) {
+    // From inside their reach the beams are a hard-edged wedge across the screen: they fade as the eye comes in.
+    const lh = this.lighthouse;
+    if (lh && lh.beam && viewerPos) this.beamFar = beamFarFactor(Math.hypot(viewerPos.x - lh.x, viewerPos.z - lh.z));
     // The real trees nearest the camera (world/real-trees.js): every frame, cheap unless it moved.
     if (viewerPos) realTreesLod(viewerPos);
     // The woods (world/woods.js): a module of their own, fetched once the world is drawn.
@@ -3906,11 +3939,10 @@ export class Scenery {
     if (L && L.beam) {
       const want = weather.isNight ? 1 : on ? 0.45 : 0;
       this.beamOn += (want - this.beamOn) * Math.min(1, dt * 0.8);
-      L.beam.visible = this.beamOn > 0.01;
-      if (L.beam.visible) {
-        L.beam.rotation.y += dt * 0.9;
-        L.beamMat.opacity = 0.13 * this.beamOn;
-      }
+        const far = this.beamFar == null ? 1 : this.beamFar;
+      L.beam.visible = this.beamOn * far > 0.01;
+      L.beam.rotation.y += dt * 0.9;
+      if (L.beam.visible) L.beamMat.opacity = 0.13 * this.beamOn * far;
     }
     if (this.estate && this.estate.signMat) this.estate.signMat.emissiveIntensity = weather.isNight ? 2.4 : 0.6;
     // Windows light up after dark. Only written when it changes.

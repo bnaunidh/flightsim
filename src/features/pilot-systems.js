@@ -351,6 +351,9 @@ const CSS = `
 .ps-head b.is-on { background: rgba(88,198,255,.16); color: #bfe6ff; }
 .ps-close { border: 0; background: transparent; color: var(--text-dim, #9fb2cc); padding: 2px; cursor: pointer; display: inline-flex; }
 .ps-close .icon { width: 14px; height: 14px; }
+/* A finger: the ✕ was an 18 px target and the calls 40 px (iPad, 2026-11-26). Not on a phone held sideways, where the card has no height to spare. */
+html.is-touch-device .ps-close { min-width: 44px; min-height: 44px; margin: -13px -10px -13px 0; align-items: center; justify-content: center; }
+@media (min-height: 561px) { html.is-touch-device .ps-btn { min-height: 44px; } }
 .ps-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
 .ps-btn { pointer-events: auto; display: flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 6px 8px; border-radius: 9px;
   border: 1px solid rgba(140,180,230,.3); background: rgba(255,255,255,.05); color: inherit; cursor: pointer; text-align: left;
@@ -519,20 +522,6 @@ function updateUi(sim) {
   if (ui.lights.classList.contains('is-shown') !== showLights) ui.lights.classList.toggle('is-shown', showLights);
   if (!on && S.radioOpen) closeRadio();
   const showBtn = on && !ui.touch;
-  /*
-   * Clear Air (2026-11-26): the ATC button is one of the dock's buttons, with
-   * its word under the icon like Pause and View — it used to sit at a fixed
-   * 214 px from the right, and a wider dock (words, the smoke button) ran
-   * under it. Back in the layer if the HUD's dock is not there.
-   */
-  if (showBtn) {
-    const dock = document.querySelector('.hud > .hud-buttons');
-    if (dock && ui.atcBtn.parentNode !== dock) {
-      dock.insertBefore(ui.atcBtn, dock.firstChild);
-      ui.atcBtn.classList.add('in-dock');
-      ui.atcBtn.innerHTML = `${icon('radio', 20)}<i class="hud-btn-word">ATC</i>`;
-    }
-  }
   if (ui.atcBtn.classList.contains('is-shown') !== showBtn) ui.atcBtn.classList.toggle('is-shown', showBtn);
   ui.atcBtn.classList.toggle('is-on', S.radioOpen);
   if (!on) return;

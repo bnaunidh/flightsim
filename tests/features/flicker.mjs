@@ -52,7 +52,7 @@ const ok = (name, pass, detail = '') => {
 };
 
 const FS = await imp('src/render/flash-safety.js');
-const { SEA_DEPTH } = await imp('src/render/depth-layers.js');
+const { SEA_DEPTH, LAND_DEPTH } = await imp('src/render/depth-layers.js');
 const { DEFAULT_SETTINGS, loadSettings } = await imp('src/core/storage.js');
 const THREE = await imp('src/vendor/three.module.js');
 const T = await imp('src/world/terrain.js');
@@ -76,7 +76,9 @@ ok('setReduceFlashing(false) turns it off and (true) back on', FS.setReduceFlash
   // The depth error at range is a step or two of the buffer (float32 vertex
   // maths near depth 1.0 is about one step): three is the least margin.
   ok('the deep sea is pushed back further than the bands, by at least three depth steps', d.polygonOffset && b.polygonOffset && d.polygonOffsetUnits - b.polygonOffsetUnits >= 3, `${d.polygonOffsetUnits} vs ${b.polygonOffsetUnits}`);
-  ok('the bands are pushed back behind the land by at least three depth steps', b.polygonOffsetUnits >= 3, b.polygonOffsetUnits);
+  ok('the bands are pushed back behind the land by at least three depth steps', b.polygonOffsetUnits - LAND_DEPTH.polygonOffsetUnits >= 3, `${b.polygonOffsetUnits} against the land's ${LAND_DEPTH.polygonOffsetUnits}`);
+  // The land is itself behind whatever lies on it (an airfield's shoulders had one step over the grass: the distant airport shimmer).
+  ok('the land is two depth steps behind what lies on it, and slopes are not pushed further', LAND_DEPTH.polygonOffset === true && LAND_DEPTH.polygonOffsetUnits >= 2 && LAND_DEPTH.polygonOffsetFactor === 0, JSON.stringify(LAND_DEPTH));
   ok('and the slope term keeps the order at a grazing angle', d.polygonOffsetFactor > b.polygonOffsetFactor && b.polygonOffsetFactor >= 0, `${d.polygonOffsetFactor} vs ${b.polygonOffsetFactor}`);
   const cam = new THREE.PerspectiveCamera();
   cam.position.set(0, 8400, 0);

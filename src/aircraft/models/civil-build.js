@@ -455,6 +455,7 @@ export class Builder {
     // (thinWhenNear), and a material shared by two discs drawn one after the
     // other keeps the first one's opacity for both.
     const disc = new THREE.Mesh(new THREE.CircleGeometry(radius, 32), blurMaterial(propBlur(blades)));
+    disc.userData.blurDisc = true;
     disc.name = 'propeller disc';
     disc.position.z = 0.01;
     disc.visible = false;
@@ -533,6 +534,7 @@ export class Builder {
       discGeo.computeVertexNormals();
     }
     const disc = new THREE.Mesh(discGeo, blurMaterial(rotorBlur()));
+    disc.userData.blurDisc = true;
     disc.name = 'rotor disc';
     disc.rotation.x = -Math.PI / 2;
     disc.visible = false;
@@ -589,6 +591,7 @@ export class Builder {
       tbat.add(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8).rotateZ(Math.PI / 2), this.m.grey);
       tbat.build(tb);
       const tdisc = new THREE.Mesh(new THREE.CircleGeometry(tail.radius, 24), blurMaterial(tailBlur()));
+      tdisc.userData.blurDisc = true;
       tdisc.name = 'tail rotor disc';
       tdisc.rotation.y = Math.PI / 2;
       tdisc.visible = false;

@@ -1066,7 +1066,8 @@ function update(sim, dt) {
    * (tests/features/story-ch02.browser.js, 2026-11-08: 1.8% of the screen
    * over the fire at full speed).
    */
-  W.fxTime += dt * (FLASH.reduce ? 0.25 : 1);
+  // 0.18 since 2026-11-27: chapter 2's fire measured 0.51% at a quarter (line 0.5%), once the chapter shipped to everyone.
+  W.fxTime += dt * (FLASH.reduce ? 0.18 : 1);
   const night = weather && weather.isNight ? 1 : 0;
   const dusk = weather && weather.time === 'sunset' ? 1 : 0;
 

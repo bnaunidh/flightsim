@@ -610,7 +610,7 @@ async function buildFor(sim, id, cfg) {
   const done = await Promise.race([built, new Promise((res) => setTimeout(res, PIN.buildCapMs))]);
   if (!done) sim.hud && sim.hud.notify('The World Map did not load. Please try again.', 'warn', 4);
   if (!done || !active()) return false;
-  if (sim.menus.applyFree) sim.menus.applyFree(cfg);
+  if (cfg && sim.menus.applyFree) sim.menus.applyFree(cfg);
   return true;
 }
 
@@ -1520,6 +1520,11 @@ registerExtension({
       },
       flyToPin: () => flyToPin(sim),
       flyChosen: (cfg) => flyChosen(sim, cfg),
+      /**
+       * Build the map round the field picked, now, and wait for it (main.js startMode: a free flight started
+       * by anything but the Free Flight screen while the World Map is still waiting to be built).
+       */
+      build: () => buildFor(sim, S.pick, null),
       /** The Dev console's /tp: a field by id, a spot (x, z metres), Nullspire. */
       tpField: (id) => tpField(sim, id),
       tpSpot: (x, z) => tpSpot(sim, x, z),

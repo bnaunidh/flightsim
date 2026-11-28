@@ -148,7 +148,7 @@ export function installHangarShowcase(menus, screen, kit) {
           <button type="button" class="hs-arrow is-next" data-hs-next aria-label="Next aircraft">${icon('chevronRight', 30)}<span class="hs-arrow-tip" aria-hidden="true"></span></button>
           <div class="hs-under">
             <div class="hs-dots" data-hs-dots></div>
-            <p class="hs-hint" data-hs-hint>Drag to spin it · swipe or press ← → for the next one</p>
+            <p class="hs-hint" data-hs-hint>Drag to spin it · swipe<i class="kbd-only"> or press ← →</i> for the next one</p>
           </div>
         </div>
         <aside class="hs-card" data-hs-card aria-live="polite">

@@ -768,6 +768,29 @@ export async function check(sim, r, say = () => {}) {
         `${dep.code} → ${near.code} ${(Math.hypot(near.x - dep.x, near.z - dep.z) / 1000).toFixed(0)} km: radio ${sim.atc.field}, field ${wp.navField().code}; said ${said.join(' | ')}`);
       wp.setDestination(null);
     }
+    /*
+     * The World Map remembered from last time is not built until the first flight ("waiting", Kestrel behind
+     * the menu). EVERY free flight builds it first, not only the Free Flight screen's: a start from anywhere
+     * else (the warnings' flight, a Fun Stuff or Dev start, an event) flew over Kestrel under a menu that said
+     * "World Map" (the owner, 2026-11-27: "world map???").
+     */
+    {
+      const T2 = await import('../../src/world/terrain.js');
+      if (sim.state !== 'menu') sim.quitToMenu();
+      sim.setMap('kestrel');
+      for (let i = 0; i < 100 && T2.MAP.id !== 'kestrel'; i++) await wait(200);
+      await wait(1500);
+      // As a page load leaves it, with the World Map the flight game's own map.
+      sim.gameMap.flight = wp.id;
+      sim.goToOwnMap('flight');
+      const waiting = sim.waitingMap === wp.id && T2.MAP.id === 'kestrel';
+      await sim.startMode('free', { loadingScreen: false, aircraft: 'b737', airborne: true, taxi: false });
+      for (let i = 0; i < 300 && sim.state !== 'flying'; i++) await wait(100);
+      r.ok('world preview: with the World Map waiting to be built, a free flight started from anywhere (not only the Free Flight screen) is on the World Map',
+        waiting && sim.state === 'flying' && T2.MAP.id === wp.id && sim.settings.map === wp.id && !sim.waitingMap,
+        `waiting ${waiting}; flying on ${T2.MAP.id} (${T2.ISLANDS.length} islands), settings ${sim.settings.map}`);
+      sim.quitToMenu();
+    }
     r.ok('world preview: no errors in the console', errors.length === 0, errors.slice(0, 3).join(' | '));
     say(JSON.stringify(tiers));
   } finally {

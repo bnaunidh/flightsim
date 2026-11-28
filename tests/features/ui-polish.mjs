@@ -110,23 +110,57 @@ ok('the front page keeps every destination, on the board or the one Fly button',
 ok('the polish is styles only: no new element, class hook or key in menus.js for it', !/fx-low|deck-/.test(menusJs));
 
 
-/* ---- 8. Clear Air (2026-11-26): the colour roles stay readable, and nothing is under 12 px ---- */
+/* ---- 8. The front page keeps Clear Air; every other screen is v81.4's again (2026-11-27) ---- */
 {
-  const hex = (name) => { const m = rootBlock.match(new RegExp(`${name.replace(/-/g, '\\-')}: (#[0-9a-f]{6})`, 'i')); return m ? m[1] : null; };
+  const hexIn = (block, name) => { const m = block.match(new RegExp(`${name.replace(/-/g, '\\-')}: (#[0-9a-f]{6})`, 'i')); return m ? m[1] : null; };
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; };
   const L = (c) => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
   const ratio = (a, b) => { const x = L(a), y = L(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  // The HUD glass (rgba(10,17,30,0.8)) over the brightest thing behind it, a cloud.
+  // The owner (2026-11-27): "please revert the ui, other than home screen thats decent".
+  ok('v81.4 tokens on :root: the dim text, the red and the glass are as they were',
+    /--text-dim: #9fb2cc;/.test(rootBlock) && /--red: #ff6a5a;/.test(rootBlock) && /--panel: rgba\(12, 20, 34, 0\.72\);/.test(rootBlock)
+    && /--glass: rgba\(10, 17, 30, 0\.6\);/.test(rootBlock) && /--glass-hud: rgba\(10, 17, 30, 0\.78\);/.test(rootBlock));
+  ok('v81.4 type: no global font-weight on html/body, and \'Jost\' is 600 for everything up to 650',
+    !/html, body \{[^}]*font-weight/.test(css) && /font-family: 'Jost';\s*src: url\('\.\.\/assets\/fonts\/jost-600-normal\.woff2'\) format\('woff2'\);\s*font-weight: 100 650;/.test(css));
+  const home = (css.match(/\n\.ui-root\[data-on="main"\] \{[\s\S]*?\n\}/) || [''])[0];
+  const crash = (css.match(/\n\.screen\[data-screen="debrief"\] \{[\s\S]*?\n\}/) || [''])[0];
+  ok('the front page and the crash card alone have the Clear Air tokens and the four-weight family',
+    /--text-dim: #b6c6dc;/.test(home) && /--red: #ff9585;/.test(home) && /--glass: rgba\(10, 17, 30, 0\.76\);/.test(home)
+    && /--font: 'Jost Home'/.test(home) && /font-weight: 500;/.test(home) && /--red: #ff9585;/.test(crash) && /--font: 'Jost Home'/.test(crash), home.slice(0, 80));
+  ok('low quality still gets its solid glass on the front page', /html\.fx-low \.ui-root\[data-on="main"\] \{ --glass: var\(--glass-solid\);/.test(css));
+  // The front page's text colour roles over its glass (rgba(10,17,30,0.8)) on the brightest thing behind it, a cloud.
   const glass = [10, 17, 30].map((c, i) => Math.round(c * 0.8 + [232, 240, 248][i] * 0.2));
-  const roles = ['--ink-1', '--ink-2', '--sky-ink', '--go', '--attn', '--danger', '--text-dim', '--red'];
-  const low = roles.map((r) => [r, hex(r)]).filter(([, h]) => !h || ratio(rgb(h), glass) < 4.5);
-  ok('Clear Air: every text colour role is at least 4.5:1 on the HUD glass over a bright cloud', low.length === 0,
-    low.map(([r, h]) => `${r} ${h || 'missing'}`).join(', ') || roles.map((r) => `${r} ${ratio(rgb(hex(r)), glass).toFixed(1)}`).join(' · '));
-  ok('Clear Air: text on the sky fill is the dark ink (white on sky would be 1.9:1)', ratio(rgb(hex('--on-sky')), rgb(hex('--sky'))) >= 7);
-  const sys = css.slice(css.lastIndexOf('Clear Air — the system layer'));
-  const small = [...sys.matchAll(/font-size: (\d+(?:\.\d+)?)px/g)].map((m) => +m[1]).filter((v) => v < 12);
-  ok('Clear Air: the system layer sets nothing under 12 px', sys.length > 100 && small.length === 0, small.join(', '));
+  const roles = [['--ink-1', rootBlock], ['--ink-2', rootBlock], ['--sky-ink', rootBlock], ['--go', rootBlock], ['--attn', rootBlock], ['--danger', rootBlock], ['--text-dim', home], ['--red', home]];
+  const low = roles.map(([r, blk]) => [r, hexIn(blk, r)]).filter(([, h]) => !h || ratio(rgb(h), glass) < 4.5);
+  ok('the front page: every text colour role is at least 4.5:1 on its glass over a bright cloud', low.length === 0, low.map(([r, h]) => `${r} ${h || 'missing'}`).join(', '));
+  const kept = css.slice(css.lastIndexOf('What is left of "Clear Air"'));
+  const small = [...kept.matchAll(/font-size: (\d+(?:\.\d+)?)px/g)].map((m) => +m[1]).filter((v) => v < 12);
+  ok('the front page\'s own rules set nothing under 12 px', kept.length > 100 && small.length === 0, small.join(', '));
+  // The redesign's in-flight hooks are gone from the stylesheet and the scripts.
+  const gone = ['hud-btn-word', 'tp-state', 'fc-in-pause', 'hud-coach-tip', 'sw-track', 'set-more', 'in-dock', 'is-seat'];
+  const src = ['src/ui/hud.js', 'src/ui/menus.js', 'src/ui/touch.js', 'src/features/fun/ui.js', 'src/features/pilot-systems.js', 'src/features/hud-readouts.js', 'src/features/emergency-scene/city.js'].map(read).join('\n');
+  const still = gone.filter((g) => css.includes(g) || src.includes(g));
+  ok('the redesign\'s HUD, dock, pause and Settings hooks are gone', still.length === 0, still.join(', '));
+  ok('Settings is the five tabs of v81.4, with no Comic effects switch',
+    ['flight', 'sound', 'graphics', 'controls', 'access'].every((t) => menusJs.includes(`data-tab="${t}"`)) && !/data-tab="(display|advanced)"/.test(menusJs) && !/data-set="comicEffects"/.test(menusJs));
+  ok('the crash card is kept: one main action, the way out last, the rescue line', /is-way-out/.test(menusJs) && /\.debrief-card \.pause-actions > button\.is-way-out/.test(css) && /debrief-rescue/.test(read('src/features/emergency-scene/city.js')));
+  ok('the front page keeps its first-run card, the Play / Yours board and "credits"', /data-start-here/.test(menusJs) && /board-group/.test(menusJs) && /credit-word/.test(menusJs)
+    && /\.ui-root:not\(\[data-on="main"\]\) \.credit-pill \.credit-word \{ display: none; \}/.test(css));
+}
+
+/* The boat's rudder bar starts past her wheel on a tablet (the wheel is 14-222; the bar began at 168, 54 px under it). */
+{
+  const css = read('styles/main.css');
+  const m = /@media \(min-width: 761px\) and \(min-height: 461px\) \{\s*\.hud\.is-touch\.is-boat \.touch-rudder \{ left: (\d+)px;/.exec(css);
+  const wheel = /\.touch-stick\.is-wheel \{ width: (\d+)px;/.exec(css);
+  ok('touch: on a tablet the boat\'s rudder bar starts past the end of the wheel', !!m && !!wheel && +m[1] >= 14 + +wheel[1] + 6, m && wheel ? `bar from ${m[1]}, wheel to ${14 + +wheel[1]}` : 'rule not found');
+}
+
+/* A record's date is the player's own day, not Greenwich's (an evening flight in California was dated tomorrow on the leaderboard). */
+{
+  const utc = ['src/core/storage.js', 'src/game/progression.js', 'src/ui/touchdown.js'].filter((f) => /date: new Date\(\)\.toISOString\(\)/.test(read(f)));
+  ok('records are dated with the local day, not the UTC one', utc.length === 0, utc.join(', '));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

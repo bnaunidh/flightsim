@@ -428,7 +428,7 @@ export function award(p, { kind, score = 0, crashed = false, difficulty = 'norma
   p.credits += earned;
   p.earned += earned;
   // The leaderboard: your five best, ever.
-  p.best.push({ label: label || kind, score: Math.round(score), credits: earned, date: new Date().toISOString().slice(0, 10) });
+  p.best.push({ label: label || kind, score: Math.round(score), credits: earned, date: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()) });
   p.best.sort((a, b) => b.score - a.score);
   p.best = p.best.slice(0, 5);
   save(p);

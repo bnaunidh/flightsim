@@ -153,8 +153,7 @@ const CSS = `
  * y762, door 755-798, radio from 788). It goes above the coach line.
  */
 @media (min-width: 621px) and (max-width: 900px) and (min-height: 760px) {
-  /* +34 px (Clear Air, 2026-11-26): the coach line is 18 px on a touch screen now and can take two lines. */
-  html.is-touch-device .of-root:not(.of-walk) .of-prompt { bottom: max(504px, calc(var(--bl-h, 0px) + 354px)); }
+  html.is-touch-device .of-root:not(.of-walk) .of-prompt { bottom: max(470px, calc(var(--bl-h, 0px) + 320px)); }
 }
 /*
  * A phone (or a small tablet) on its side, in the aeroplane: the rule at the

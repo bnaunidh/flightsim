@@ -1244,7 +1244,7 @@ export class CameraRig {
       this.chasePos.addScaledVector(this.chaseVel, CHASE_LEAD);
       }
       // Never clip through the ground.
-      const gh = heightAt(this.chasePos.x, this.chasePos.z) + 2.2;
+      const gh = surfaceAt(this.chasePos.x, this.chasePos.z) + 2.2;
       if (this.chasePos.y < gh) {
         this.chasePos.y = gh;
         this.chaseVel.y = Math.max(0, this.chaseVel.y);
@@ -1312,7 +1312,8 @@ export class CameraRig {
         aimO.y + (6 + Math.sin(this.t * 0.2) * 2) * k,
         aimO.z + Math.sin(this.orbitAngle) * d
       );
-      const gh = heightAt(cam.position.x, cam.position.z) + 2.5;
+      // The ground or the sea's surface (a sinking wreck took the lens under).
+      const gh = surfaceAt(cam.position.x, cam.position.z) + 2.5;
       if (cam.position.y < gh) cam.position.y = gh;
       cam.lookAt(aimO);
       cam.fov = lerp(cam.fov, 58, clamp(dt * 3, 0, 1));
@@ -1352,7 +1353,7 @@ export class CameraRig {
       // the offset is rotated by the aircraft's full orientation, so a low
       // bank/pitch/roll (a hovering helicopter, a steep turn near a hill, a
       // crash tumble) can otherwise put the camera below the terrain.
-      const gh = heightAt(cam.position.x, cam.position.z) + 2.2;
+      const gh = surfaceAt(cam.position.x, cam.position.z) + 2.2;
       if (cam.position.y < gh) cam.position.y = gh;
       const aim = this._tmp2.copy(this.aimAt(ac, crashU));
       cam.lookAt(aim);

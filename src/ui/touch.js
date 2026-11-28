@@ -566,7 +566,8 @@ export class TouchControls {
      */
     this.dropPad = tap('DROP', 'drop');
     this.dropPad.hidden = true;
-    tap(icon('camera', 18), 'camera');
+    // An icon with no word on it: named for a screen reader (it was the one button on the screen with no name at all).
+    tap(icon('camera', 18), 'camera').setAttribute('aria-label', 'Change view');
     this.pads = pads;
   }
 
@@ -974,19 +975,8 @@ export class TouchControls {
      */
     if (this.enginePad) {
       const running = !!ac.engineOn;
-      /*
-       * Clear Air (2026-11-26): one name everywhere. The coach says "Tap
-       * ENGINE", so the pad says ENGINE, and under it what the engine is
-       * doing — on or off — the way GEAR says down and FLAPS its notch. It
-       * was START / STOP: the sentence and the button never matched, and a
-       * lit STOP in the air read as "tap me".
-       */
-      const state = running ? 'on' : 'off';
-      if (this.enginePad.dataset.state !== state) {
-        this.enginePad.dataset.state = state;
-        this.enginePad.innerHTML = `ENGINE<small class="tp-state">${state}</small>`;
-        this.enginePad.setAttribute('aria-label', `Engine ${state}`);
-      }
+      const label = running ? 'STOP' : 'START';
+      if (this.enginePad.textContent !== label) this.enginePad.textContent = label;
       this.enginePad.classList.toggle('is-on', running);
       /*
        * In a helicopter in the air the pad is greyed out. On a phone it sits
@@ -1031,36 +1021,10 @@ export class TouchControls {
         }
       }
     }
-    /*
-     * The pad the coach line is talking about ("Tap ENGINE to start the
-     * engine", "Tap GEAR before you land") wears an amber ring until the line
-     * changes: the sentence and the button point at each other.
-     */
-    const said = (sim && sim.hud && sim.hud.lastValues && sim.hud.lastValues.coach) || '';
-    if (said !== this._nextSaid) {
-      this._nextSaid = said;
-      const named = (word) => new RegExp(`\\b(?:Tap|tap|hold|Hold) ${word}\\b`).test(said);
-      for (const [pad, word] of [[this.enginePad, 'ENGINE'], [this.gearPad, 'GEAR'], [this.flapPad, 'FLAPS'], [this.brakePad, 'BRAKES']]) {
-        if (pad) pad.classList.toggle('is-next', named(word));
-      }
-    }
-    if (this.gearPad) {
-      const g = ac.gearDown ? 'down' : 'up';
-      if (this.gearPad.dataset.state !== g) {
-        this.gearPad.dataset.state = g;
-        this.gearPad.innerHTML = `GEAR<small class="tp-state">${g}</small>`;
-        this.gearPad.setAttribute('aria-label', `Gear ${g}`);
-      }
-      this.gearPad.classList.toggle('is-on', ac.gearDown);
-    }
+    if (this.gearPad) this.gearPad.classList.toggle('is-on', ac.gearDown);
     if (this.flapPad) {
       const step = ac.flapStep || 0;
-      const f = String(step);
-      if (this.flapPad.dataset.state !== f) {
-        this.flapPad.dataset.state = f;
-        this.flapPad.innerHTML = `FLAPS<small class="tp-state">${step ? step : 'up'}</small>`;
-        this.flapPad.setAttribute('aria-label', step ? `Flaps ${step}` : 'Flaps up');
-      }
+      this.flapPad.textContent = step ? `FLAPS ${step}` : 'FLAPS';
       this.flapPad.classList.toggle('is-on', step > 0);
     }
     /*

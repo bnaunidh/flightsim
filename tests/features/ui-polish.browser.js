@@ -153,6 +153,35 @@ export async function check(sim, r, say = () => {}) {
     const anim = getComputedStyle(main).animationName;
     const reduce = html.classList.contains('reduce-motion') || (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
     r.ok('deck: a screen arrives with the short fade (none under Reduce motion)', reduce ? anim === 'none' : anim === 'screenIn', `${anim}, reduce ${reduce}`);
+
+    // A notice that arrives on a card (the bar is put away there) is not printed across the card:
+    // "+145 credits" and "Achievement unlocked" stood on "Mission complete!" and the medal.
+    {
+      menus.showDebrief({ title: 'Mission complete!', kind: 'good', body: '<p>Mission complete. Try it again for a better score.</p>', actions: [{ label: 'Fly again', onClick() {} }, { label: 'Missions', onClick() {} }, { label: 'Main menu', onClick() {} }] });
+      sim.hud.notify('+145 credits · 145 total', 'good', 2);
+      await new Promise((res) => setTimeout(res, 120));
+      const toast = [...document.querySelectorAll('.hud-toasts .hud-toast')].find((n) => /145 credits/.test(n.textContent));
+      const card = menus.screens.debrief.querySelector('.debrief-card') || menus.screens.debrief;
+      const t = toast ? toast.getBoundingClientRect() : null;
+      const c = card.getBoundingClientRect();
+      const over = !!t && t.bottom > c.top + 1 && t.top < c.bottom - 1 && t.right > c.left + 1 && t.left < c.right - 1;
+      r.ok('deck: a notice on the "Mission complete!" card is not printed across the card', !!t && t.height > 4 && !over && t.bottom <= innerHeight + 1,
+        t ? `notice ${Math.round(t.top)}-${Math.round(t.bottom)}, card ${Math.round(c.top)}-${Math.round(c.bottom)} of ${innerHeight}` : 'no notice shown');
+      if (toast) toast.remove();
+      menus.show('main');
+      // ...and one that was already up when the card arrived is moved for it.
+      sim.hud.notify('+180 credits · 180 total', 'good', 2);
+      await new Promise((res) => setTimeout(res, 60));
+      menus.showDebrief({ title: 'Flight school complete!', kind: 'good', body: '<p>You are cleared for solo flight.</p>', actions: [{ label: 'Fly again', onClick() {} }, { label: 'Missions', onClick() {} }, { label: 'Main menu', onClick() {} }] });
+      await new Promise((res) => setTimeout(res, 120));
+      const t2n = [...document.querySelectorAll('.hud-toasts .hud-toast')].find((n) => /180 credits/.test(n.textContent));
+      const t2 = t2n ? t2n.getBoundingClientRect() : null;
+      const c2 = (menus.screens.debrief.querySelector('.debrief-card') || menus.screens.debrief).getBoundingClientRect();
+      const over2 = !!t2 && t2.bottom > c2.top + 1 && t2.top < c2.bottom - 1 && t2.right > c2.left + 1 && t2.left < c2.right - 1;
+      r.ok('deck: a notice already showing when the card arrives is moved clear of it', !!t2 && !over2, t2 ? `notice ${Math.round(t2.top)}-${Math.round(t2.bottom)}, card ${Math.round(c2.top)}-${Math.round(c2.bottom)}` : 'no notice shown');
+      if (t2n) t2n.remove();
+      menus.show('main');
+    }
   } finally {
     html.classList.toggle('fx-low', wasLow);
     if (screen0 && screen0 !== 'main' && menus.screens[screen0]) menus.show(screen0);

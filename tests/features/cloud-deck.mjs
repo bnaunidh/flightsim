@@ -109,6 +109,10 @@ for (const [id, c, st] of skies) {
   const frag = src.slice(src.indexOf('const sheetFrag'), src.indexOf('const _white'));
   const body = (s) => s.replace(/\s+/g, ' ');
   const a = body(frag);
+  // From under or beside, a sheet's outline is the big field's (no billows) and its edge wide: unrelated ragged outlines a few pixels apart were a comb.
+  ok('seen on a low ray the billows do not shape a sheet\'s outline, and its edge is wider (no combed sides)',
+    D.GRAZE && D.GRAZE[0] < D.GRAZE[1] && D.GRAZE[1] <= 0.35 && D.GRAZE_KEEP <= 0.3 && D.GRAZE_EDGE >= 3
+      && a.includes('float graze = smoothstep(') && a.includes(', 1.0, graze); vec2 sh') && a.includes('1.0, graze), vec2(v));'));
   ok('the shader is deckShape: the same inner, top and density', a.includes('float top = 1.0 - inner * inner * 0.18 - b * 0.08;') && /const top = 1 - inner \* inner \* 0\.18 - b \* 0\.08;/.test(src) && a.includes('(v - (1.0 - uShape.x))'));
   ok('...the same height curve (the vertex half)', /vThr = 1\.0 - uShape\.x \* \(uShape\.y \+ \(1\.0 - uShape\.y\) \* s\)/.test(src) && /const thr = 1 - deck \* \(foot \+ \(1 - foot\) \* sstep\(0, 1, k\)\);/.test(src) && /vRho = 0\.34 \+ 0\.66 \* iK;/.test(src) && /\(0\.34 \+ 0\.66 \* clamp\(k, 0, 1\)\)/.test(src));
   ok('...reading the very arrays the CPU reads', F.macroTex.image.data === F.macro && F.detailTex.image.data === F.detail && /uMacro: \{ value: this\.field\.macroTex \}/.test(src) && /uDetail: \{ value: this\.field\.detailTex \}/.test(src));

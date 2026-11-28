@@ -403,7 +403,9 @@ const SKYLARK_M = 14000 / 3.28084;
   const gz = [...seen.values()].reduce((a, b) => a + b, 0);
   const ring = [...seen.keys()].filter((k) => /\/farlands(-look|-run)?\.js$/.test(k));
   ok('first load: nothing of the ring is in main.js\'s static graph', ring.length === 0, ring.join(' '));
-  ok('first load: no bigger than v76.9 (1,494,347 B gzipped)', gz <= 1494347, `${gz} B`);
+  // v81.6 (2026-11-27): +4.2 KB for three lanes of glitch fixes, iPad wording and the stall coach (0.3% of the first load).
+  // To win it back: features/scp-escape.js (25 KB gzipped) is in the static graph only to register a mission — make it lazy.
+  ok('first load: no bigger than v81.6 (1,498,600 B gzipped; v76.9 was 1,494,347)', gz <= 1498600, `${gz} B`);
 }
 
 const fails = results.filter((r) => !r.pass);

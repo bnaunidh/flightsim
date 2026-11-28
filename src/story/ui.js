@@ -26,6 +26,11 @@ import { portrait } from './portraits.js';
 import * as Save from './save.js';
 import { D, newGame, continueGame, replayChapter, setSkipCinematics, setDifficulty, retryFromCheckpoint, restartChapter, quitToStory } from './director.js';
 import { extLayer } from '../game/extensions.js';
+import { touchWording } from '../ui/touch-words.js';
+
+/** A tablet or a phone: no space bar to hold, and the briefing's lines name the pads (ui/touch-words.js). */
+const onTouch = () => typeof document !== 'undefined' && document.documentElement.classList.contains('is-touch-device');
+const briefCount = (left) => (onTouch() ? `Tap GO · starts on its own in ${left} s` : `Hold SPACE to skip · starts on its own in ${left} s`);
 
 const NEW_RIBBON_DAYS = 7;
 
@@ -102,6 +107,7 @@ const CSS = /* css */ `
 .sz-pset { display: flex; flex-wrap: wrap; gap: 10px 16px; font-size: 14px; color: var(--text-dim); align-items: center; min-height: 44px; }
 .sz-pset select { font: inherit; min-height: 44px; background: var(--panel-solid); color: var(--text); border: 1px solid var(--panel-line); border-radius: 6px; padding: 3px 6px; }
 .sz-pset input { width: 22px; height: 22px; }
+html.is-touch-device .sz-pset select { font-size: 16px; }
 .sz-pmap { margin-top: 10px; display: none; gap: 12px; grid-template-columns: 180px 1fr; align-items: start; }
 .sz-pmap.on { display: grid; }
 .sz-pmap canvas { width: 180px; height: 180px; border-radius: 10px; border: 1px solid var(--panel-line); display: block; }
@@ -316,7 +322,8 @@ export function installStoryUi(sim) {
       const done = !!(st && st.done);
       const offered = chapterOffered(c);
       // In Dev mode a dev-only chapter is selectable whatever the save's pointer says: the owner tests each on its own.
-      const open = offered && (done || c.n <= Math.max(1, reached) || (c.dev && devOn()));
+      // Dev mode (the owner's workbench) opens every shipped chapter, whatever the save says; players unlock them in order.
+      const open = offered && (done || c.n <= Math.max(1, reached) || devOn());
       const locked = !open;
       const cls = locked ? 'is-locked' : done ? 'is-done' : 'is-next';
       const n = c.epilogue ? 'Epilogue' : `Chapter ${c.n}`;
@@ -444,15 +451,16 @@ export function installStoryUi(sim) {
     brief.querySelector('[data-brief-meta]').textContent = `Chapter ${ch.n} of ${STORY_CHAPTER_COUNT} · ${ch.place} · ${ch.when}`;
     brief.querySelector('[data-brief-title]').textContent = ch.title;
     brief.querySelector('[data-brief-line]').textContent = b.line || ch.blurb;
-    brief.querySelector('[data-brief-bullets]').innerHTML = (b.bullets || []).map((t) => `<li>${esc(t)}</li>`).join('');
+    brief.querySelector('[data-brief-bullets]').innerHTML = (b.bullets || []).map((t) => `<li>${esc(onTouch() ? touchWording(t) : t)}</li>`).join('');
     drawRouteMap(brief.querySelector('[data-brief-map]'), ch, b.route || [], null);
     briefGo = onGo;
     menus.show('story-briefing');
     const started = Date.now();
     const count = brief.querySelector('[data-brief-count]');
+    count.textContent = briefCount(20);
     const tick = () => {
       const left = Math.max(0, 20 - Math.round((Date.now() - started) / 1000));
-      count.textContent = `Hold SPACE to skip · starts on its own in ${left} s`;
+      count.textContent = briefCount(left);
       if (left <= 0) fireGo();
       else U.briefTimer = setTimeout(tick, 1000);
     };

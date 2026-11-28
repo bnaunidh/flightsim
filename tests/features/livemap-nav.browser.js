@@ -94,6 +94,15 @@ export async function check(sim, r, say) {
     /* ---- GO TO, + ROUTE ---- */
     const fix = LM.places().fixes[0];
     const input = q('.lm [data-lm-input]');
+    // On a tablet the GO TO box is 16 px text (iPad Safari zooms the whole page into anything smaller, and stays zoomed) and 44 px tall.
+    {
+      const de = document.documentElement;
+      const had = de.classList.contains('is-touch-device');
+      de.classList.add('is-touch-device');
+      const cs = input ? getComputedStyle(input) : null;
+      r.ok('livemap nav: the GO TO box is 16 px text and a 44 px target on a touch device', !!cs && parseFloat(cs.fontSize) >= 16 && parseFloat(cs.minHeight) >= 44, cs ? `${cs.fontSize}, min-height ${cs.minHeight}` : 'no box');
+      if (!had) de.classList.remove('is-touch-device');
+    }
     const form = q('.lm [data-lm-form]');
     input.value = fix.name.toLowerCase();
     form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));

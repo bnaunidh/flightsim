@@ -30,6 +30,12 @@
  * a second before, 0.10% after.
  */
 export const SEA_DEPTH = {
-  deep: { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 8 },
-  band: { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 },
+  deep: { polygonOffset: true, polygonOffsetFactor: 2, polygonOffsetUnits: 10 },
+  band: { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 6 },
 };
+
+/**
+ * The land, two depth steps behind where it is, so what lies on it (an airfield's shoulders had ONE step over the
+ * grass: the distant airport shimmer) beats it at any range. The sea's layers went back by the same two.
+ */
+export const LAND_DEPTH = { polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: 2 };

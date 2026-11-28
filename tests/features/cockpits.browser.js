@@ -113,6 +113,12 @@ export async function check(sim, r, say) {
       sim.step(0.1);
       const chaseDepth = sim.navGuide.left.mat.depthTest || sim.navGuide.right.mat.depthTest;
       r.ok('cockpits: the guidance rails are hidden by the cockpit from the seat, and glow over everything outside it', seatDepth === true && chaseDepth === false, `seat ${seatDepth} / chase ${chaseDepth}`);
+      // ...and they start at this aeroplane's own wingtips (5.1 m out on a 747 is inside the wing root: two stripes across the fuselage).
+      const NG = await import('../../src/game/navguide.js');
+      const TY = await import('../../src/aircraft/types.js');
+      const half = (id) => NG.railHalfSpan(TY.AIRCRAFT.find((t) => t.id === id));
+      r.ok('cockpits: the guidance rails start at the wingtips of whatever is flown', half('b747') > 30 && half('skylark') >= 5.1 && half('skylark') < 7 && half('bell407') === half(null)
+        && (await (async () => { await sim.startMode('free', { aircraft: 'b747', time: 'day', condition: 'clear', windSpeedKts: 0 }); sim.step(0.2); return Math.abs(sim.navGuide.halfSpan - half('b747')) < 1e-6; })()), `747 ${half('b747').toFixed(1)} m, Skylark ${half('skylark').toFixed(1)} m, Bell ${half('bell407')} m, flying ${sim.navGuide.halfSpan.toFixed(1)} m`);
     }
     const mine = errors.filter((e) => /cockpit|display|flightdeck|deck-skin|kit\.js|jet\.js|heli\.js/i.test(e));
     r.ok('cockpits: no console error from the cockpits', mine.length === 0, mine.slice(0, 3).join(' | '));

@@ -77,6 +77,8 @@ T.applyMap('kestrel');
   const { VERT, FRAG } = O.OCEAN_SHADERS;
   ok('shader: fog is three\'s own', VERT.includes('#include <fog_vertex>') && FRAG.includes('#include <fog_fragment>') && FRAG.includes('#include <fog_pars_fragment>'));
   ok('shader: colour space is the dome\'s', FRAG.includes('#include <colorspace_fragment>') && !FRAG.includes('tonemapping_fragment'));
+  // The surf's bands belong to the beach's last metres: over a sandbank a few metres down they were rings, a target on the sea (Longbank).
+  ok('shader: the surf bands fade out with depth (no rings over a sandbank)', /float surfEdge = smoothstep\(3\.5, 1\.2, depth\)/.test(FRAG) && /0\.45 \* surfEdge \* sin\(depth/.test(FRAG) && /mix\(0\.35, 1\.0, surfEdge\)/.test(FRAG));
   ok('shader: waves are in world metres, not UVs', FRAG.includes('vWorld.xz') && !FRAG.includes('vUv'));
   ok('shader: lightning is not added to the sea', !/uFlash/.test(FRAG));
   // The fine octave, the foam taps — and since the realism pass the cloud-shadow taps (clouds.js CLOUD_SHADE_GLSL) — are all behind WATER_DETAIL.

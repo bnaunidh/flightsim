@@ -60,6 +60,18 @@ export async function check(sim, r, say) {
     run(0.5);
     if (sim.minimap && !sim.minimap.visible) sim.minimap.toggle(true);
 
+    // Before the big map has ever been asked for: the minimap must already
+    // take a tap (its rule was in a stylesheet that only went in with the
+    // first open, so on a tablet -- no M, no 5 -- a tap fell through it).
+    {
+      const mm = sim.minimap.el;
+      const b = mm.getBoundingClientRect();
+      const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
+      r.ok('livemap: the minimap takes a tap from the start, not only once the map has been opened by key',
+        getComputedStyle(mm).pointerEvents === 'auto' && !!hit && (hit === mm || mm.contains(hit)),
+        `pointer-events ${getComputedStyle(mm).pointerEvents}, under the finger: ${hit ? hit.tagName + '.' + hit.className : 'nothing'}`);
+    }
+
     /* ---- 5 opens it, and nothing pauses ---- */
     tap('Digit5');
     run(1 / 60);

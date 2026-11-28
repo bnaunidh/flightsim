@@ -416,6 +416,59 @@ function ok(name, pass, detail = '') {
 
 /* ------------------------------------------------------------------ */
 
+/* Nothing of an airfield is drawn twice in one place. The Code F turn pads overlapped each other in a 15 m square at
+   every corner of a hub's runway; a crosswind runway lay over the main one 5 mm under it (Nunatak: across its threshold). */
+{
+  const THREE = await import(src + 'vendor/three.module.js');
+  const bad = [];
+  let pads = 0;
+  for (const map of MAPS) {
+    Terrain.applyMap(map);
+    const lay = LAY.airportLayout();
+    const tp = (lay.pavement || []).filter((p) => p.kind === 'turnpad');
+    pads += tp.length;
+    for (let i = 0; i < tp.length; i++) for (let j = 0; j < i; j++) {
+      const w = Math.min(tp[i].x1, tp[j].x1) - Math.max(tp[i].x0, tp[j].x0);
+      const h = Math.min(tp[i].z1, tp[j].z1) - Math.max(tp[i].z0, tp[j].z0);
+      if (w > 1.5 && h > 1.5) bad.push(`${map.id}: ${w.toFixed(1)} x ${h.toFixed(1)} m`);
+    }
+  }
+  ok('no two turn pads of a runway overlap (the same paving drawn twice flickered)', bad.length === 0 && pads > 0, bad.slice(0, 4).join('; ') || `${pads} pads`);
+  // A taxiway is not paved again under a runway it crosses (5 mm under the runway's own surface, the two swapped in patches).
+  {
+    const pieces = AP.rectsMinus([{ x0: -100, x1: 100, z0: -12, z1: 12 }, { x0: 300, x1: 320, z0: 0, z1: 5 }], [{ x0: -15, x1: 15, z0: -300, z1: 300 }]);
+    const area = pieces.reduce((a, r) => a + (r.x1 - r.x0) * (r.z1 - r.z0), 0);
+    const inHole = pieces.some((r) => Math.min(r.x1, 15) - Math.max(r.x0, -15) > 0.01 && r.z1 > r.z0);
+    ok('paving is cut out from under a runway: what is left is the same area less the crossing, and none of it under the runway', pieces.length === 3 && Math.abs(area - (200 * 24 - 30 * 24 + 100)) < 1e-6 && !inHole, `${pieces.length} pieces, ${area} m2`);
+  }
+  // A crosswind runway 600 m long and 24 m wide crossing a main runway 30 m wide at its own z = +100.
+  const g = new THREE.PlaneGeometry(24, 600, 1, 3);
+  g.rotateX(-Math.PI / 2);
+  const cut = AP.cutUnderMain(g, { cx: 50, cz: 100, length: 600, halfWidth: 12 }, 0, { cx: 0, cz: 0, length: 2000, halfWidth: 15 });
+  const p = g.attributes.position;
+  let under = 0;
+  for (let t = 0; t < g.index.count; t += 3) {
+    const zs = [0, 1, 2].map((k) => p.getZ(g.index.getX(t + k)) + 100);
+    if (Math.min(...zs) < 14.9 && Math.max(...zs) > -14.9) under++;
+  }
+  const g2 = new THREE.PlaneGeometry(24, 600, 1, 3);
+  g2.rotateX(-Math.PI / 2);
+  const none = AP.cutUnderMain(g2, { cx: 50, cz: 900, length: 600, halfWidth: 12 }, 0, { cx: 0, cz: 0, length: 2000, halfWidth: 15 });
+  ok('a crosswind runway is not drawn under the main one where they cross, and one that does not cross is left whole', Math.abs(cut - 30) < 1e-6 && under === 0 && g.index.count === 12 && none === 0 && g2.index.count === 18,
+    `${cut} m cut, ${under} triangles left under the main runway`);
+}
+
+/* The runway's paint is a worn white: at 236 it clipped to pure white in sun and in shade, and a white aeroplane standing
+   on the "09" (and its shadow) could not be told from it. White still, not grey; and the digits are the same paint. */
+{
+  const TX = await import(src + 'render/textures.js');
+  const m = /rgba\((\d+),(\d+),(\d+),/.exec(TX.RUNWAY_PAINT || '');
+  const rgb = m ? m.slice(1, 4).map(Number) : [];
+  const apSrc = (await import('node:fs')).readFileSync(new URL('../../src/world/airport.js', import.meta.url), 'utf8');
+  ok('the runway paint is a worn white (190-215, near neutral), and the designators use the same paint', rgb.length === 3 && Math.min(...rgb) >= 190 && Math.max(...rgb) <= 215 && Math.max(...rgb) - Math.min(...rgb) <= 12
+    && /ctx\.fillStyle = RUNWAY_PAINT;/.test(apSrc), TX.RUNWAY_PAINT);
+}
+
 const failed = results.filter((r) => !r.pass);
 for (const r of results) console.log(`${r.pass ? 'PASS' : 'FAIL'}  ${r.name}${r.detail ? `  — ${r.detail}` : ''}`);
 console.log(`\n${results.length - failed.length}/${results.length} passed`);

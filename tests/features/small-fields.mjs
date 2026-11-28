@@ -58,6 +58,29 @@ for (const a of D.airports) {
   if (a.kind === 'ga') ok(`${a.id}: an AFIS room, not a tower`, !tower || tower.h <= 9, tower ? tower.h : 'none');
   const hi = OS.buildField(a, 'high');
   const lo = OS.buildField(a, 'low');
+  /* Nothing flat of a far field lies under its runway: the shoulder and the paving are one mesh at one depth layer a few
+     centimetres under it, and from the air they swapped with it (a wedge of shoulder through the runway: the owner's shot). */
+  {
+    const field = hi.children.find((o) => o.name === 'field');
+    const rw = hi.children.find((o) => o.name === 'runway');
+    const rough = a.surface === 'grass' || a.surface === 'gravel';
+    let under = 0;
+    if (field && !rough) {
+      const p = field.geometry.attributes.position;
+      const ix = field.geometry.index;
+      const n = ix ? ix.count : p.count;
+      const at = (k) => (ix ? ix.getX(k) : k);
+      for (let t = 0; t < n; t += 3) {
+        const v = [0, 1, 2].map((k) => at(t + k));
+        if (!v.every((i) => p.getY(i) < 0.08 && Math.abs(p.getY(i) - p.getY(v[0])) < 1e-4)) continue; // flat on the ground only
+        const xs = v.map((i) => p.getX(i)); const zs = v.map((i) => p.getZ(i));
+        const w = Math.min(Math.max(...xs), a.length / 2 - 1) - Math.max(Math.min(...xs), -a.length / 2 + 1);
+        const h = Math.min(Math.max(...zs), a.halfWidth - 1) - Math.max(Math.min(...zs), -a.halfWidth + 1);
+        if (w > 0.2 && h > 0.2) under++;
+      }
+    }
+    ok(`${a.id}: no shoulder or paving is drawn under the runway`, !!rw && under === 0, `${under} flat triangles under it`);
+  }
   const det = hi.children.find((o) => o.name === 'field-detail');
   const gl = hi.children.find((o) => o.name === 'field-glass');
   ok(`${a.id}: its small things are one instanced mesh`, !!det && det.isInstancedMesh && det.count >= 20, det ? det.count : 'none');

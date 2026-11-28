@@ -20,6 +20,44 @@ import { SPEC } from '../aircraft/physics.js';
 import { rotorAutopilot } from '../aircraft/rotor-assist.js';
 import { navField, thresholdOf } from '../world/navfield.js';
 
+/*
+ * The owner, 2026-11-27: "different speed maxes for different aircraft, and
+ * remove autopilot from aircraft that don't have them" — then: "all
+ * custom/modern planes like jets and massimo should have autopilot".
+ *
+ * NO_AUTOPILOT: the types whose real counterparts are hand-flown — the Petrel
+ * floatplane and the two light helicopters (an R44 or a Bell 407 has none).
+ * Every jet, every custom plane (Massimo, the T-pose, the secret versions) has one. The player cannot
+ * engage it in them; the game's own scripted saves (a mayday's emergency
+ * system) are not the player's switch and are left alone.
+ */
+export const NO_AUTOPILOT = new Set(['petrel', 'r44', 'bell407']);
+export function hasAutopilot(type) {
+  const id = type && typeof type === 'object' ? type.id : type;
+  return !!id && !NO_AUTOPILOT.has(id);
+}
+
+const r5 = (v) => Math.round(v / 5) * 5;
+/**
+ * The speeds the autopilot will accept for this aeroplane, in knots: from a
+ * safe margin over its clean stall (1.3 Vs) to just under its never-exceed
+ * speed (0.95 Vne) — not 55-260 for a Skylark and a 747 alike.
+ */
+export function apSpeedLimits(spec = SPEC) {
+  let lo = 55;
+  let hi = 260;
+  try {
+    const cl = spec.CL0 + spec.CLa * spec.alphaStall;
+    const vs = Math.sqrt((2 * spec.mass * 9.80665) / (1.225 * spec.wingArea * cl)) * 1.94384;
+    if (Number.isFinite(vs) && vs > 10) lo = Math.max(40, r5(vs * 1.3));
+    if (Number.isFinite(spec.vne) && spec.vne > 0) hi = Math.floor((spec.vne * 1.94384 * 0.95) / 5) * 5;
+  } catch (e) {
+    /* the old range */
+  }
+  if (!(hi > lo + 10)) hi = lo + 10;
+  return { lo, hi };
+}
+
 /**
  * What you can ask it to do. "Hold" is what it always did; the other two are
  * the jobs people actually want an autopilot for — get me back, and get me
@@ -195,7 +233,8 @@ export class Autopilot {
 
   /** Dial in a speed. Every mode honours this one. */
   setSelectedSpeed(kts) {
-    this.targetSpeedKts = clamp(Math.round(kts), 55, 260);
+    const L = apSpeedLimits();
+    this.targetSpeedKts = clamp(Math.round(kts), L.lo, L.hi);
     this.selectedSpeedKts = this.targetSpeedKts;
     return this.targetSpeedKts;
   }
@@ -415,7 +454,10 @@ export class Autopilot {
        * up hard trying to wash off a hundred knots. It also silently discarded
        * whatever the speed slider was set to, which offers 55-260.
        */
-      this.targetSpeedKts = clamp(Math.round(r.iasKts / 5) * 5, 55, 260);
+      // On engaging, still at most 260 kt (the NAV and approach modes are tuned to it: a fighter engaged at
+      // 350 tracked 7 degrees wide); the dial then goes up to this type's own top (apSpeedLimits).
+      const L = apSpeedLimits();
+      this.targetSpeedKts = clamp(Math.round(r.iasKts / 5) * 5, L.lo, Math.max(L.lo, Math.min(L.hi, 260)));
       this.selectedSpeedKts = this.targetSpeedKts;
       this.holdHeadingDeg = r.heading;
       this.selectedHeadingDeg = Math.round(r.heading) % 360;

@@ -27,13 +27,6 @@ import { registerExtension } from '../game/extensions.js';
 import { stallKnotsNow } from './stall-speed.js';
 
 const SUN_STEP_MIN = 2;
-/*
- * Owner decision 1 (Clear Air, 2026-11-26): the clock is read on the pause
- * card, not in the flight's instrument box, which keeps the four numbers you
- * fly by. The row is still built and kept running (sim.clockText, the PFD's
- * foot, the checks); `.hud.fc-in-pause` only hides it. false puts it back.
- */
-const CLOCK_IN_PAUSE = true;
 const STALL_S = 0.25;
 
 const CSS = `
@@ -107,7 +100,6 @@ function build(hud) {
   row.className = 'hud-row fc-row';
   row.innerHTML = '<div class="hud-label">Local time</div><div class="hud-valuewrap"><div class="hud-value fc-time"><span></span><span class="fc-sec"></span></div></div>';
   left.appendChild(row);
-  if (CLOCK_IN_PAUSE) hud.wrap.classList.add('fc-in-pause');
   const [time, sec] = row.querySelectorAll('.fc-time > span');
   hud.vsValue.closest('.hud-row').querySelector('.hud-label').classList.add('fc-vs');
   Object.assign(R, { built: hud, time, sec, stall: line, hm: '', s: -1, kt: -1, state: '', whole: -1 });

@@ -130,9 +130,11 @@ function nudgeVs(ap, d) { return ap.setSelectedVs(ap.selectedVsFpm + d); }
   const ap = new AP.Autopilot();
   ap.setEngaged(true, fakeAc);
   for (let i = 0; i < 60; i++) nudgeSpeed(ap, 5);
-  ok('speed clamps at the top (260 kt)', ap.selectedSpeedKts === 260, ap.selectedSpeedKts);
+  // The range is the aeroplane's own since 2026-11-27 (apSpeedLimits: 1.3 Vs to 0.95 Vne), not 55-260 for every type.
+  const LIM = AP.apSpeedLimits();
+  ok(`speed clamps at the top (this type's ${LIM.hi} kt)`, ap.selectedSpeedKts === LIM.hi, ap.selectedSpeedKts);
   for (let i = 0; i < 60; i++) nudgeSpeed(ap, -5);
-  ok('speed clamps at the bottom (55 kt)', ap.selectedSpeedKts === 55, ap.selectedSpeedKts);
+  ok(`speed clamps at the bottom (this type's ${LIM.lo} kt)`, ap.selectedSpeedKts === LIM.lo, ap.selectedSpeedKts);
   for (let i = 0; i < 40; i++) nudgeVs(ap, 100);
   ok('VS clamps at the top (2,000 ft/min)', ap.selectedVsFpm === 2000, ap.selectedVsFpm);
   for (let i = 0; i < 40; i++) nudgeVs(ap, -100);

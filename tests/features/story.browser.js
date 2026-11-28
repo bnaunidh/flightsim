@@ -112,8 +112,8 @@ export async function check(sim, r, say) {
     r.ok('story: no save → Start the story, Chapters and Extras; no Continue', !!hub && !hub.querySelector('[data-story="continue"]') && !!hub.querySelector('[data-story="new"]') && !!hub.querySelector('[data-story="chapters"]'));
     menus.screens.story.querySelector('[data-story="chapters"]').click();
     const tiles = [...menus.screens['story-chapters'].querySelectorAll('[data-tile]')];
-    // A NORMAL PLAYER (Dev mode off): chapter 1 open, 2-13 locked "???" coming soon — chapters 2-4 are dev-only until the demo is done.
-    r.ok('story: thirteen chapter tiles — for a normal player chapter 1 is open and 2-13 are locked "???" coming soon', tiles.length === 13 && !tiles[0].classList.contains('is-locked') && tiles.slice(1).every((t) => t.classList.contains('is-locked') && /\?\?\?/.test(t.textContent) && /Coming soon/.test(t.textContent)), `${tiles.length} tiles; locked ${tiles.filter((t) => t.classList.contains('is-locked')).length}`);
+    // A NORMAL PLAYER, no save: chapter 1 open; 2-4 are released (2026-11-27) but wait for chapter 1; 5-13 are locked "???" coming soon.
+    r.ok('story: thirteen chapter tiles — for a new player chapter 1 is open, 2-4 wait their turn, 5-13 are locked "???" coming soon', tiles.length === 13 && !tiles[0].classList.contains('is-locked') && tiles.slice(1, 4).every((t) => t.classList.contains('is-locked')) && tiles.slice(4).every((t) => t.classList.contains('is-locked') && /\?\?\?/.test(t.textContent) && /Coming soon/.test(t.textContent)), `${tiles.length} tiles; locked ${tiles.filter((t) => t.classList.contains('is-locked')).length}`);
     // THE OWNER (Dev mode on): chapters 2, 3 and 4 are open and playable from the Story screen whatever the save says.
     if (sim.prog) sim.prog.devUnlocked = true;
     menus.show('story');
@@ -180,9 +180,9 @@ export async function check(sim, r, say) {
     for (let i = 1; i < play.saveLog.length; i++) gaps.push(play.saveLog[i].t - play.saveLog[i - 1].t);
     r.ok('story: no two autosaves more than 75 s of play apart (the one-minute guarantee)', gaps.length >= 3 && Math.max(...gaps) <= 75, `gaps ${gaps.map((g) => g.toFixed(0)).join(',')} s; saves ${play.saveLog.map((s) => s.id).join(',')}`);
     menus.screens['story-debrief'].querySelector('[data-dact="next"]').click();
-    // For a normal player chapter 2 is dev-only: Next chapter is TO BE CONTINUED, naming Fire Line as the next update.
+    // Chapter 2 is released (2026-11-27): Next chapter goes on to Fire Line's briefing for everyone.
     await waitFor(() => menus.current === 'story-tbc' || menus.current === 'story-briefing', 100);
-    r.ok('story: Next chapter → TO BE CONTINUED for a normal player, naming Fire Line as the next update, with the medal', menus.current === 'story-tbc' && /To be continued/i.test(menus.screens['story-tbc'].textContent) && /Fire Line/.test(menus.screens['story-tbc'].textContent) && !!menus.screens['story-tbc'].querySelector('.sz-medal'), `${menus.current}: ${menus.screens[menus.current].textContent.replace(/\s+/g, ' ').trim().slice(0, 160)}`);
+    r.ok('story: Next chapter → chapter 2 (Fire Line) for a normal player, now that it is released', menus.current === 'story-briefing' && /Fire Line/.test(menus.screens['story-briefing'].textContent), `${menus.current}: ${menus.screens[menus.current].textContent.replace(/\s+/g, ' ').trim().slice(0, 160)}`);
     if (menus.current === 'story-briefing') menus.screens['story-briefing'].querySelector('[data-back]').click();
     await waitFor(() => !S().active, 50);
     r.ok('story: after the chapter the beats are out of the mission list and the story is idle', !Missions.findMission('story-ch01-chase') && !S().active && sim.state === 'menu');
@@ -266,6 +266,26 @@ export async function check(sim, r, say) {
     const cUi = Ch1.CHAPTER_1._state.coachUi;
     const shownFirst = cUi && cUi.showing;
     const skipBtn = document.querySelector('.sz-coach [data-c-skip]');
+    // In the touch layout the objective stands under the instrument band, where the card used to be: one must not be printed on the other.
+    {
+      const card = document.querySelector('.sz-coach');
+      const wrap = sim.hud.wrap;
+      const wasTouch = wrap.classList.contains('is-touch');
+      wrap.classList.add('is-touch');
+      sim.hud.objective.classList.remove('is-chip');
+      if (sim.hud.syncTopBottom) sim.hud.syncTopBottom();
+      const c = card ? card.getBoundingClientRect() : null;
+      const o = sim.hud.objective.getBoundingClientRect();
+      r.ok('story: the "First flight" card is not printed across the objective in the touch layout', !!c && o.height > 4 && (c.top >= o.bottom - 0.5 || c.bottom <= o.top + 0.5),
+        c ? `card ${Math.round(c.top)}-${Math.round(c.bottom)}, objective ${Math.round(o.top)}-${Math.round(o.bottom)}` : 'no card');
+      if (!wasTouch) wrap.classList.remove('is-touch');
+      if (sim.hud.syncTopBottom) sim.hud.syncTopBottom();
+      // ...and it is put away while the pause card is up (it lives in the layer above the menus and stood on the card).
+      sim.pause();
+      const hiddenOnPause = !!card && getComputedStyle(card).visibility === 'hidden';
+      sim.resume();
+      r.ok('story: the "First flight" card is not printed over the pause card', hiddenOnPause && getComputedStyle(card).visibility !== 'hidden');
+    }
     if (skipBtn) skipBtn.click();
     sim.step(1, 1 / 30);
     let rawK = null;

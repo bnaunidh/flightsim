@@ -973,6 +973,12 @@ function wireMinimap(sim) {
   const mm = sim.minimap && sim.minimap.el;
   if (!mm || mm._lmWired) return;
   mm._lmWired = true;
+  // The rule that lets the minimap take a tap (html.lm-tap #ui > .minimap) is
+  // in this feature's own stylesheet, which used to go in only when the big
+  // map was first BUILT -- so until M had been pressed once, a tap or a click
+  // on the minimap fell straight through to the picture (#ui is
+  // pointer-events: none) and nothing opened. A tablet has no M.
+  injectStyle();
   document.documentElement.classList.add('lm-tap');
   mm.setAttribute('role', 'button');
   mm.setAttribute('aria-label', 'Open the full-screen map');

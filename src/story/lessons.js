@@ -127,17 +127,21 @@ export class Coach {
 /* ---------------------------------------------------------------- the card */
 
 const CSS = /* css */ `
-.sz-coach { position: fixed; left: 50%; top: 21%; transform: translateX(-50%); z-index: 31; width: min(420px, calc(100vw - 32px));
+/* 21% down, or under the objective where that reaches lower (--top-b, hud.js): on a tablet the objective stands under the instrument band, right where 21% is, and the card was printed across it. */
+.sz-coach { position: fixed; left: 50%; top: max(21%, calc(var(--top-b, 0px) + 10px)); transform: translateX(-50%); z-index: 31; width: min(420px, calc(100vw - 32px));
   background: rgba(6,10,18,0.84); border: 1px solid rgba(255,191,71,0.38); border-radius: 14px; padding: 10px 14px 11px;
   color: #eef3fb; font: 500 14px/1.35 var(--font, sans-serif); box-shadow: 0 10px 30px rgba(0,0,0,0.45);
   opacity: 0; transition: opacity 0.45s ease; pointer-events: none; }
 .sz-coach.on { opacity: 1; }
+/* Not over a card: it sits in the layer above the menus, and stood on the pause card's "Mission" lines. */
+body:has(#ui[data-on]) .sz-coach { visibility: hidden; }
 .sz-coach .sz-ch { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 4px; }
 .sz-coach .sz-ct { font: 800 10.5px/1 var(--font, sans-serif); letter-spacing: 0.2em; text-transform: uppercase; color: #ffbf47; }
 .sz-coach .sz-ct b { color: #eef3fb; margin-left: 6px; }
 .sz-coach .sz-cx { pointer-events: auto; cursor: pointer; border: 1px solid rgba(255,255,255,0.22); background: rgba(255,255,255,0.06); color: #cfd8e6;
   border-radius: 999px; padding: 5px 10px; font: 700 11.5px/1 var(--font, sans-serif); }
 .sz-coach .sz-cx:hover { background: rgba(255,255,255,0.12); }
+html.is-touch-device .sz-coach .sz-cx { min-height: 44px; padding: 5px 16px; font-size: 13px; }
 .sz-coach .sz-cl { min-height: 1.35em; transition: opacity 0.3s ease; }
 .sz-coach .sz-cl.ok { color: #7ee8b2; }
 .sz-coach kbd { font: 700 12px/1 var(--font, sans-serif); padding: 2px 6px; border-radius: 5px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.2); }

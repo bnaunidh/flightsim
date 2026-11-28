@@ -473,6 +473,8 @@ export function installGameUi(menus, hooks = {}) {
     menus.applyGameUi();
     menus.applyGameToCards();
     menus.syncBar && menus.syncBar();
+    // What the big button takes out, for this game.
+    if (menus.syncFly && menus.screens && menus.screens.main) menus.syncFly();
   };
 
   menus.setGame(menus.currentGame || 'flight');

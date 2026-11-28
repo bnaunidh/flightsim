@@ -301,6 +301,35 @@ export async function check(sim, r, say, opts = {}) {
         if (opts.verbose) say(`${id} ${view} crash: ${why.join(', ') || 'ok'} (min ${minD.toFixed(1)} m, stand ${stand.toFixed(1)}, fov ${minFov.toFixed(0)}, ${cuts} cuts, turn ${(turn * 57.3).toFixed(0)} deg)`);
       }
     }
+    /*
+     * Over the sea the outside views stay above the water: a wreck that sinks took the Orbit lens down with it
+     * (the clamp was against the sea BED). The airframe is held 8 m under the surface, as a sinking wreck is.
+     */
+    {
+      const T = await import('../../src/world/terrain.js');
+      let sea = null;
+      for (let rr = 3000; rr <= 14000 && !sea; rr += 1000) for (let a = 0; a < 6.28 && !sea; a += 0.4) {
+        const x = Math.cos(a) * rr; const z = Math.sin(a) * rr;
+        if (T.heightAt(x, z) < -20 && T.heightAt(x + 300, z) < -20 && T.heightAt(x - 300, z) < -20 && T.heightAt(x, z + 300) < -20 && T.heightAt(x, z - 300) < -20) sea = { x, z };
+      }
+      const low = [];
+      if (sea) {
+        await sim.startMode('free', { aircraft: 'skylark', airborne: true, time: 'day', condition: 'clear', windSpeedKts: 0 });
+        for (const view of ['chase', 'orbit', 'wing']) {
+          sim.rig.setMode(view);
+          sim.rig.initialised = false;
+          let minY = Infinity;
+          for (let i = 0; i < 45; i++) {
+            sim.aircraft.pos.set(sea.x, -8, sea.z);
+            sim.aircraft.vel.set(0, 0, 0);
+            sim.rig.update(1 / 30, sim.aircraft, {});
+            if (i > 20) minY = Math.min(minY, sim.camera.position.y);
+          }
+          if (!(minY > 1.5)) low.push(`${view} ${minY.toFixed(1)} m`);
+        }
+      }
+      r.ok('cams: over the sea the Follow, Orbit and Wing lenses stay above the water, however low the airframe is', !!sea && low.length === 0, sea ? low.join(', ') || 'all above 1.5 m' : 'no open sea found');
+    }
   } finally {
     clearTimeout(sim._crashDebriefT);
     if (sim.settings.reduceFlashing !== reduceWas) sim.applySetting('reduceFlashing', reduceWas !== false);

@@ -86,10 +86,11 @@ function ok(name, pass, detail = '') {
   // The owner, 2026-10-01: "in airliners, if you eject, the passengers first fall in parachutes,
   // then cabin crew plus you do" — no seats, parachutes for everybody (tests/features/passengers.mjs
   // has the order). Air Force One's own missions keep the kind words (eject.js).
+  // The owner, 2026-11-27: "yes remove eject from airliners too" — no EJECT at all now; the evacuation is retired (AIRLINER_EVAC).
   const evac = AIRCRAFT.filter((t) => PR.profileFor(t).escape === 'evac').map((t) => t.id);
-  ok('the airliners have no ejection seats — everybody evacuates under a canopy instead (and Air Force One says so kindly)',
-    ['meridian', 'a320', 'b747', 'a380'].every((id) => evac.includes(id)) && /kind|safest|You can do it/i.test(PR.NONE_WHY.afo),
-    evac.join(', '));
+  ok('the airliners have no EJECT at all — the way out is a good landing (and Air Force One says so kindly)',
+    evac.length === 0 && ['meridian', 'a320', 'b747', 'a380'].every((id) => PR.profileFor(id).escape === 'none' && /Airliners/.test(PR.profileFor(id).noneWhy)) && /kind|safest|You can do it/i.test(PR.NONE_WHY.afo),
+    evac.join(', ') || 'none evacuate');
   const heliFree = PR.profileIn('harrier', 'free');
   const heliMission = PR.profileIn('harrier', 'mission');
   ok('the helicopter: out of the side door in Free Flight, higher than an aeroplane’s door, and it does not fly on without you',
@@ -123,7 +124,7 @@ function ok(name, pass, detail = '') {
   ok('uniforms based on planes: captain, fighter, heli, casual, racer, Harrison',
     PR.profileFor('b747').uniform === 'captain' && PR.profileFor('f35b').uniform === 'fighter' && PR.profileFor('harrier').uniform === 'heli'
       && PR.profileFor('skylark').uniform === 'casual' && PR.profileFor('massimo').uniform === 'racer' && PR.profileFor('tpose').uniform === 'harrison');
-  ok('an aeroplane nobody listed still gets a sensible answer', PR.profileFor({ id: 'x', class: 'Jumbo airliner' }).escape === 'evac'
+  ok('an aeroplane nobody listed still gets a sensible answer', PR.profileFor({ id: 'x', class: 'Jumbo airliner' }).escape === 'none'
     && PR.profileFor({ id: 'y', military: true }).escape === 'seat'
     && PR.profileIn({ id: 'z', shape: { power: { kind: 'prop', rotor: true } } }, 'free').bailFrom === heliFree.bailFrom
     && PR.profileIn({ id: 'z', shape: { power: { kind: 'prop', rotor: true } } }, 'mission').escape === 'none');

@@ -72,17 +72,6 @@ const P = {
   /* A coin with a C on it. Credits are the thing on the bar most likely to be
      glanced at rather than read, so it wants a silhouette, not a symbol. */
   credit: '<circle cx="12" cy="12" r="8.4"/><path d="M14.9 9.4a3.7 3.7 0 1 0 0 5.2"/>',
-  /* ---- Clear Air (2026-11-26): an icon for every word that had none ---- */
-  // Two wavy trails: the smoke (was the 💨 emoji).
-  smoke: '<path d="M3.5 14.5c2-2.2 4 2.2 6 0s4 2.2 6 0 3.2 1.2 5 0"/><path d="M3.5 9.5c2-2.2 4 2.2 6 0s4 2.2 6 0"/>',
-  // A keyboard: Controls (it was the help ring).
-  keys: '<rect x="3" y="6.5" width="18" height="11" rx="2"/><path d="M7 10.5h.01M11 10.5h.01M15 10.5h.01M8 14h8"/>',
-  // A house: Main menu.
-  home: '<path d="m4 11 8-6.5 8 6.5v8.5H4Z"/><path d="M10 19.5v-5h4v5"/>',
-  // Two play arrows: Watch the replay.
-  replay: '<path d="M4.5 6.5v11l7-5.5Z"/><path d="M12.5 6.5v11l7-5.5Z"/>',
-  // A small helicopter with a cross: the rescue.
-  rescue: '<path d="M3 5.5h12M9 5.5v2.5"/><path d="M4.5 13a4.5 4 0 0 1 9 0v2h-9Z"/><path d="M13.5 13H20l-2 3"/><path d="M8 18.5h3"/>',
 };
 
 /**

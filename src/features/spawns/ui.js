@@ -18,6 +18,8 @@
 const CSS = `
 .sp-start { display: none; align-items: center; gap: 8px; margin-right: 10px; font: 700 12px/1 var(--font, system-ui); color: #c9d6e6; }
 .sp-start.is-on { display: inline-flex; }
+/* A tablet: 16 px, or iPad Safari zooms the whole page into the picker and stays zoomed (it was 12 px), and 44 px for a finger. */
+html.is-touch-device .sp-start select { font-size: 16px; height: 44px; }
 .sp-start select { height: 34px; padding: 0 10px; border-radius: 10px; border: 1px solid rgba(160,190,230,.35); background: rgba(255,255,255,.06);
   color: #e6eef8; font: 700 12px/1 var(--font, system-ui); max-width: 46vw; }
 .sp-start select:focus { outline: 2px solid rgba(124,199,255,.8); outline-offset: 1px; }

@@ -73,7 +73,8 @@ ok('first-load: no missing module in the static graph', ![...graph.values()].som
 ok('first-load: the static graph is at most 160 modules', graph.size <= 160, `${graph.size} modules`);
 ok('first-load: the static graph is at most 1.6 MB gzipped', gz <= 1.6 * 1024 * 1024, `${(gz / 1024).toFixed(0)} KB`);
 // The class-demo freeze (Nov 4): the bug-fix pass adds no first-load bytes over v76.7 (1,495,038 B gzipped).
-ok('first-load: no bigger than v76.7 (the demo pass adds no first-load bytes)', gz <= 1495038, `${gz} B gzipped`);
+// v81.6 (2026-11-27): the line moves with farlands.mjs's to 1,498,600 B (three lanes of fixes; scp-escape lazy-load to win it back).
+ok('first-load: no bigger than v81.6 (1,498,600 B gzipped)', gz <= 1498600, `${gz} B gzipped`);
 
 /* ---- main.js: what boot does and does not do ---- */
 const main = src('src/main.js');

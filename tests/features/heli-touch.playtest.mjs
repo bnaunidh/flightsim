@@ -272,17 +272,16 @@ const MEASURE = `
  * starts it again.
  */
 const PAD_FIND = `
-  // Clear Air (2026-11-26): the pad is ENGINE with its state (on / off) under it, not START / STOP.
-  const pad = sim.touch && sim.touch.enginePad;
-  if (!pad || !pad.getClientRects().length) return null;
+  const pad = [...document.querySelectorAll('.touch-pad')].find((b) => /^(STOP|START)$/.test(b.textContent.trim()));
+  if (!pad) return null;
   const r = pad.getBoundingClientRect();
-  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), label: pad.dataset.state, off: pad.classList.contains('is-off'), aria: pad.getAttribute('aria-disabled'), opacity: +parseFloat(getComputedStyle(pad).opacity).toFixed(2), engine: !!sim.aircraft.engineOn };
+  return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2), label: pad.textContent.trim(), off: pad.classList.contains('is-off'), aria: pad.getAttribute('aria-disabled'), opacity: +parseFloat(getComputedStyle(pad).opacity).toFixed(2), engine: !!sim.aircraft.engineOn };
 `;
 const PAD_AFTER = `
   for (let i = 0; i < 8; i++) sim.step(1 / 15);
-  const pad = sim.touch && sim.touch.enginePad;
+  const pad = [...document.querySelectorAll('.touch-pad')].find((b) => /^(STOP|START)$/.test(b.textContent.trim()));
   const ac = sim.aircraft;
-  return { label: pad ? pad.dataset.state : null, engine: !!ac.engineOn, crashed: !!ac.crashed, up: +((ac.rotor && ac.rotor.heightAbove) || 0).toFixed(1), card: ((sim.hud && sim.hud.heliSay && sim.hud.heliSay.textContent) || '').trim(), toasts: [...document.querySelectorAll('.hud-toast')].map((t) => t.textContent.trim()) };
+  return { label: pad ? pad.textContent.trim() : null, engine: !!ac.engineOn, crashed: !!ac.crashed, up: +((ac.rotor && ac.rotor.heightAbove) || 0).toFixed(1), card: ((sim.hud && sim.hud.heliSay && sim.hud.heliSay.textContent) || '').trim(), toasts: [...document.querySelectorAll('.hud-toast')].map((t) => t.textContent.trim()) };
 `;
 // Two and a half seconds: an engine start takes 1.8.
 const SETTLE = `
@@ -293,26 +292,26 @@ async function padChecks(page, device, when) {
   const tag = `${device.name} ${when}`;
   const p0 = await page.eval(PAD_FIND, 30);
   if (!p0) {
-    ok(`${tag}: the engine pad is on the screen`, false, 'no ENGINE pad');
+    ok(`${tag}: the engine pad is on the screen`, false, 'no STOP or START pad');
     return;
   }
   if (when === 'in the hover') {
-    ok(`${tag}: the ENGINE pad (on) is greyed out`, p0.label === 'on' && p0.off && p0.aria === 'true' && p0.opacity < 0.7, JSON.stringify(p0));
+    ok(`${tag}: the STOP pad is greyed out`, p0.label === 'STOP' && p0.off && p0.aria === 'true' && p0.opacity < 0.7, JSON.stringify(p0));
     await page.tap(p0.x, p0.y);
     const a1 = await page.eval(PAD_AFTER, 30);
     await page.tap(p0.x, p0.y);
     const a2 = await page.eval(PAD_AFTER, 30);
     const word = a1.toasts.find((t) => /land/i.test(t)) || '';
-    ok(`${tag}: a finger on ENGINE, twice, leaves the engine running and says to land first`, a1.engine && a2.engine && !a2.crashed && a2.up > 3 && /land/i.test(word), `engine ${a1.engine && a2.engine ? 'on' : 'OFF'}, ${a2.up} m up, toast "${word}"${a2.crashed ? ', CRASHED' : ''}`);
+    ok(`${tag}: a finger on STOP, twice, leaves the engine running and says to land first`, a1.engine && a2.engine && !a2.crashed && a2.up > 3 && /land/i.test(word), `engine ${a1.engine && a2.engine ? 'on' : 'OFF'}, ${a2.up} m up, toast "${word}"${a2.crashed ? ', CRASHED' : ''}`);
     return;
   }
-  ok(`${tag}: the pad reads ENGINE on and is not greyed out`, p0.label === 'on' && !p0.off && p0.engine, JSON.stringify(p0));
+  ok(`${tag}: the pad reads STOP and is not greyed out`, p0.label === 'STOP' && !p0.off && p0.engine, JSON.stringify(p0));
   await page.tap(p0.x, p0.y);
   const a1 = await page.eval(PAD_AFTER, 30);
-  ok(`${tag}: a finger on ENGINE stops the engine, the pad reads off, and the card says to tap ENGINE (no I on a phone)`, !a1.engine && a1.label === 'off' && /ENGINE/.test(a1.card) && !/\bI\b/.test(a1.card), `engine ${a1.engine ? 'STILL ON' : 'off'}, pad "${a1.label}", card "${a1.card.slice(0, 60)}"`);
+  ok(`${tag}: a finger on STOP stops the engine, the pad reads START, and the card says to tap it (no I on a phone)`, !a1.engine && a1.label === 'START' && /START/.test(a1.card) && !/\bI\b/.test(a1.card), `engine ${a1.engine ? 'STILL ON' : 'off'}, pad "${a1.label}", card "${a1.card.slice(0, 60)}"`);
   await page.tap(p0.x, p0.y);
   const a2 = await page.eval(SETTLE, 30);
-  ok(`${tag}: a finger on ENGINE starts it again`, a2.engine && !a2.crashed, `engine ${a2.engine ? 'on' : 'OFF'} 2.5 s later`);
+  ok(`${tag}: a finger on START starts it again`, a2.engine && !a2.crashed, `engine ${a2.engine ? 'on' : 'OFF'} 2.5 s later`);
 }
 
 /* ---- the run ---------------------------------------------------------------- */

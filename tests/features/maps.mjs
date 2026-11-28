@@ -103,6 +103,7 @@ const M = await import(SRC + 'world/maps.js');
 const P = await import(SRC + 'world/pads.js');
 const R = await import(SRC + 'world/roads.js');
 const S = await import(SRC + 'world/scenery.js');
+const AL = await import(SRC + 'world/airport-layout.js');
 const F = await import(SRC + 'world/features.js');
 const Store = await import(SRC + 'core/storage.js');
 const Retired = await import(SRC + 'features/maps-retired.js');
@@ -240,7 +241,7 @@ function corridorCut(map) {
 
 const faults = {
   finite: [], runway: [], spawn: [], harbour: [], shoalWet: [], shoalDry: [], places: [], roadOrder: [],
-  lighthouse: [], pads: [], delivery: [], build: [], onRunway: [], town: [], townOnPad: [],
+  lighthouse: [], pads: [], delivery: [], build: [], onRunway: [], treesPaved: [], reef: [], beam: [], strip: [], town: [], townOnPad: [],
   unreachable: [], townOnRoad: [], townInLane: [], streets: [], fields: [], colour: [], padBuilding: [],
 };
 const layout = { towns: 0, faced: 0, total: 0, streets: 0, fieldMaps: 0, fields: 0, hedges: 0, padBuildings: 0 };
@@ -487,10 +488,70 @@ for (const map of MAPS) {
   // they registered as solid.
   try {
     const scene = new THREE.Scene();
+    // As in the game, where the airport is built first and tells the terrain what it paved (airport.js setPavedExtra).
+    { const lay = AL.airportLayout(); T.setPavedExtra((x, z) => AL.pavedIn(lay, x, z)); }
     const scenery = new S.Scenery(scene, 'high');
+    /* No tree on tarmac: the runway, the taxiways and aprons each map lays, a helipad, the delivery strip
+       (Lagoon had an oak on the runway beside the start; 13 maps had a tree on some pavement). */
+    {
+      const mx = new THREE.Matrix4();
+      const at = new THREE.Vector3();
+      let on = 0; let first = null;
+      scenery.group.traverse((o) => {
+        if (!o.isInstancedMesh || !/^trees:/.test(o.name)) return;
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, mx);
+          at.setFromMatrixPosition(mx);
+          if (T.isPaved(at.x, at.z)) { on++; first = first || `${o.name} at ${at.x.toFixed(0)},${at.z.toFixed(0)}`; }
+        }
+      });
+      if (on) faults.treesPaved.push(`${map.id}: ${on} (${first})`);
+    }
     const features = new F.MapFeatures(scene, 'high');
     scenery.update(0.5, { isNight: true, cond: { cloud: 0, turb: 0 }, time: 'night' });
     features.update(0.5, { isNight: true, time: 'night', windVector: (v) => v.set(2, 0, 1) });
+    /* Where the delivery pad is on the airfield itself (Longbank, Skerries, Sennen) its grey strip and yellow target
+       are not laid over the runway (2 cm above it: a slab across the centreline that fought the runway for every pixel). */
+    {
+      // The airfield's own paving only (a helipad standing on the strip is laid later, and is not the airfield).
+      const layA = AL.airportLayout();
+      let on = false;
+      for (const dx of [-110, -55, 0, 55, 110]) for (const dz of [-18, 0, 18]) {
+        const x = S.DELIVERY_PAD.x + dx; const z = S.DELIVERY_PAD.z + dz;
+        if (AL.pavedIn(layA, x, z) || T.isOnRunway(x, z, 2) || T.isOnRunway2(x, z, 2)) on = true;
+      }
+      const drawn = !!scenery.group.getObjectByName('delivery-strip') || !!scenery.group.getObjectByName('delivery-target');
+      if (on) layout.stripsOnField = (layout.stripsOnField || 0) + 1;
+      if (on === drawn) faults.strip.push(`${map.id}: pad on pavement ${on}, strip drawn ${drawn}`);
+    }
+    /* The lighthouse's beams are not drawn from inside their own reach (a hard-edged wedge across half the screen
+       at Lagoon's runway start), and are from a mile off. */
+    if (scenery.lighthouse && scenery.lighthouse.beam) {
+      const L = scenery.lighthouse;
+      const wx = { isNight: true, cond: { cloud: 0, turb: 0 }, time: 'night' };
+      layout.beams = (layout.beams || 0) + 1;
+      scenery.beamFar = S.beamFarFactor(150);
+      scenery.update(0.5, wx);
+      const near = L.beam.visible;
+      scenery.beamFar = S.beamFarFactor(2000);
+      scenery.update(0.5, wx);
+      const far = L.beam.visible && L.beamMat.opacity > 0.05;
+      if (near || !far || !(S.beamFarFactor(300) === 0 && S.beamFarFactor(900) === 1)) faults.beam.push(`${map.id}: near ${near}, far ${far}`);
+      scenery.beamFar = null;
+    }
+    /* The reef is drawn unlit, so it is told the time of day (it glowed midday mint at night and at sunset),
+       and its outer edge fades by the vertices' alpha (the texture's fade is lost to mipmaps from the air). */
+    features.group.traverse((o) => {
+      if (o.name !== 'reef') return;
+      layout.reefs = (layout.reefs || 0) + 1;
+      const c = o.geometry.attributes.color;
+      const day = o.material.userData.day;
+      const lum = (k) => k.r + k.g + k.b;
+      let outerA = 0;
+      if (c && c.itemSize === 4) for (let i = 2; i < c.count; i += 3) outerA = Math.max(outerA, c.getW(i));
+      if (!c || c.itemSize !== 4 || outerA > 0 || !o.material.vertexColors) faults.reef.push(`${map.id}: the reef's outer edge is not faded out`);
+      else if (!day || !(lum(o.material.color) < lum(day) * 0.2)) faults.reef.push(`${map.id}: the reef is as bright at night as by day`);
+    });
     let draws = 0;
     scene.traverse((o) => { if (o.isMesh || o.isPoints) draws++; });
     /* Farmland: every field vertex on dry land, off both pads and off every
@@ -573,7 +634,11 @@ ok('every lighthouse coordinate is on land as written', !faults.lighthouse.lengt
 ok('every helipad that is not a ship deck is over land', !faults.pads.length, show(faults.pads, 'all on land'));
 ok('every delivery pad is on land', !faults.delivery.length, show(faults.delivery, 'all on land'));
 ok('every map builds its scenery and features without throwing', !faults.build.length, show(faults.build, `${Object.keys(built).length} built`));
+ok('a lighthouse beam is not drawn from inside its own reach, and is from far off', !faults.beam.length && layout.beams > 0, show(faults.beam, `${layout.beams || 0} lighthouses`));
+ok('the delivery strip is not drawn over an airfield\'s own runway, and is everywhere else', !faults.strip.length && layout.stripsOnField >= 3, show(faults.strip, `${layout.stripsOnField || 0} maps with the pad on the field`));
+ok('every reef fades out at its outer edge and goes dark at night', !faults.reef.length && layout.reefs > 0, show(faults.reef, `${layout.reefs || 0} reefs`));
 ok('nothing the scenery builds stands on a runway', !faults.onRunway.length, show(faults.onRunway, 'runways clear'));
+ok('no tree grows through tarmac on any map (runways, taxiways, aprons, pads, the delivery strip)', !faults.treesPaved.length, show(faults.treesPaved, 'all on open ground'));
 ok('every town has buildings in it', !faults.town.length, show(faults.town, 'none empty'));
 ok('no town building stands on a helipad', !faults.townOnPad.length, show(faults.townOnPad, 'pads clear'));
 ok('every courier address is on the same road network as the depot', !faults.unreachable.length, show(faults.unreachable, 'all joined'));

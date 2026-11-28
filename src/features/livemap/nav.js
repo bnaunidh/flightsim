@@ -262,6 +262,9 @@ const CSS = `
 .lm-plan li button { min-height: 30px; min-width: 30px; padding: 0 6px; }
 .lm-total { font-size: 12px; opacity: 0.8; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .lm-form { display: flex; gap: 6px; }
+/* iPad Safari zooms the whole page into a text box under 16 px and stays zoomed: the box was 13 px. And 44 px for a finger. */
+html.is-touch-device .lm-form input { font-size: 16px; min-height: 44px; }
+html.is-touch-device .lm-form button { min-height: 44px; min-width: 52px; }
 .lm-form input { flex: 1; min-width: 0; min-height: 40px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.22); background: rgba(0,0,0,0.25); color: #fff;
   padding: 0 10px; font: 600 13px var(--mono); }
 .lm-hint { font-size: 11.5px; opacity: 0.72; margin-top: 4px; line-height: 1.35; }

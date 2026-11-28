@@ -28,6 +28,8 @@ import { runwayTexture, asphaltNormal, iceRunwayTexture } from '../../render/tex
 import { Batch, vcMaterial, layer, glowPoints } from '../airport-kit.js';
 import { planTown, addTown, treeGeometry } from '../scenery.js';
 import { papiFor } from '../navfield.js';
+import { airportLayout, landsideRing } from '../airport-layout.js';
+import { rectsMinus } from '../airport.js';
 import { styleOf } from './personas.js';
 import { planDowntown } from './town-grid.js';
 import * as LOOK from './field-look.js';
@@ -78,6 +80,8 @@ function sharedRunwayMaterial() {
     metalness: 0.02,
   });
   layer(runwayMat, 'runway');
+  // Three steps clear of the field's one mesh (the 'pavement' layer), not one: the rims it still shares with the paving.
+  runwayMat.polygonOffsetUnits -= 3;
   runwayMat.userData.shared = true;
   return runwayMat;
 }
@@ -167,10 +171,24 @@ export function buildField(a, quality = 'medium') {
     // Edge markers every 90 m and a threshold bar of them at each end.
     for (let u = -L / 2; u <= L / 2 + 0.1; u += 90) for (const v of [-hw - 1, hw + 1]) b.box(2.2, 0.35, 0.6, u, 0.18, v, 0xf2f2ee);
     for (const end of [-1, 1]) for (let v = -hw + 2; v <= hw - 2; v += 4) b.box(0.6, 0.3, 2.2, end * (L / 2 - 4), 0.15, v, 0xf2f2ee);
-  } else b.flat(L + 40, hw * 2 + 28, 0, 0.02, 0, C.shoulder);
-  for (const r of plan.paved) {
+  }
+  /*
+   * Nothing of a far field lies over anything else of it. The shoulder, the
+   * taxiways and the apron are one mesh at one depth layer, 3 cm apart, with
+   * the runway a centimetre over them: from the air they swapped — a dark
+   * wedge of one triangle of the runway through the shoulder, the taxiway's
+   * paving across the runway's edge (the owner's shot, 2026-11-27). So the
+   * paving is cut out from under the runway, and the shoulder from under both.
+   */
+  const rwHole = [{ x0: -L / 2 + 0.75, x1: L / 2 - 0.75, z0: -hw + 0.75, z1: hw - 0.75 }];
+  const pavedOut = plan.paved.map((r) => ({ r, pieces: rectsMinus([r], rough ? [] : rwHole) }));
+  if (!rough) {
+    const holes = rwHole.concat(plan.paved.map((r) => ({ x0: r.x0 + 0.4, x1: r.x1 - 0.4, z0: r.z0 + 0.4, z1: r.z1 - 0.4 })));
+    for (const q of rectsMinus([{ x0: -L / 2 - 20, x1: L / 2 + 20, z0: -hw - 14, z1: hw + 14 }], holes)) b.flat(q.x1 - q.x0, q.z1 - q.z0, (q.x0 + q.x1) / 2, 0.02, (q.z0 + q.z1) / 2, C.shoulder);
+  }
+  for (const { r, pieces } of pavedOut) {
     const col = r.kind === 'apron' || r.kind === 'lead-in' ? C.concrete : r.kind === 'carpark' ? 0x3f4245 : C.asphalt;
-    b.flat(r.x1 - r.x0, r.z1 - r.z0, (r.x0 + r.x1) / 2, r.kind === 'apron' ? 0.045 : 0.05, (r.z0 + r.z1) / 2, col);
+    for (const q of pieces) b.flat(q.x1 - q.x0, q.z1 - q.z0, (q.x0 + q.x1) / 2, r.kind === 'apron' ? 0.045 : 0.05, (q.z0 + q.z1) / 2, col);
   }
   // Centreline paint on the taxiway, in yellow.
   const twy = plan.paved.find((r) => r.kind === 'taxiway');
@@ -348,6 +366,65 @@ function farCarrierMesh() {
   return m;
 }
 
+/** Metres an extra keeps from the home field's own buildings and its forecourt road. */
+const HOME_GAP = 12;
+
+/**
+ * The extras were sited by the tool against the simple field drawn from far
+ * off (a short terminal, no forecourt). The field you START from is built in
+ * full by airport.js: a terminal a kilometre long with a forecourt loop
+ * behind it — and Haven's satellite concourse then stood in that loop, 17 m
+ * off the terminal's back wall, an orange-roofed box jammed into the glass
+ * (the owner, 2026-11-27). Any extra that touches the real layout's buildings
+ * or its forecourt is moved straight back, away from the runway, until it is
+ * clear. `rects` and `away` (+1 or -1 along z) are given by the tests; in the
+ * game they are the loaded layout's. Returns `a`, or a copy with moved extras.
+ */
+export function clearOfHomeField(a, rects = null, away = null) {
+  if (!a || !a.extras || !a.extras.length) return a;
+  if (!rects) {
+    let lay = null;
+    try {
+      lay = airportLayout();
+    } catch (e) {
+      lay = null;
+    }
+    if (!lay || !lay.terminal || !lay.frame) return a;
+    const F = lay.frame;
+    rects = (lay.buildings || []).map((b) => b.rect);
+    if (lay.carPark) rects.push(lay.carPark.rect || lay.carPark);
+    const R = landsideRing(lay);
+    if (R) {
+      const z0 = F.z(lay.terminal.back);
+      const z1 = F.z(lay.terminal.back + R.farW + R.hw);
+      rects.push({ x0: Math.min(F.x(R.mid - R.L - R.hw), F.x(R.mid + R.L + R.hw)), x1: Math.max(F.x(R.mid - R.L - R.hw), F.x(R.mid + R.L + R.hw)), z0: Math.min(z0, z1), z1: Math.max(z0, z1) });
+    }
+    away = Math.sign(F.z(lay.terminal.back + 100) - F.z(lay.terminal.back)) || -1;
+    // The layout is in the world's metres, the extras in the field's own.
+    rects = rects.filter(Boolean).map((r) => ({ x0: r.x0 - a.x, x1: r.x1 - a.x, z0: r.z0 - a.z, z1: r.z1 - a.z }));
+  }
+  let moved = false;
+  const extras = a.extras.map((e) => {
+    let { z0, z1 } = e;
+    for (let pass = 0; pass < 4; pass++) {
+      const hit = rects.find((r) => r && e.x0 < r.x1 + HOME_GAP && e.x1 > r.x0 - HOME_GAP && z0 < r.z1 + HOME_GAP && z1 > r.z0 - HOME_GAP);
+      if (!hit) break;
+      const d = z1 - z0;
+      if (away < 0) {
+        z1 = hit.z0 - HOME_GAP - 0.5;
+        z0 = z1 - d;
+      } else {
+        z0 = hit.z1 + HOME_GAP + 0.5;
+        z1 = z0 + d;
+      }
+    }
+    if (z0 === e.z0) return e;
+    moved = true;
+    return { ...e, z0, z1, z: e.z != null ? e.z + (z0 - e.z0) : e.z };
+  });
+  return moved ? { ...a, extras } : a;
+}
+
 /**
  * The field you start from: airport.js and apron.js build its runway,
  * buildings, stands and lights; this adds its persona's own landmarks (the
@@ -357,6 +434,7 @@ function farCarrierMesh() {
  */
 export function buildDressing(a, quality = 'medium') {
   if (!(a.extras && a.extras.length) && !(a.landmarks && a.landmarks.length)) return null;
+  a = clearOfHomeField(a);
   const g = new THREE.Group();
   g.name = `world-dressing ${a.code}`;
   g.position.set(a.x, a.elev, a.z);

@@ -97,7 +97,7 @@ import { TaxiRun } from './game/taxi.js';
 import { Wreck } from './game/wreck.js';
 import { Tornado } from './world/tornado.js';
 import { NATURAL_EVENTS, findEvent, poolForMap, severityForMap } from './game/disasters.js';
-import { Autopilot } from './flight/autopilot.js';
+import { Autopilot, hasAutopilot } from './flight/autopilot.js';
 import { beginRender, endRender } from './render/render-origin.js';
 import { navField, thresholdOf } from './world/navfield.js';
 
@@ -199,11 +199,11 @@ function firstCodeFor(action) {
 export const BUILD = 'v28 — a plug-in layer, so the wishlist can be built in parallel';
 
 /** localStorage: the once-only hints already shown (hintOnce). */
-export /** The front page's backdrop is an aerial view of the island (owner decision 4; main.js menuAerialView). */
+export const HINTS_KEY = 'islandsim.hints.v1';
+/** The front page's backdrop is an aerial view of the island (owner decision 4; main.js menuAerialView). */
 const MENU_AERIAL = true;
 /** A new pilot's first Free Flight is in clear skies, not the random sky (owner decision 2). */
 const FIRST_FLIGHT_CLEAR = true;
-const HINTS_KEY = 'islandsim.hints.v1';
 
 const loadEl = document.getElementById('loading');
 const loadBar = document.getElementById('load-bar');
@@ -684,6 +684,10 @@ class Game {
       },
       onScreen: (name) => {
         if (name === 'missions' && this.game === 'car' && this.refreshJobBoard) this.refreshJobBoard();
+        // A notice that was already up when a card arrived ("+180 credits" as Flight School ends) is placed
+        // again for that card, once it is laid out — it was only placed when it appeared (hud.js placeLoose).
+        const tl = this.hud && this.hud.toastLayer;
+        if (tl && tl.classList.contains('is-loose')) setTimeout(() => this.hud.placeLoose(), 0);
       },
       chooseMap: (id) => this.setMap(id),
       install: () => this.promptInstall(),
@@ -1745,6 +1749,8 @@ class Game {
       await this.featuresReady;
       return this.startMode(mode, opts);
     }
+    // The World Map waits for the first flight: whoever starts one, it is built first (not only the Free Flight screen).
+    if (this.waitingMap && mode === 'free' && !opts.map && !opts.resume && this.worldPreview && this.worldPreview.build && !(await this.worldPreview.build())) return undefined;
     // The first flight is when the offline copy starts to fetch (setupPwa says why).
     this.installOffline('first-flight');
     await this.unlockAudio();
@@ -2343,7 +2349,6 @@ class Game {
           <span>Heading<b>${String(Math.round(r.heading)).padStart(3, '0')}°</b></span>
           <span>Fuel<b>${Math.round(r.fuelPct * 100)}%</b></span>
           <span>Wind<b>${Math.round(this.weather.windSpeedKts)} kt</b></span>
-          <span>Time<b>${this.clockText || '—'}</b></span>
           <span>View<b>${VIEW_LABELS[this.rig.mode]}</b></span>
         </div>
       `);
@@ -2690,6 +2695,11 @@ class Game {
       return false;
     }
     const want = force === undefined ? !this.autopilot.engaged : !!force;
+    if (want && !hasAutopilot(this.aircraftType)) {
+      const name = (this.aircraftType && this.aircraftType.name) || 'This aircraft';
+      this.hud.notify(`${name} has no autopilot — you fly it yourself`, 'info', 3);
+      return false;
+    }
     if (want && this.aircraft.onGround) {
       this.hud.notify('Autopilot needs you to be flying first', 'warn', 2.6);
       return false;
@@ -3429,6 +3439,16 @@ class Game {
       realModel: true,
     });
     this.scene.add(this.model);
+    /*
+     * The owner, 2026-11-27: "propeller disappears in clouds". The blur disc
+     * writes no depth and the clouds draw after it (clouds.js renderOrder 3-5),
+     * so a cloud behind the aeroplane painted over the disc. The player's own
+     * discs draw after the sky's sprites; they are always nearer than a cloud
+     * you can see past them.
+     */
+    this.model.traverse((o) => {
+      if (o.isMesh && o.userData.blurDisc) o.renderOrder = 6;
+    });
     this.syncPaintSelect();
     this.cockpit = createCockpit({ highContrast: this.settings.highContrast, type: this.aircraftType, model: this.model });
     // The airframe is scaled to size; the cockpit is not. There is one
@@ -4386,9 +4406,7 @@ class Game {
     } catch (e) {
       /* shown again next session */
     }
-    // On the coach line (one voice at a time: hud.tip), not a card of its own; a warning stays a notice.
-    if (kind === 'info' && this.hud.tip) this.hud.tip(text, seconds);
-    else this.hud.notify(text, kind, seconds);
+    this.hud.notify(text, kind, seconds);
     return true;
   }
 
@@ -4568,7 +4586,9 @@ class Game {
 
   /** The controls list for the H card: this vehicle's keys (keybinds). */
   helpActions() {
-    return actionsFor(this.input.context);
+    // Asked afresh: input.context is only written by update(), which a game with its own loop (the rocket) never
+    // runs, so its Controls page listed the aeroplane's keys.
+    return actionsFor(this.keyContext());
   }
 
   /* Mayday. Not a shutdown-and-hit-the-ground drill — that version was wrong. */
@@ -5913,8 +5933,12 @@ class Game {
       if (st.next <= 0 && st.left > 0) {
         st.next = 20 + Math.random() * 20;
         this.weather.lightningFlash = 1;
-        this.instrumentBlackout = Math.max(this.instrumentBlackout, 7 + Math.random() * 7);
-        this.hud.notify('Struck — instruments out', 'warn', 3);
+        // Parked or rolling, the strike goes somewhere else 95% of the time (the owner, 2026-10-17:
+        // "if theres lighting and ur on the ground u shoudlnt be hit... 5% chance"). The flash and the thunder stay.
+        if (!(this.aircraft && this.aircraft.onGround) || Math.random() < 0.05) {
+          this.instrumentBlackout = Math.max(this.instrumentBlackout, 7 + Math.random() * 7);
+          this.hud.notify('Struck — instruments out', 'warn', 3);
+        }
         if (this.audio.available) this.audio.ambience.playThunder && this.audio.ambience.playThunder();
       }
       if (st.left <= 0) {
@@ -6042,11 +6066,6 @@ class Game {
       this._minimalHud = wantMinimal;
       this.hud.setMinimal(wantMinimal);
     }
-    // In the seat the coach and radio lines move up into the windscreen, off the panel (Clear Air, hud.js setSeat).
-    if (inCockpit !== this._seatHud) {
-      this._seatHud = inCockpit;
-      if (this.hud.setSeat) this.hud.setSeat(inCockpit);
-    }
     // The cockpit is drawn in *both* cockpit views. Hiding it entirely in the
     // default one was a mistake: switching to the cockpit view and finding no
     // cockpit there reads as broken, not as clean. What "realistic" changes is
@@ -6062,7 +6081,7 @@ class Game {
     if (inCockpit && !this._wasInCockpit && this.state === 'flying') {
       this.hintOnce('cockpitLook', this.touch
         ? 'Look round the cockpit: drag a finger on the picture; pinch to zoom'
-        : 'Look round the cockpit: turn on Free look (Esc menu), then drag the mouse or use the arrow keys — H lists the rest', 'info', 9);
+        : 'Look round the cockpit: turn Free look on (Esc menu) and drag the mouse or use the arrow keys; a sidestick\'s hat works as it is; Numpad 4 / 6 / 2 / 5 snap left, right, panel, ahead', 'info', 9);
     }
     this._wasInCockpit = inCockpit;
     // What of the outside cannot be seen from the seat is not drawn while
@@ -6141,6 +6160,7 @@ class Game {
       // aeroplane under the President's seat, drawn over the cabin's walls.
       const wantRails = this.state === 'flying' && style !== 'beacon' && !this.riding && !ac.ditched;
       // From the seat the panel and the window frames hide the rails.
+      if (this.navGuide._type !== this.aircraftType) this.navGuide.setType((this.navGuide._type = this.aircraftType));
       if (this.navGuide.setOccluded) this.navGuide.setOccluded(this.rig && this.rig.mode === 'cockpit' && this.cockpit && this.cockpit.visible);
       this.navGuide.update(
         dt,

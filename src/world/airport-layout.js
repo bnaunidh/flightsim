@@ -866,8 +866,10 @@ function buildLayout() {
    */
   if (shape === 'hub') {
     for (const e of [-1, 1]) {
-      const ua = e < 0 ? -L / 2 - 15 : L / 2 - CODE_F.padLen;
-      const ub = e < 0 ? -L / 2 + CODE_F.padLen : L / 2 + 15;
+      // To the runway's end only: the piece past the end (below) is the pads' width too, and the two used to
+      // overlap in a 15 m square at each corner, the same paving drawn twice at one height (it flickered).
+      const ua = e < 0 ? -L / 2 + 0.5 : L / 2 - CODE_F.padLen;
+      const ub = e < 0 ? -L / 2 + CODE_F.padLen : L / 2 - 0.5;
       for (const [w0, w1] of [[-(hw + CODE_F.padHalf), -hw + 0.5], [hw - 0.5, hw + CODE_F.padHalf]]) {
         const pr = F.rect(ua, ub, w0, w1);
         if (groundOk(pr, PAVE_UP, PAVE_DOWN, 10)) pavement.push({ kind: 'turnpad', ...pr });

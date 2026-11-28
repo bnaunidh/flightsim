@@ -51,7 +51,7 @@ export const CHAPTERS = [
     minutes: 7,
     blurb: 'Something else came down burning in the night. Two crew are cut off ahead of the fire.',
     available: true,
-    dev: true, // Dev mode only until the class demo is done: 'coming soon' for everyone else
+    // Released to everyone 2026-11-27 (the owner: "release the chapters the ones you have so far"); was dev-only for the class demo.
     load: () => import('./ch02-fire-line.js').then((m) => m.CHAPTER_2),
   },
   {
@@ -66,7 +66,7 @@ export const CHAPTERS = [
     minutes: 7,
     blurb: 'A medical run over the old corridor, and a voice on a frequency nobody uses.',
     available: true,
-    dev: true, // Dev mode only until the class demo is done: 'coming soon' for everyone else
+    // Released to everyone 2026-11-27 (the owner: "release the chapters the ones you have so far"); was dev-only for the class demo.
     load: () => import('./ch03-range-control.js').then((m) => m.CHAPTER_3),
   },
   {
@@ -81,7 +81,7 @@ export const CHAPTERS = [
     minutes: 8,
     blurb: 'The lowest tide of the year uncovers something forty years old.',
     available: true,
-    dev: true, // Dev mode only until the class demo is done: 'coming soon' for everyone else
+    // Released to everyone 2026-11-27 (the owner: "release the chapters the ones you have so far"); was dev-only for the class demo.
     load: () => import('./ch04-low-water.js').then((m) => m.CHAPTER_4),
   },
   { id: 'ch05-the-bridge', n: 5, title: 'The Bridge', place: 'Gateway International', when: '14:00', vehicle: 'Skyhook H-3 or police car', game: 'heli', map: 'gateway', minutes: 6, blurb: 'A truck with fake papers and a reporter in the left seat.', available: false },

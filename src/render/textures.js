@@ -376,6 +376,9 @@ export function terrainSplatNoise() {
  * land exactly where the physics expects them. Twice the pixels on High and
  * Ultra (texScale), where the markings' edges stay crisp from the flare.
  */
+/** The runway's paint, a worn white (236 clipped to pure white in sun and shade). */
+export const RUNWAY_PAINT = 'rgba(205,204,197,0.92)';
+
 export function runwayTexture() {
   return getTiered('runway', () => {
     const s = texScale();
@@ -461,7 +464,7 @@ export function runwayTexture() {
     }
 
     // The markings. Crisp, in a slightly weathered white.
-    const paint = 'rgba(236,236,230,0.9)';
+    const paint = RUNWAY_PAINT;
     ctx.fillStyle = paint;
     const lw = 8 * s;
     // Side lines.

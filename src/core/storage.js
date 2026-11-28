@@ -407,7 +407,7 @@ export function recordLanding(progress, grade) {
     progress.bestLanding = {
       score: grade.score,
       vsFpm: grade.vsFpm,
-      date: new Date().toISOString().slice(0, 10),
+      date: ((d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`)(new Date()),
     };
   }
   saveProgress(progress);

@@ -52,6 +52,11 @@ const DETAIL_N = 256;
 /** How far the billows push the field, and the width of a cloud's edge in it. */
 const DETAIL_AMP = 0.2;
 const EDGE = 0.05;
+/** The ray's slope (|dy| / length) under which the billows stop shaping a sheet's outline, and over which they do in full; and what is kept at the bottom. */
+export const GRAZE = Object.freeze([0.05, 0.3]);
+export const GRAZE_KEEP = 0.2;
+/** How many times wider a sheet's edge is on a level ray. */
+export const GRAZE_EDGE = 4;
 /** How far sunward (and away) the sheets look to tell a cloud's lit side from its shaded one, metres. */
 const SIDE_M = 500;
 /** The field's drift, m/s, and the time it takes: see the file's head. */
@@ -313,10 +318,21 @@ const sheetFrag = /* glsl */ `
        */
       float up = vRay.y < 0.0 ? -0.5 * vGap : 0.5 * vGap;
       vec2 Kh = clamp(vec2(K - up, K + up), 0.0, 1.0);
-      float v = m + (b - 0.5) * ${DETAIL_AMP.toFixed(3)} + (f - 0.5) * 0.09;
+      /*
+       * Seen from under or beside (a low ray), each sheet is crossed kilometres
+       * from the next, so the billows and the grain each reads have nothing to
+       * do with its neighbour's: sixteen unrelated ragged outlines stacked a
+       * few pixels apart, a cloud's sides combed sideways (the owner,
+       * 2026-11-27). The big field is the same for all of them. So the lower
+       * the ray, the less the billows move a sheet's outline: from the side a
+       * cloud has the big field's shape, whole; from above, every billow.
+       */
+      float graze = smoothstep(${GRAZE[0].toFixed(2)}, ${GRAZE[1].toFixed(2)}, abs(vRay.y) / len);
+      float v = m + ((b - 0.5) * ${DETAIL_AMP.toFixed(3)} + (f - 0.5) * 0.09) * mix(${GRAZE_KEEP.toFixed(2)}, 1.0, graze);
       vec2 sh = Kh * Kh * (3.0 - 2.0 * Kh);
       vec2 th = 1.0 - uShape.x * (uShape.y + (1.0 - uShape.y) * sh);
-      vec2 bh = smoothstep(th, th + vEdge, vec2(v));
+      // ...and its edge is wider there, so the sheets' ends (each a little further out than the one under it) run into one another.
+      vec2 bh = smoothstep(th, th + vEdge * mix(${GRAZE_EDGE.toFixed(1)}, 1.0, graze), vec2(v));
       float inner0 = 1.0 - clamp((v - (1.0 - uShape.x)) / clamp(uShape.x, 0.04, 0.3), 0.0, 1.0);
       float tp = 1.0 - inner0 * inner0 * 0.18 - b * 0.08;
       vec2 rh = (0.34 + 0.66 * Kh) * bh * (1.0 - smoothstep(tp - vSoft, tp, Kh));

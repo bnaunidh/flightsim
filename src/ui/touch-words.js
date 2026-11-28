@@ -19,6 +19,56 @@
 export const TOUCH_PHRASES = [
   // A line that already names the touch control ("press 7 (or tap the button)") says only that.
   [/\b(Press|press) <kbd>[^<]{1,12}<\/kbd> \(or tap ([^)]+)\)/g, (m, verb, what) => `${verb === 'Press' ? 'Tap' : 'tap'} ${what}`],
+  // "press 6, or tap OPEN RAMP" / "press X (or DROP WATER)": the comma and the bare-label forms of the same thing.
+  [/\b(Press|press) <kbd>[^<]{1,12}<\/kbd>,? or tap ([^.,;:!?()\u2014]+?)(?= \u2014|[.,;:!?()]|$)/g, (m, verb, what) => `${verb === 'Press' ? 'Tap' : 'tap'} ${what}`],
+  [/\b(Press|press) <kbd>[^<]{1,12}<\/kbd> \(or ([A-Z][A-Z ]+)\)/g, (m, verb, what) => `${verb === 'Press' ? 'Tap' : 'tap'} ${what}`],
+  // Lines that name a key the touch layout has a pad for (the audit of every mission line, 2026-11-26).
+  [/squawk 7500: press <kbd>7<\/kbd>/g, 'squawk 7500: tap the button on the card'],
+  [/squawk 7500 \(press <kbd>7<\/kbd>\)/g, 'squawk 7500 (tap the button on the card)'],
+  [/press <kbd>Y<\/kbd> for the ground crew/g, 'tap GROUND for the ground crew'],
+  [/of the (ring|circle) and press <kbd>X<\/kbd>/g, 'of the $1 and tap DROP'],
+  [/lit ring and press <kbd>X<\/kbd>/g, 'lit ring and tap DROP'],
+  [/Shift is power, S pulls the nose up/g, 'The throttle is power, the stick back pulls the nose up'],
+  [/Lower the nose with W\b/g, 'Push the stick forward'],
+  [/ with F\b(?! [a-z]+ (?:of|is)\b)/g, ' with FLAPS'],
+  // The van (vehicles/driving.js: a STEER strip, GO and STOP pedals, a HAND pad).
+  [/Hold <kbd>W<\/kbd> \(or Shift\) to pull away, and steer with A and D/g, 'Hold GO to pull away, and steer with the STEER strip'],
+  [/Shift goes\. Ctrl is the brake/g, 'GO goes. STOP is the brake'],
+  [/Brake with Ctrl, or pull the handbrake with Space/g, 'Brake with STOP, or pull the handbrake with HAND'],
+  [/Ctrl is the brake/g, 'STOP is the brake'],
+  // The boat (ui/touch.js: a lever with named steps).
+  [/The lever steps up with Shift:/g, 'The lever steps up:'],
+  // The helicopter (hud-rotor.js TOUCH_SAY: the lever, and letting go holds the height).
+  [/Shift raises the collective, Ctrl lowers it, and letting go of both holds the height/g, 'The lever up raises the collective, down lowers it, and letting go holds the height'],
+  [/Too high\? Tap <kbd>Ctrl<\/kbd>\. Too low\? Tap <kbd>Shift<\/kbd>\./g, 'Too high? Nudge the lever down. Too low? Nudge it up.'],
+  [/Tap <kbd>Shift<\/kbd> or Ctrl until/g, 'Nudge the lever until'],
+  [/Shift or Ctrl until/g, 'Nudge the lever until'],
+  [/Let go of W A S D/g, 'Let go of the stick'],
+  [/Shift to lift off the deck, then W towards/g, 'Lever up to lift off the deck, then stick forward towards'],
+  [/Shift off the deck, then W towards/g, 'Lever up off the deck, then stick forward towards'],
+  [/then TAP Ctrl \u2014/g, 'then nudge the lever down \u2014'],
+  [/Stop over the H, then Ctrl\./g, 'Stop over the H, then lever down.'],
+  // The story's camera (story/ch01-the-glint.js: a PHOTO button on a touchscreen).
+  [/(take the photo \u2014|goes gold,|\(400 m\) and) press SPACE\b/g, '$1 tap PHOTO'],
+  [/squeeze the brakes with Space/g, 'hold BRAKES'],
+  [/(Release|Ease onto) the brakes with Space/g, '$1 the BRAKES pad'],
+  [/then brakes with Space/g, 'then hold BRAKES'],
+  [/the brakes on with Space/g, 'BRAKES held'],
+  [/ with Space\b/g, ' with BRAKES'],
+  // The aeroplane's hints, written with bare key names.
+  [/Close the throttle fully with Ctrl/g, 'Slide the throttle right down'],
+  [/Push the throttle up with Shift/g, 'Slide the throttle all the way up'],
+  [/Space is the brakes if you need to stop/g, 'Hold BRAKES if you need to stop'],
+  [/The I key is the starter/g, 'The START pad is the starter'],
+  [/Ctrl takes power off/g, 'Slide it down to take power off'],
+  [/Little taps of Q and E/g, 'Little nudges of the rudder slider'],
+  [/Ease back on S\b/g, 'Ease the stick back'],
+  [/ with Ctrl\b/g, ' with the throttle'],
+  [/ with A or D\b/g, ' with the stick'],
+  [/ with Q or E\b/g, ' with the rudder slider'],
+  [/ with [ADS]\b(?! [a-z]+ (?:of|is)\b)/g, ' with the stick'],
+  [/ with [QE]\b(?! [a-z]+ (?:of|is)\b)/g, ' with the rudder slider'],
+  [/ \((?:Ctrl|Space|G|A and D)\)/g, ''],
   [/Hold <kbd>Shift<\/kbd> for full power/g, 'Slide the throttle all the way up for full power'],
   [/Hold Shift for full power/g, 'Slide the throttle all the way up for full power'],
   [/\bwith Shift\b/g, 'with the throttle'],
@@ -27,7 +77,7 @@ export const TOUCH_PHRASES = [
   [/Now pull back gently on <kbd>S<\/kbd> to fly!/g, 'Now ease the stick back gently to fly!'],
   [/Keep straight with <kbd>Q<\/kbd> \/ <kbd>E<\/kbd>/g, 'Keep straight with the rudder slider'],
   [/Hold <kbd>Space<\/kbd> to brake/g, 'Hold BRAKES to slow down'],
-  [/Press <kbd>I<\/kbd> to start the engine/g, 'Tap ENGINE to start the engine'],
+  [/Press <kbd>I<\/kbd> to start the engine/g, 'Tap START to start the engine'],
   // Flight School's own lines (game/tutorial.js), each named for the control a thumb has.
   [/Press <kbd>C<\/kbd> to change the camera and look around/g, 'Tap the camera button to change the view and look around'],
   [/the rudder: <kbd>Q<\/kbd> nudges the nose left, <kbd>E<\/kbd> nudges it right/g, 'the rudder slider: slide it left or right to nudge the nose'],
@@ -48,9 +98,11 @@ export const TOUCH_PHRASES = [
   [/(?:Hold|hold) <kbd>Shift<\/kbd>/g, 'slide the throttle up'],
   [/(?:Hold|hold) <kbd>Ctrl<\/kbd>/g, 'slide the throttle down'],
   [/(?:Hold|hold) <kbd>Space<\/kbd>/g, 'hold BRAKES'],
+  [/(?:Press|press) <kbd>X<\/kbd>/g, 'tap DROP'],
   [/(?:Press|press) <kbd>G<\/kbd>/g, 'tap GEAR'],
   [/(?:Press|press) <kbd>F<\/kbd>/g, 'tap FLAPS'],
-  [/(?:Press|press) <kbd>I<\/kbd>/g, 'tap ENGINE'],
+  // The pad reads START with the engine off and STOP with it running (ui/touch.js), so a line that is not about starting names both.
+  [/(?:Press|press) <kbd>I<\/kbd>/g, 'tap the START / STOP pad'],
   [/(?:Press|press) <kbd>C<\/kbd>/g, 'tap the camera button'],
   [/(?:Press|press) <kbd>M<\/kbd>/g, 'tap MAP'],
   [/(?:Press|press) <kbd>Esc<\/kbd>/g, 'tap the pause button'],
@@ -63,7 +115,8 @@ export const TOUCH_PHRASES = [
 
 /** Is there a key named in this line at all? */
 export function hasKeyWords(text) {
-  return typeof text === 'string' && /<kbd>|\b(?:Press|press|Hold|hold|Tap|tap) (?:Shift|Ctrl|Space|Esc|Enter|[A-Z0-9])(?![\w'’])/.test(text);
+  // …or a key written bare, the way the hints are ("with Ctrl", "(Space)", "W A S D", "The I key").
+  return typeof text === 'string' && /<kbd>|\b(?:Press|press|Hold|hold|Tap|tap) (?:Shift|Ctrl|Space|Esc|Enter|[A-Z0-9])(?![\w'’])|\b(?:Shift|Ctrl)\b|\bSpace is\b|\((?:Space|G|A and D)\)|W A S D|\bpress SPACE\b|\bwith (?:Space|[ADSQEWF])\b|\bS pulls\b|\bThe I key\b|\bQ and E\b|\bA and D\b|\bon S\b/.test(text);
 }
 
 /**

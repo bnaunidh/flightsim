@@ -257,8 +257,10 @@ const FRAG = /* glsl */ `
     #endif
     // Surf: only where the shelf meets the beach, and never in a harbour (field.g).
     float shoreK = smoothstep(7.0, 0.8, depth) * smoothstep(0.0, 0.5, depth) * field.g * uDepthXform.w;
-    float wash = 0.55 + 0.45 * sin(depth * 1.1 - t * 1.4 + foamA * 3.0);
-    float foam = shoreK * wash * (0.5 + foamA * 1.2);
+    // The surf's bands belong to the last metres before a beach (over a sandbank they were rings).
+    float surfEdge = smoothstep(3.5, 1.2, depth);
+    float wash = 0.55 + 0.45 * surfEdge * sin(depth * 1.1 - t * 1.4 + foamA * 3.0);
+    float foam = shoreK * mix(0.35, 1.0, surfEdge) * wash * (0.5 + foamA * 1.2);
     // Whitecaps: on the steepest crests, mostly near, where the fine octave
     // still shapes them (further out they read as a pale patch, not caps).
     float cap = smoothstep(1.1, 1.5, length(n)) * uCaps * foamB * (0.35 + 0.65 * fine);

@@ -100,10 +100,9 @@ export async function check(sim, r, say = () => {}) {
       sim.settings.reduceFlashing !== false && FS.FLASH.reduce === true && html.contains('reduce-flashing'),
       `setting ${sim.settings.reduceFlashing}, switch ${FS.FLASH.reduce}`);
     const box = sim.menus && sim.menus.screens && sim.menus.screens.settings
-      ? sim.menus.screens.settings.querySelector('[data-panel="access"] [data-set="reduceFlashing"]')
-      : document.querySelector('[data-panel="access"] [data-set="reduceFlashing"]');
-    // Settings was re-tabbed (Clear Air, 2026-11-26): Reduce flashing sits with the other safety switches, under Accessibility.
-    r.ok('flicker: Settings → Accessibility has the Reduce flashing box', !!box && box.type === 'checkbox');
+      ? sim.menus.screens.settings.querySelector('[data-panel="graphics"] [data-set="reduceFlashing"]')
+      : document.querySelector('[data-panel="graphics"] [data-set="reduceFlashing"]');
+    r.ok('flicker: Settings → Graphics has the Reduce flashing box', !!box && box.type === 'checkbox');
     sim.applySetting('reduceFlashing', false);
     const offOk = FS.FLASH.reduce === false && !html.contains('reduce-flashing');
     sim.applySetting('reduceFlashing', true);

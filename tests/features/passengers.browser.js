@@ -50,9 +50,13 @@ export async function check(sim, r, say = () => {}) {
   // The turnaround's timings on a quiet apron, as the self-test has it (the crew gives way to taxiing traffic).
   const trafficWas = sim.settings.traffic;
   sim.settings.traffic = false;
+  // The airliner evacuation is retired from play (2026-11-27: no EJECT on airliners); its code is still flown here.
+  const PRm = await load('../../src/features/eject/profiles.js');
+  if (PRm.setAirlinerEvac) PRm.setAirlinerEvac(true);
   try {
     await run_(sim, r, say);
   } finally {
+    if (PRm.setAirlinerEvac) PRm.setAirlinerEvac(false);
     if (trafficWas === undefined) delete sim.settings.traffic;
     else sim.settings.traffic = trafficWas;
   }

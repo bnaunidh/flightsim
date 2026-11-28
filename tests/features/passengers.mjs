@@ -264,6 +264,8 @@ function fly(c, secs, s, dt = 1 / 30) {
   ok('evac: in a hurry, still passengers, then crew, then you', who.lastIndexOf('pax') < who.indexOf('crew') && who[who.length - 1] === 'pilot' && hurried.paxOut === 50 && out.length > 0, `${who.length} out`);
   const doors = X.pickEvacDoors(AIRLINER_DOORS.a320, null);
   ok('evac: over-wing exits and upper-deck doors stay shut', doors.every((d) => d.kind === 'passenger' && d.deck !== 'upper') && doors.length === 4, doors.map((d) => d.id).join(' '));
+  // The evacuation is retired from play (2026-11-27, no EJECT on airliners); its code is still checked, switched back on here.
+  PR.setAirlinerEvac(true);
   for (const id of ['meridian', 'a320', 'b747', 'a380']) {
     const p = PR.profileFor(id);
     const m = PR.profileIn(id, 'mission');
@@ -271,6 +273,8 @@ function fly(c, secs, s, dt = 1 / 30) {
   }
   ok('profiles: an airliner nobody listed evacuates too; a freighter does not', PR.profileFor({ id: 'z1', class: 'Wide-body airliner' }).escape === 'evac' && PR.profileFor({ id: 'z2', class: 'Cargo transport' }).escape === 'none');
   ok('profiles: Air Force One has its own kind words', /President/.test(PR.NONE_WHY.afo));
+  PR.setAirlinerEvac(false);
+  ok('profiles: in play, an airliner has no way out but a landing', PR.profileFor('a320').escape === 'none');
 }
 
 /* -------------------------------------------- 3b. the crowd, in the air --- */

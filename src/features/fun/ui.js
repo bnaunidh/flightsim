@@ -14,9 +14,6 @@ import { SMOKE_COLOURS } from './smoke.js';
 
 import { icon } from '../../ui/icons.js';
 
-/** The smoke button in the HUD's dock where there is room (owner decision 7, 2026-11-26). */
-const DOCK_SMOKE = true;
-
 const CSS = /* css */ `
 .fun-chip {
   position: absolute; left: 16px; top: 270px; display: flex; align-items: center; gap: 8px;
@@ -33,22 +30,6 @@ const CSS = /* css */ `
   display: inline-flex; align-items: center; gap: 4px; min-height: 30px;
 }
 .fun-smoke small { font-size: 10px; opacity: 0.7; font-weight: 700; }
-.fun-smoke .fun-word { display: none; font-style: normal; }
-/* In the dock: a dock button like its neighbours — icon, the word, and the tank under them. */
-.fun-chip.in-dock {
-  position: relative; left: auto; top: auto; flex-direction: row; gap: 0; padding: 0;
-  border-radius: 14px; border: 1px solid rgba(160, 195, 240, 0.16); background: var(--glass-hud, rgba(10, 17, 30, 0.8));
-  box-shadow: none; pointer-events: auto; height: 50px; align-items: stretch;
-}
-.fun-chip.in-dock .fun-smoke {
-  flex-direction: column; justify-content: center; gap: 3px; min-width: 50px; min-height: 0; height: 100%; padding: 4px 6px;
-  border: 0; border-radius: 14px; background: none; font-size: 12px;
-}
-.fun-chip.in-dock .fun-smoke .fun-word { display: block; font-size: 12px; line-height: 1; color: var(--ink-2, #b6c6dc); }
-.fun-chip.in-dock .fun-smoke small { display: none; }
-.fun-chip.in-dock .fun-smoke[aria-pressed="true"] { background: rgba(255, 200, 70, 0.22); }
-.fun-chip.in-dock .fun-smoke[aria-pressed="true"] .fun-word { color: #ffd98a; }
-.fun-chip.in-dock .fun-tank { align-self: center; width: 24px; height: 6px; margin: 0 8px 0 0; }
 .fun-smoke[aria-pressed="true"] { background: rgba(255, 200, 70, 0.28); border-color: rgba(255, 210, 90, 0.8); }
 .fun-smoke[hidden] { display: none; }
 .is-touch-fun .fun-smoke { min-height: 44px; min-width: 44px; justify-content: center; }
@@ -63,8 +44,8 @@ const CSS = /* css */ `
   position: absolute; inset: 0; border-radius: 4px; background: #cfe0f5;
   transform-origin: 0 50%; transform: scaleX(1); transition: transform 0.4s linear, background-color 0.6s linear;
 }
-.fun-tank.is-low i { background: #f0cd80; }
-.fun-tank.is-empty i { background: #8d9bb0; }
+.fun-tank.is-low i { background: #f0cd80 !important; }
+.fun-tank.is-empty i { background: #8d9bb0 !important; }
 .fun-tank[hidden] { display: none; }
 .is-touch-fun .fun-tank { width: 40px; }
 @media (prefers-reduced-motion: reduce) { .fun-tank i { transition: none; } }
@@ -125,7 +106,7 @@ export class FunHud {
     this.chip = el(
       'div',
       'fun-chip',
-      `<button class="fun-smoke" type="button" data-fun-smoke aria-pressed="false" title="Smoke trail — press ${keyName('smoke')}">${icon('smoke', 20)}<i class="fun-word">Smoke</i><small>${keyName('smoke')}</small></button>
+      `<button class="fun-smoke" type="button" data-fun-smoke aria-pressed="false" title="Smoke trail — press ${keyName('smoke')}">💨<small>${keyName('smoke')}</small></button>
        <span class="fun-tank" data-fun-tank role="meter" aria-label="Smoke tank" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100" title="Smoke tank: full"><i></i></span>`
     );
     this.chip.hidden = true;
@@ -165,9 +146,10 @@ export class FunHud {
    * smoke on/off, whether this craft can smoke at all, and how full the
    * smoke tank is (0..1; the bar beside the button).
    */
-  set({ smokeOk, smokeOn, tank = 1, dry = false }) {
+  set({ smokeOk, smokeOn, tank = 1, dry = false, colour = null }) {
     const pct = Math.round(Math.min(1, Math.max(0, tank)) * 100);
-    const key = `${smokeOk}|${smokeOn}|${pct}|${dry}|${bindingsVersion()}`;
+    const cid = colour ? colour.id : '';
+    const key = `${smokeOk}|${smokeOn}|${pct}|${dry}|${cid}|${bindingsVersion()}`;
     if (key === this.last) return;
     this.last = key;
     // The smoke key, as the player has it now (Settings → Controls → Fun Stuff).
@@ -181,6 +163,10 @@ export class FunHud {
     this.$tank.hidden = !smokeOk;
     this.$tankBar.style.transform = `scaleX(${(pct / 100).toFixed(2)})`;
     // `dry` is "too low to start": the bar stays grey while it fills that far, not for the single frame it is at zero.
+    // The bar is the smoke's own colour (the owner, 2026-10-17: "it should be the same color as selected smoke");
+    // rainbow is a rainbow. Low and empty still take over (the classes below win over an inline colour via !important).
+    const rgb = colour && colour.rgb;
+    this.$tankBar.style.background = cid === 'rainbow' ? 'linear-gradient(90deg,#ff5050,#ffc830,#50e060,#40a0ff,#c070ff)' : rgb ? `rgb(${rgb.map((v) => Math.round(v * 255)).join(',')})` : '';
     this.$tank.classList.toggle('is-low', !dry && pct < 20);
     this.$tank.classList.toggle('is-empty', !!dry);
     this.$tank.setAttribute('aria-valuenow', String(pct));
@@ -197,35 +183,6 @@ export class FunHud {
     if (this.placeT > 0 || this.chip.hidden || !root) return;
     // Every two seconds (ui/frame-budget.js): five rectangles a time.
     this.placeT = 2;
-    /*
-     * Clear Air (2026-11-26, owner decision 7): the smoke button lives in the
-     * HUD's dock, beside Pause and View, wherever the screen has room — not
-     * as a chip that picks its own spot in the top-left corner (it sat on
-     * the minimap on an iPad, and on the fighter's missile card). An upright
-     * or sideways phone keeps the old placement below: its dock is three
-     * buttons wide on purpose. DOCK_SMOKE = false puts it back everywhere.
-     */
-    const dock = DOCK_SMOKE ? root.querySelector('.hud > .hud-buttons') : null;
-    const roomy = typeof window !== 'undefined' && window.innerWidth > 600 && window.innerHeight > 500;
-    if (dock && roomy) {
-      if (this.chip.parentNode !== dock) {
-        dock.insertBefore(this.chip, dock.firstChild);
-        this.chip.classList.add('in-dock');
-        this.chip.style.top = '';
-        this.chip.style.left = '';
-      }
-      // Its notes ("Smoke on") above the dock, at the right.
-      const r = dock.getBoundingClientRect();
-      if (r.width) {
-        this.side.style.left = `${Math.round(Math.max(8, r.right - 330))}px`;
-        this.side.style.top = `${Math.round(Math.max(8, r.top - 120))}px`;
-      }
-      return;
-    }
-    if (this.chip.parentNode !== this.layer) {
-      this.layer.appendChild(this.chip);
-      this.chip.classList.remove('in-dock');
-    }
     const H = window.innerHeight;
     let bottom = 8;
     let left = 16;
@@ -371,7 +328,7 @@ export function buildFunScreen(menus, { model, onColour }) {
     s.querySelector('[data-fun-cards]').innerHTML = `
       <article class="fun-card">
         <h3>💨 Smoke trails</h3>
-        <p>While flying, press <b>${keyName('smoke')}</b> (or the 💨 button) to leave a smoke trail. It spreads into a cloud, drifts with the wind and fades away after a minute or so, so a loop or a circle hangs in the sky for a while. The tank gives about 20 seconds of smoke and fills again in about 30. Pick a colour:</p>
+        <p>While flying, <i class="kbd-only">press <b>${keyName('smoke')}</b> or </i>tap the 💨 button to leave a smoke trail. It spreads into a cloud, drifts with the wind and fades away after a minute or so, so a loop or a circle hangs in the sky for a while. The tank gives about 20 seconds of smoke and fills again in about 30. Pick a colour:</p>
         <div class="fun-swatches">${swatches}</div>
       </article>`;
   };

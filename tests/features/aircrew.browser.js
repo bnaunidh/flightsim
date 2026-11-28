@@ -105,9 +105,9 @@ export async function check(sim, r, say = () => {}) {
   run(0.5);
   sim.tap('Enter');
   run(0.1);
-  // No seats in an airliner — parachutes for everybody, passengers first (the
-  // owner's 2026-10-01 ask; tests/features/passengers.browser.js flies it all).
-  r.ok('eject: an airliner has no ejection seats — the first Enter arms an evacuation, passengers first', E.phase === 'idle' && /evacuate/i.test(lastToast()) && /passengers first/i.test(lastToast()), lastToast());
+  // No EJECT on an airliner (the owner, 2026-11-27: "yes remove eject from airliners too"): Enter says land it, no button.
+  const ejA = document.querySelector('.ej-col .ej-eject');
+  r.ok('eject: an airliner has no EJECT — Enter says land it, no button shows', E.phase === 'idle' && /Airliners/i.test(lastToast()) && !(ejA && ejA.classList.contains('is-on')), `${lastToast()} · button ${ejA ? ejA.className : 'none'}`);
   await sim.startMode('free', { aircraft: 'harrier', airborne: true, taxi: false });
   run(0.3);
   sim.tap('Enter');

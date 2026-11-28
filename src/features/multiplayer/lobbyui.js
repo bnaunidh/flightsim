@@ -142,6 +142,14 @@ const CSS = `
 .mp-lobbies .mp-rides button:hover { border-color: rgba(88, 198, 255, 0.55); }
 .mp-lobbies .mp-rides button.is-on { background: var(--accent); border-color: var(--accent); color: #0b1220; font-weight: 650; }
 .mp-rides .mp-ridegap { width: 1px; align-self: stretch; margin: 2px 4px; background: var(--panel-line); }
+/* A finger, and iPad Safari: it zooms the whole page into any text box under 16 px and does not zoom back
+   (the Find boxes were 14 px, the join code 15), and the word chips, rides and colours were 28-33 px targets. */
+html.is-touch-device .mp-screen .mp-input, html.is-touch-device .mp-screen .mp-select { font-size: 16px; min-height: 44px; }
+html.is-touch-device .mp-lobbies .mp-words { height: 212px; gap: 6px; }
+html.is-touch-device .mp-lobbies .mp-words button { min-height: 40px; padding: 8px 12px; font-size: 14px; }
+html.is-touch-device .mp-lobbies .mp-rides button { min-height: 44px; padding: 8px 14px; }
+html.is-touch-device .mp-screen button.mp-swatch { width: 40px; height: 40px; }
+html.is-touch-device .mp-screen .mp-seg button, html.is-touch-device .mp-lobbies .mp-switch button { min-height: 40px; padding: 9px 16px; }
 .mp-ridenote { margin: 10px 0 0; font-size: 12.5px; color: var(--text-dim); }
 .mp-privhead { margin-top: 22px; }
 .mp-lobbies .mp-grid.mp-private { align-items: start; }

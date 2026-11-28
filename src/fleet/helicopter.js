@@ -949,6 +949,7 @@ export function createHelicopter({
     bladePivots.push(flap);
   }
   const mainBlur = mesh(tilt, 'MainRotorBlur', mainBlurGeometry(), blurMaterial());
+  mainBlur.userData.blurDisc = true;
   mainBlur.renderOrder = 1;
 
   const tailMount = group(g, 'TailRotorMount', [-.24, 1.87, 4.88]);
@@ -973,6 +974,7 @@ export function createHelicopter({
   tailSpin.add(tailBlades);
   instancedMeshes.push(tailBlades);
   const tailBlur = mesh(tailMount, 'TailRotorBlur', new THREE.CircleGeometry(.8, 16), blurMaterial());
+  tailBlur.userData.blurDisc = true;
   tailBlur.rotation.y = Math.PI / 2;
   tailBlur.renderOrder = 1;
 

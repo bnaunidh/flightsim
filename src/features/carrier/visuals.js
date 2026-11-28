@@ -218,20 +218,56 @@ export function updateJbd(gear, dt, raised) {
   }
 }
 
-/** A puff of steam down cat n's track, fading over a few seconds. */
+/** The most a steam puff hides, and the seconds it takes to come up to it. */
+export const STEAM = Object.freeze({ opacity: 0.4, rise: 0.45 });
+let steamTex = null;
+/** A soft round puff: white, densest in the middle, nothing at the rim. */
+function steamTexture() {
+  if (steamTex) return steamTex;
+  const c = document.createElement('canvas');
+  c.width = c.height = 64;
+  const g = c.getContext('2d');
+  const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  grd.addColorStop(0, 'rgba(255,255,255,1)');
+  grd.addColorStop(0.45, 'rgba(255,255,255,0.6)');
+  grd.addColorStop(0.8, 'rgba(255,255,255,0.14)');
+  grd.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grd;
+  g.fillRect(0, 0, 64, 64);
+  steamTex = new THREE.CanvasTexture(c);
+  steamTex.colorSpace = THREE.SRGBColorSpace;
+  return steamTex;
+}
+
+/**
+ * A puff of steam down cat n's track, fading over a few seconds.
+ *
+ * Soft sprites that come up over half a second. They were seven flat-white
+ * eight-sided balls switched on at 55%: from the follow view, which rides
+ * through them on the shot, a hard-edged white hexagon across half the
+ * screen in one frame (and a flash, by the flicker rules' measure).
+ */
 export function puffSteam(gear, f, cat) {
-  if (!gear || !cat) return;
-  const mat = new THREE.MeshBasicMaterial({ color: 0xf2f5f8, transparent: true, opacity: 0.55, depthWrite: false });
-  const geo = new THREE.SphereGeometry(1, 8, 6);
+  if (!gear || !cat || typeof document === 'undefined') return;
+  const mat = new THREE.SpriteMaterial({ map: steamTexture(), color: 0xf2f5f8, transparent: true, opacity: 0, depthWrite: false });
   for (let i = 0; i < 7; i++) {
-    const m = new THREE.Mesh(geo, mat.clone());
+    const m = new THREE.Sprite(mat.clone());
+    m.name = 'catapult-steam';
     const t = i / 6;
     m.position.set(cat.start.x + (cat.end.x - cat.start.x) * t, f.deckY + 1, cat.start.z + (cat.end.z - cat.start.z) * t);
-    m.scale.setScalar(2 + Math.random() * 1.5);
+    // A sprite's scale is its width: twice the ball's radius it replaces.
+    m.scale.setScalar(2 * (2 + Math.random() * 1.5));
     gear.ship.worldToLocal(m.position);
     gear.ship.add(m);
     gear.steam.push({ m, life: 3.5 + Math.random(), age: 0 });
   }
+  mat.dispose();
+}
+
+/** A puff's opacity at `age` seconds of a `life`: up over STEAM.rise, then away. Pure. */
+export function steamOpacity(age, life) {
+  const k = age / life;
+  return Math.max(0, STEAM.opacity * Math.min(1, age / STEAM.rise) * (1 - k));
 }
 
 export function updateSteam(gear, dt) {
@@ -242,7 +278,7 @@ export function updateSteam(gear, dt) {
     const k = s.age / s.life;
     s.m.position.y += dt * 2.2;
     s.m.scale.multiplyScalar(1 + dt * 0.5);
-    s.m.material.opacity = Math.max(0, 0.55 * (1 - k));
+    s.m.material.opacity = steamOpacity(s.age, s.life);
     if (k >= 1) {
       gear.ship.remove(s.m);
       s.m.material.dispose();

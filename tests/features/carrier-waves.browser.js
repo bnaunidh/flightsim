@@ -221,6 +221,21 @@ export async function check(sim, r, say) {
       last = ac.ias;
     }
     const shot = sim.carrierOps.lastShot;
+    {
+      // The steam down the track: soft sprites that come up over half a second, never a hard-edged ball switched on at 55% (the follow view rides through them).
+      const VIS = await import('../../src/features/carrier/visuals.js');
+      let balls = 0;
+      let puffs = 0;
+      let most = 0;
+      sim.scene.traverse((o) => {
+        if (o.name === 'catapult-steam') {
+          puffs++;
+          most = Math.max(most, o.material.opacity);
+        } else if (o.isMesh && o.geometry && o.geometry.type === 'SphereGeometry' && o.material && o.material.isMeshBasicMaterial && o.material.transparent && o.parent && o.parent === (sim.carrier && sim.carrier.group)) balls++;
+      });
+      r.ok('catapult: the steam is soft puffs that fade in, none over 40%', VIS.steamOpacity(0, 4) === 0 && VIS.steamOpacity(VIS.STEAM.rise, 4) <= VIS.STEAM.opacity && VIS.STEAM.opacity <= 0.4 && VIS.STEAM.rise >= 0.3 && balls === 0 && most <= VIS.STEAM.opacity + 1e-6,
+        `${puffs} puffs still up, the densest ${most.toFixed(2)}; ${balls} hard balls`);
+    }
     r.ok('catapult: salute fires it from the moving deck', saluted && !!shot, shot ? `${shot.vEndKts} kt in ${shot.seconds} s` : sim.carrierOps.mode);
     r.ok('catapult: the jet flies off the bow and away', !ac.crashed && !ac.onGround && leftAt != null && ac.pos.y > c().deckY + 3 && ac.ias * KT > 150 && !onShip(ac).over && !ac._onShip && !ac.ride, `${(ac.pos.y - c().deckY).toFixed(0)} m over the deck at ${(ac.ias * KT).toFixed(0)} kt`);
     r.ok('catapult: leaving the deck\'s frame is not felt (airspeed carries straight on)', leftAt != null && jump * KT < 1.5, `${(jump * KT).toFixed(2)} kt step`);
