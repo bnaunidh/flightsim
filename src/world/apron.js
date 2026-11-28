@@ -32,10 +32,11 @@ import { AIRPORT, MAP, addObstacleAt, setWorldFlat } from './terrain.js';
 import { buildingTexture, buildingNightTexture, roofTexture } from '../render/textures.js';
 import { glassMaterial } from '../render/surfaces.js';
 import { createAircraftModel } from '../aircraft/model-adapter.js';
+import { whenRealModel } from '../aircraft/real-models.js';
 import { airlinesFor, schemeFor, wearsAirlinePaint } from '../aircraft/liveries.js';
 import { AIRCRAFT, specFor } from '../aircraft/types.js';
 import { serviceDoors, serviceDoorsFrom } from '../aircraft/extra/airliners.js';
-import { airportLayout, NOSE_STOP, landsideLevel } from './airport-layout.js';
+import { airportLayout, NOSE_STOP, landsideLevel, terminalParts } from './airport-layout.js';
 import { OFFICE_TILE, officeFloors } from './airport.js';
 import { Batch, vcMaterial, instanced, glowPoints, canvas, canvasTexture, trs, trse, yawOf, bakeModel, layer } from './airport-kit.js';
 import * as V from './airport-vehicles.js';
@@ -97,6 +98,17 @@ function local(tg, lx, ly, lz, out = { x: 0, y: 0, z: 0 }) {
   return out;
 }
 
+/** Parked: everything still, lights out, wheels on the ground. -> [model, its bake] */
+function parkedBake(type, livery) {
+  const model = createAircraftModel({ type, livery: livery || schemeFor(type, 'house') });
+  model.userData.update(
+    0.016,
+    { controls: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brakes: 1 }, rpm: 0, flaps: 0, gearPos: 1, gearDown: true, onGround: true, groundSpeed: 0, agl: 0, engineOn: false },
+    { isNight: false, cond: { cloud: 0 } }
+  );
+  return [model, bakeModel(model)];
+}
+
 /**
  * Doors and holds from a bake: front door at the start of the parallel
  * fuselage, rear door at its end, sills a third of a radius below the
@@ -121,10 +133,15 @@ function infoFromMeasure(meas, typeId, model) {
   // is built from, describes the model the game draws by default.
   const drawn = model && model.userData && model.userData.doors ? serviceDoorsFrom(model.userData.doors.list) : null;
   const doors = drawn || serviceDoors(typeId);
+  // The skin at each door, from the door itself: the measured half-width takes in the wing root.
+  const doorX = doors ? Math.abs(doors.front.x) || hw : hw;
+  const rearX = doors ? Math.abs(doors.rear.x) || hw : hw;
   return {
     typeId,
     ground: -lowest,
-    hw,
+    hw: doors ? Math.max(doorX, rearX) : hw,
+    doorX,
+    rearX,
     yc,
     noseZ: meas.box.min.z,
     tailZ: meas.box.max.z,
@@ -229,52 +246,6 @@ class Path {
 /* ------------------------------------------------------------------ */
 /* Textures                                                            */
 /* ------------------------------------------------------------------ */
-
-let glazing = null;
-/**
- * A curtain wall: one bay 6 m wide and two storeys high, mullions and
- * transoms in the paint. The emissive twin has the same frame with the panes
- * lit warm, which is what the departures hall looks like from the apron at
- * night — so the glazing is one mesh, not 24 panes, 24 mullions and 24 "lit"
- * panels as it was.
- */
-function glazingTextures() {
-  if (glazing) return glazing;
-  const S = 256;
-  const day = canvas(S, S * 1.5);
-  const night = canvas(S, S * 1.5);
-  const H = S * 1.5;
-  for (const [c, lit] of [[day, false], [night, true]]) {
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = lit ? '#000000' : '#6f8ea3';
-    ctx.fillRect(0, 0, S, H);
-    if (!lit) {
-      const g = ctx.createLinearGradient(0, 0, S, H);
-      g.addColorStop(0, 'rgba(210,230,245,0.55)');
-      g.addColorStop(0.45, 'rgba(90,120,140,0.15)');
-      g.addColorStop(0.5, 'rgba(200,225,240,0.4)');
-      g.addColorStop(1, 'rgba(40,60,75,0.3)');
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, S, H);
-    } else {
-      // Warm panes, a little uneven so the hall does not read as one lamp.
-      for (let j = 0; j < 2; j++) {
-        for (let i = 0; i < 4; i++) {
-          ctx.fillStyle = `rgba(255,${200 + ((i * 37 + j * 11) % 40)},${140 + ((i * 23) % 50)},${0.75 + ((i + j) % 3) * 0.08})`;
-          ctx.fillRect((i * S) / 4, (j * H) / 2, S / 4, H / 2);
-        }
-      }
-    }
-    // Mullions, transoms, and a floor slab edge at each storey.
-    ctx.fillStyle = lit ? '#050505' : '#c9ced3';
-    for (let i = 0; i <= 4; i++) ctx.fillRect((i * S) / 4 - 3, 0, 6, H);
-    for (let j = 0; j <= 2; j++) ctx.fillRect(0, (j * H) / 2 - 7, S, 14);
-    ctx.fillRect(0, H * 0.25 - 2, S, 4);
-    ctx.fillRect(0, H * 0.75 - 2, S, 4);
-  }
-  glazing = { day: canvasTexture(day, { repeat: true }), night: canvasTexture(night, { repeat: true }) };
-  return glazing;
-}
 
 /** A texture with each stand's number, one cell each, for painting on the concrete. */
 function numberAtlas(n) {
@@ -511,9 +482,17 @@ export class Apron {
 
   /**
    * The terminal. Glass to the apron — two storeys of curtain wall, lit from
-   * inside after dark — solid walls to the kerb, a barrel-vault roof, plant on
-   * top and a canopy over the kerb. On a strip it is the flying club's
-   * clubhouse, on the air base the operations block; same shape, less of it.
+   * inside after dark — and to the kerb, a roof that oversails it, and a canopy
+   * over the kerb. On a strip it is the flying club's clubhouse, on the air base
+   * the operations block; same shape, less of it.
+   *
+   * A long one (the hub's kilometre) is not one extrusion but what
+   * airport-layout.js terminalParts says: a full-height head house under the
+   * barrel vault, and a lower concourse wing either side under a flat roof, the
+   * head's ends standing glazed above them. The wings keep the head's depth:
+   * the kerb and its road run the length of all three. The rest of the
+   * dressing (the vault's ribs and edge, the wings' clerestory, plant, the
+   * apron's furniture) is world/airport-dress.js, fetched after the world.
    */
   buildTerminal() {
     const lay = this.lay;
@@ -531,26 +510,61 @@ export class Apron {
     const zMid = (zFront + zBack) / 2;
     const vc = this.b.vc;
     const kind = lay.military ? 'ops' : lay.shape === 'strip' ? 'club' : 'terminal';
+    const term = kind === 'terminal';
+    const club = kind === 'club';
     const WHITE = 0xe8ecef;
     const STEEL = 0xa8b0b8;
     // The fins in a mid steel grey: white, they lit up into a grid at night.
     const FIN = 0x8e979e;
+    const g0 = ELEV + (club ? 1.0 : 2.6);
+
+    /*
+     * The parts, the head house first (its front glass is the first pane in
+     * 'terminal-glass'). a, b: this part's x0, x1 end is an end of the whole
+     * building; ea, eb: or it stands clear above its neighbour (the head's).
+     * gh, gy: its glass's height and middle.
+     */
+    const P = (term ? terminalParts(T.u0, T.u1, H) : [{ u0: T.u0, u1: T.u1, H, head: true }])
+      .map((p, i, all) => {
+        const x0 = F.x(p.u0);
+        const x1 = F.x(p.u1);
+        const a = i === 0;
+        const b = i === all.length - 1;
+        const gh = p.H - (club ? 2.2 : 4.6);
+        return { x0, x1, H: p.H, head: p.head, a, b, ea: a || p.head, eb: b || p.head, w: x1 - x0, cx: (x0 + x1) / 2, gh, gy: g0 + gh / 2 };
+      })
+      .sort((p, q) => q.head - p.head);
+    this.parts = P;
+    const wingH = P[1] ? P[1].H : 0;
+    const at = (x) => P.find((p) => x > p.x0 + 1 && x < p.x1 - 1);
+    // A box along a part, `m` past each of its free ends; and something at each free end (s: -1 the x0 end).
+    const run = (p, m, h, t, y, z, col, ea = p.a, eb = p.b) => {
+      const x0 = p.x0 - (ea ? m : 0);
+      const x1 = p.x1 + (eb ? m : 0);
+      vc.box(x1 - x0, h, t, (x0 + x1) / 2, y, z, col);
+    };
+    const ends = (p, f, ea = p.a, eb = p.b) => {
+      if (ea) f(p.x0, -1);
+      if (eb) f(p.x1, 1);
+    };
 
     // The hall: textured walls (the offices, landside); the glass goes over
     // the front and, on the terminal and the clubhouse, round both ends.
     const cut = { wall: [this.b.wall.vertexCount, 0], vc: [] };
-    this.b.wall.box(W, H, D, cx, ELEV + H / 2, zMid, 0xffffff, 0, OFFICE_TILE);
+    for (const p of P) {
+      this.b.wall.box(p.w, p.H, D, p.cx, ELEV + p.H / 2, zMid, 0xffffff, 0, OFFICE_TILE);
+      addObstacleAt(p.cx, zMid, p.w, D, ELEV, p.H + (term ? 4 : 1.5), term ? 'You flew into the terminal' : 'You flew into a building');
+    }
     cut.wall[1] = this.b.wall.vertexCount;
-    this.shellCut = kind === 'terminal' ? cut : null;
+    this.shellCut = term ? cut : null;
     const cutOf = (f) => {
       const a = vc.vertexCount;
-      f();
+      P.forEach(f);
       cut.vc.push([a, vc.vertexCount]);
     };
     // On a concrete plinth 1.5 m into the ground, so a footprint on ground a
     // little below field level shows no daylight under it.
     vc.slab(r.x0 - 0.2, r.x1 + 0.2, ELEV - 1.5, ELEV + 0.02, r.z0 - 0.2, r.z1 + 0.2, 0xb4b6b0);
-    addObstacleAt(cx, zMid, W, D, ELEV, H + (kind === 'terminal' ? 4 : 1.5), kind === 'terminal' ? 'You flew into the terminal' : 'You flew into a building');
 
     // The stands whose boards, gate signs and bridge links are on the glass:
     // no fin is stood in front of any of them.
@@ -561,15 +575,11 @@ export class Apron {
     }
 
     /*
-     * Curtain wall: the front, facing the aeroplanes, and both ends.
-     *
-     * Wrapped round the ends (it used to look cut off with a knife), with
-     * fins every bay, a post at each corner, and one mesh for all of it.
+     * Curtain wall: the front, facing the aeroplanes, both ends and (the
+     * terminal) the kerb, with fins every bay, a post at each corner, and one
+     * mesh for all of it.
      */
     if (kind !== 'ops') {
-      const gh = H - (kind === 'club' ? 2.2 : 4.6);
-      const g0 = ELEV + (kind === 'club' ? 1.0 : 2.6);
-      const gy = g0 + gh / 2;
       /*
        * The curtain wall (terminal-look.js): dark tinted glass by day; by
        * night only the open rooms lit — gate lounges upstairs, a few shops
@@ -584,19 +594,24 @@ export class Apron {
       mat.emissive = new THREE.Color(0xffffff);
       mat.emissiveIntensity = 0;
       const panes = new Batch();
-      const pane = (len, x, z, ry, u0 = 0) => {
-        const g = new THREE.PlaneGeometry(len, gh);
+      // From y0 up to the top of part p's glass; the pattern is hung from the top.
+      const pane = (p, len, x, z, ry, u0, y0 = g0) => {
+        const h = g0 + p.gh - y0;
+        const g = new THREE.PlaneGeometry(len, h);
         const uv = g.attributes.uv;
-        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + (uv.getX(i) * len) / TILE_W_M, uv.getY(i));
-        panes.add(g, trs(x, gy, z, ry), 0xffffff);
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, u0 + (uv.getX(i) * len) / TILE_W_M, 1 - ((1 - uv.getY(i)) * h) / p.gh);
+        panes.add(g, trs(x, y0 + h / 2, z, ry), 0xffffff);
         g.dispose();
       };
       // A plane looks down +Z. The front glass looks away from the building (-dz); the ends look out along X.
       // The ends start part-way into the pattern, so they are not the front's first bays again.
-      pane(W - 0.4, cx, zFront - dz * 0.1, dz < 0 ? 0 : Math.PI);
-      pane(D - 0.4, r.x0 - 0.1, zMid, -Math.PI / 2, 0.375);
-      pane(D - 0.4, r.x1 + 0.1, zMid, Math.PI / 2, 0.6875);
-      if (kind === 'terminal') pane(W - 0.4, cx, zBack + dz * 0.1, dz < 0 ? Math.PI : 0, 0.1875);
+      const fy = dz < 0 ? 0 : Math.PI;
+      for (const p of P) pane(p, p.w - 0.4, p.cx, zFront - dz * 0.1, fy, (dz < 0 ? p.x0 - r.x0 : r.x1 - p.x1) / TILE_W_M);
+      for (const p of P) {
+        // The head's ends are glazed from the wings' roofs up.
+        ends(p, (ex, s) => pane(p, D - 0.4, ex + s * 0.1, zMid, (s * Math.PI) / 2, s < 0 ? 0.375 : 0.6875, (s < 0 ? p.a : p.b) ? g0 : ELEV + wingH + 1.5), p.ea, p.eb);
+        if (term) pane(p, p.w - 0.4, p.cx, zBack + dz * 0.1, fy + Math.PI, 0.1875);
+      }
       const glass = panes.mesh(mat, { cast: false, name: 'terminal-glass' });
       glass.geometry.deleteAttribute('color');
       this.group.add(glass);
@@ -605,49 +620,45 @@ export class Apron {
       // Spandrel under the glass and fascia over it, both wrapped round the
       // ends. The end pieces start behind the front ones and stop short of the
       // back wall, so no two faces lie in one plane.
-      const band = (h, y, t) => {
-        vc.box(W + 2 * t, h, t, cx, y, zFront - dz * (t / 2 - 0.25), WHITE);
-        for (const [ex, s] of [[r.x0, -1], [r.x1, 1]]) {
-          vc.box(t, h, D - 0.5, ex + s * (t / 2 - 0.25), y, zMid, WHITE);
-        }
+      const band = (p, h, y, t, ea, eb) => {
+        run(p, t, h, t, y, zFront - dz * (t / 2 - 0.25), WHITE, ea, eb);
+        ends(p, (ex, s) => vc.box(t, h, D - 0.5, ex + s * (t / 2 - 0.25), y, zMid, WHITE), ea, eb);
       };
-      if (kind === 'terminal') cutOf(() => band(2.6, ELEV + 1.3, 0.7));
-      band(kind === 'club' ? 1.0 : 2.0, ELEV + H - (kind === 'club' ? 0.5 : 0.6), 1.2);
-      if (kind === 'terminal') {
+      if (term) cutOf((p) => band(p, 2.6, ELEV + 1.3, 0.7));
+      for (const p of P) band(p, club ? 1.0 : 2.0, ELEV + p.H - (club ? 0.5 : 0.6), 1.2, p.ea, p.eb);
+      if (term) {
         // The same two bands along the kerb.
-        cutOf(() => vc.box(W + 1.4, 2.6, 0.7, cx, ELEV + 1.3, zBack + dz * 0.1, WHITE));
-        vc.box(W + 2.4, 2.0, 1.2, cx, ELEV + H - 0.6, zBack + dz * 0.35, WHITE);
+        cutOf((p) => run(p, 0.7, 2.6, 0.7, ELEV + 1.3, zBack + dz * 0.1, WHITE));
+        for (const p of P) run(p, 1.2, 2.0, 1.2, ELEV + p.H - 0.6, zBack + dz * 0.35, WHITE, p.ea, p.eb);
       }
 
-      /*
-       * The upper floor's slab edge, carried across the glass and round both
-       * ends: the line that says this is two floors, not one wall of tiles.
-       * It stands 0.45 m proud, so it throws a shadow line by day.
-       */
-      if (kind !== 'ops') {
-        const ys = g0 + gh / 2;
+      for (const p of P) {
+        /*
+         * The upper floor's slab edge, carried across the glass and round both
+         * ends: the line that says this is two floors, not one wall of tiles.
+         * It stands 0.45 m proud, so it throws a shadow line by day.
+         */
         const t = 0.45;
-        vc.box(W + 0.2, 0.55, t, cx, ys, zFront - dz * (t / 2 + 0.1), 0xd3d8dc);
-        if (kind === 'terminal') vc.box(W + 0.2, 0.55, t, cx, ys, zBack + dz * (t / 2 + 0.1), 0xd3d8dc);
-        for (const [ex, s2] of [[r.x0, -1], [r.x1, 1]]) vc.box(t, 0.55, D - 0.6, ex + s2 * (t / 2 + 0.1), ys, zMid, 0xd3d8dc);
+        run(p, 0.1, 0.55, t, p.gy, zFront - dz * (t / 2 + 0.1), 0xd3d8dc);
+        if (term) run(p, 0.1, 0.55, t, p.gy, zBack + dz * (t / 2 + 0.1), 0xd3d8dc);
+        ends(p, (ex, s) => vc.box(t, 0.55, D - 0.6, ex + s * (t / 2 + 0.1), p.gy, zMid, 0xd3d8dc));
+        // Corner posts, where the front glass turns the corner (and where the head stands out of the wings).
+        ends(p, (ex, s) => vc.box(1.0, p.gh + 0.4, 1.0, ex + s * 0.3, p.gy, zFront - dz * 0.3, WHITE), p.ea, p.eb);
+        // Fins up the ends: a steel mullion every bay, standing proud of the glass.
+        if (term) ends(p, (ex, s) => {
+          for (let w = 6.2; w < D - 3; w += 6) vc.box(0.7, p.gh - 0.2, 0.28, ex + s * 0.46, p.gy, zFront + dz * w, FIN);
+        });
       }
-      // Fins: a steel mullion every bay, standing proud of the glass.
-      if (kind === 'terminal') {
-        const finD = 0.7;
-        // On the glazing's own bay lines, which start 0.2 m in from each corner.
-        for (let x = r.x0 + 6.2; x < r.x1 - 3; x += 6) {
-          if (busyX.some((bx) => Math.abs(bx - x) < 2.8)) continue;
-          vc.box(0.28, gh - 0.2, finD, x, gy, zFront - dz * (finD / 2 + 0.11), FIN);
+      // And along the front, on the glazing's own bay lines, which start 0.2 m in
+      // from each corner; the kerb's every other bay, lighter than the airside's.
+      if (term) {
+        for (let k = 1; r.x0 + k * 6 < r.x1 - 3; k++) {
+          const x = r.x0 + 0.2 + k * 6;
+          const p = at(x);
+          if (!p) continue;
+          if (k % 2) vc.box(0.24, p.gh - 0.2, 0.5, x, p.gy, zBack + dz * 0.34, FIN);
+          if (!busyX.some((bx) => Math.abs(bx - x) < 2.8)) vc.box(0.28, p.gh - 0.2, 0.7, x, p.gy, zFront - dz * 0.46, FIN);
         }
-        for (const [ex, s] of [[r.x0, -1], [r.x1, 1]]) {
-          for (let w = 6.2; w < D - 3; w += 6) vc.box(finD, gh - 0.2, 0.28, ex + s * (finD / 2 + 0.11), gy, zFront + dz * w, FIN);
-        }
-        // And the kerb's: every other bay, lighter than the airside's.
-        for (let x = r.x0 + 6.2; x < r.x1 - 3; x += 12) vc.box(0.24, gh - 0.2, 0.5, x, gy, zBack + dz * 0.34, FIN);
-      }
-      // Corner posts, where the front glass turns the corner.
-      for (const [ex, s] of [[r.x0, -1], [r.x1, 1]]) {
-        vc.box(1.0, gh + 0.4, 1.0, ex + s * 0.3, gy, zFront - dz * 0.3, WHITE);
       }
     } else {
       // Operations block: a band of windows, a flat roof and an antenna farm.
@@ -659,131 +670,78 @@ export class Apron {
     let signFront = { z: zFront - dz * 0.9, y: ELEV + H + 0.2 };
     let signBack = { z: zBack + dz * 0.1, y: ELEV + H + 0.2 };
 
-    if (kind === 'terminal') {
+    if (term) {
       /*
-       * Roof: a shallow barrel vault, built from the two numbers that
-       * describe one — how far apart the eaves are and how far it rises
-       * between them.
+       * Roofs. The head's is a shallow barrel vault, built from the two
+       * numbers that describe one — how far apart the eaves are and how far
+       * it rises between them; a wing's is a flat deck (its clerestory and
+       * plant are in airport-dress.js).
        *
-       * It overhangs: 4-5 m over the glass on the airside (the shade and
-       * shadow line of a real departures hall), 1.5 m over the kerb, 3 m past
-       * each end, with a white fascia round its edge.
+       * Each overhangs: 3-5 m over the glass on the airside (the shade and
+       * shadow line of a real departures hall), 1.5 m over the kerb, 3-4 m
+       * past each free end, with a white fascia round its edge.
        */
-      const oF = Math.min(6, Math.max(3, H * 0.18));
       const oB = 1.5;
       const oE = Math.min(4, 1.5 + W * 0.01);
-      const span = D + oF + oB;
-      const zC = zMid + (dz * (oB - oF)) / 2;
-      const rise = Math.min(5, span * 0.1);
-      const half = span / 2;
-      const R = (half * half + rise * rise) / (2 * rise);
-      const halfArc = Math.asin(Math.min(1, half / R));
-      const eave = ELEV + H + 0.4;
-      const yC = eave + rise - R;
-      const len = W + 2 * oE;
-      const vault = new THREE.CylinderGeometry(R, R, len, 40, 1, true, Math.PI / 2 - halfArc, halfArc * 2);
-      this.b.roof.add(vault, trse(cx, yC, zC, 0, 0, Math.PI / 2), 0xffffff, 10);
-      vault.dispose();
-      const roofAt = (z) => yC + Math.sqrt(Math.max(0, R * R - (z - zC) * (z - zC)));
-      // The fascia: along both eaves, and following the curve at both ends.
-      const zE = [zC - dz * half, zC + dz * half];
-      // (Ending inside the curved end pieces, so no end face lies in theirs.)
-      for (const ze of zE) vc.box(len, 1.1, 0.4, cx, eave - 0.35, ze - Math.sign(ze - zC) * 0.1, WHITE);
-      // At each end, the fascia follows the curve: one bent slab, 1.1 m deep
-      // and 0.4 m thick, from just over the roof's skin inward.
-      const seg = 20;
-      for (const ex of [cx - len / 2, cx + len / 2]) {
-        const pos = [];
-        const ring = (a, d) => [zC + Math.sin(a) * (R - d), yC + Math.cos(a) * (R - d)];
-        const quad = (p, q, r2, t) => pos.push(...p, ...q, ...r2, ...p, ...r2, ...t);
-        for (let i = 0; i < seg; i++) {
-          const a0 = -halfArc + (2 * halfArc * i) / seg;
-          const a1 = -halfArc + (2 * halfArc * (i + 1)) / seg;
-          const [zo0, yo0] = ring(a0, -0.05);
-          const [zo1, yo1] = ring(a1, -0.05);
-          const [zi0, yi0] = ring(a0, 1.05);
-          const [zi1, yi1] = ring(a1, 1.05);
-          for (const xs of [ex - 0.2, ex + 0.2]) quad([xs, yo0, zo0], [xs, yo1, zo1], [xs, yi1, zi1], [xs, yi0, zi0]);
-          quad([ex - 0.2, yo0, zo0], [ex + 0.2, yo0, zo0], [ex + 0.2, yo1, zo1], [ex - 0.2, yo1, zo1]);
-          quad([ex - 0.2, yi0, zi0], [ex - 0.2, yi1, zi1], [ex + 0.2, yi1, zi1], [ex + 0.2, yi0, zi0]);
+      this.roofs = [];
+      for (const p of P) {
+        const oF = Math.min(6, Math.max(3, p.H * 0.18));
+        const span = D + oF + oB;
+        const zC = zMid + (dz * (oB - oF)) / 2;
+        const rise = p.head ? Math.min(5, span * 0.1) : 0;
+        const half = span / 2;
+        const eave = ELEV + p.H + 0.4;
+        // (A wing's roof runs a hand into the head's wall.)
+        const x0 = p.x0 - (p.ea ? oE : 0.3);
+        const x1 = p.x1 + (p.eb ? oE : 0.3);
+        const len = x1 - x0;
+        const xc = (x0 + x1) / 2;
+        this.roofs.push({ x0, x1, zC, span, eave, rise, head: p.head });
+        // The fascia along both eaves. (Ending inside the end pieces, so no end face lies in theirs.)
+        const zE = [zC - dz * half, zC + dz * half];
+        for (const ze of zE) vc.box(len, 1.1, 0.4, xc, eave - 0.35, ze - Math.sign(ze - zC) * 0.1, WHITE);
+        // Solid out to the edge of the overhangs, from well above the ground (the
+        // road router and anyone on foot only care what starts under 4 m).
+        addObstacleAt(xc, zC, len, span, ELEV + p.H - 1, rise + 1.6, 'You flew into the terminal');
+        if (!p.head) {
+          this.b.roof.box(len - 0.3, 0.5, span, xc, eave - 0.1, zC, 0xffffff, 0, 10);
+          ends(p, (ex, s) => vc.box(0.4, 0.96, span + 0.3, ex + s * (oE - 0.1), eave - 0.36, zC, WHITE));
+          continue;
         }
-        // Every face both ways round is cheaper than getting each winding
-        // right by hand, and a slab 0.4 m thick hides the inside faces.
-        const n = pos.length / 3;
-        const idx = [];
-        for (let i = 0; i < n; i += 3) idx.push(i, i + 1, i + 2, i, i + 2, i + 1);
-        const gg = new THREE.BufferGeometry();
-        gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        gg.setIndex(idx);
-        gg.computeVertexNormals();
-        vc.add(gg, new THREE.Matrix4(), WHITE);
-        gg.dispose();
-      }
-      // The end walls under the vault, above the glass: the curve filled in,
-      // in the wall's own colour, set back behind the glass line.
-      for (const ex of [r.x0 + 0.02, r.x1 - 0.02]) {
-        const pos = [];
-        const n = 16;
-        const za0 = zFront;
-        const zb0 = zBack;
-        for (let i = 0; i < n; i++) {
-          const z0 = za0 + ((zb0 - za0) * i) / n;
-          const z1 = za0 + ((zb0 - za0) * (i + 1)) / n;
-          pos.push(ex, ELEV + H, z0, ex, roofAt(z0) - 0.05, z0, ex, roofAt(z1) - 0.05, z1);
-          pos.push(ex, ELEV + H, z0, ex, roofAt(z1) - 0.05, z1, ex, ELEV + H, z1);
-        }
-        const gg = new THREE.BufferGeometry();
-        gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        // Wound to face out of the building at this end.
-        const out = ex < cx ? -1 : 1;
-        gg.computeVertexNormals();
-        if (gg.attributes.normal.getX(0) * out < 0) {
-          const idx = [];
-          for (let i = 0; i < pos.length / 3; i += 3) idx.push(i, i + 2, i + 1);
-          gg.setIndex(idx);
-          gg.computeVertexNormals();
-        }
-        vc.add(gg, new THREE.Matrix4(), 0xd6dce1);
-        gg.dispose();
-      }
-      if (this.quality !== 'low') {
-        const nRib = Math.max(3, Math.round(len / 24));
-        const skin = (a, d) => [zC + Math.sin(a) * (R + d), yC + Math.cos(a) * (R + d)];
-        const seg2 = 10;
-        const pos = [];
-        const quad = (p, q, r2, t) => pos.push(...p, ...q, ...r2, ...p, ...r2, ...t);
-        for (let k = 0; k <= nRib; k++) {
-          const ex = cx - len / 2 + 0.6 + ((len - 1.2) * k) / nRib;
-          for (let i = 0; i < seg2; i++) {
-            const a0 = -halfArc + (2 * halfArc * i) / seg2;
-            const a1 = -halfArc + (2 * halfArc * (i + 1)) / seg2;
-            const [z0, y0] = skin(a0, 0.32);
-            const [z1, y1] = skin(a1, 0.32);
-            const [zi0, yi0] = skin(a0, -0.02);
-            const [zi1, yi1] = skin(a1, -0.02);
-            // The crown of the rib and its two sides.
-            quad([ex - 0.17, y0, z0], [ex + 0.17, y0, z0], [ex + 0.17, y1, z1], [ex - 0.17, y1, z1]);
-            for (const xs of [ex - 0.17, ex + 0.17]) quad([xs, yi0, zi0], [xs, y0, z0], [xs, y1, z1], [xs, yi1, zi1]);
+        const R = (half * half + rise * rise) / (2 * rise);
+        const halfArc = Math.asin(Math.min(1, half / R));
+        const yC = eave + rise - R;
+        const vault = new THREE.CylinderGeometry(R, R, len, 40, 1, true, Math.PI / 2 - halfArc, halfArc * 2);
+        this.b.roof.add(vault, trse(xc, yC, zC, 0, 0, Math.PI / 2), 0xffffff, 10);
+        vault.dispose();
+        const roofAt = (z) => yC + Math.sqrt(Math.max(0, R * R - (z - zC) * (z - zC)));
+        // The end walls under the vault, above the glass: the curve filled in,
+        // in the wall's own colour, set back behind the glass line.
+        for (const ex of [p.x0 + 0.02, p.x1 - 0.02]) {
+          const pos = [];
+          const n = 16;
+          for (let i = 0; i < n; i++) {
+            const z0 = zFront + ((zBack - zFront) * i) / n;
+            const z1 = zFront + ((zBack - zFront) * (i + 1)) / n;
+            pos.push(ex, ELEV + H, z0, ex, roofAt(z0) - 0.05, z0, ex, roofAt(z1) - 0.05, z1);
+            pos.push(ex, ELEV + H, z0, ex, roofAt(z1) - 0.05, z1, ex, ELEV + H, z1);
           }
+          const gg = new THREE.BufferGeometry();
+          gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          // Wound to face out of the building at this end.
+          const out = ex < cx ? -1 : 1;
+          gg.computeVertexNormals();
+          if (gg.attributes.normal.getX(0) * out < 0) {
+            const idx = [];
+            for (let i = 0; i < pos.length / 3; i += 3) idx.push(i, i + 2, i + 1);
+            gg.setIndex(idx);
+            gg.computeVertexNormals();
+          }
+          vc.add(gg, new THREE.Matrix4(), 0xd6dce1);
+          gg.dispose();
         }
-        const n = pos.length / 3;
-        const idx = [];
-        for (let i = 0; i < n; i += 3) idx.push(i, i + 1, i + 2, i, i + 2, i + 1);
-        const gg = new THREE.BufferGeometry();
-        gg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        gg.setIndex(idx);
-        gg.computeVertexNormals();
-        vc.add(gg, new THREE.Matrix4(), 0xb9c0c6);
-        gg.dispose();
+        signFront = { z: zE[0] - dz * 0.35, y: eave + 0.15 };
       }
-      // A strip of rooflights along the crown, and plant set back behind it.
-      vc.box(len * 0.82, 0.2, Math.min(4, span * 0.08), cx, roofAt(zC) + 0.02, zC, 0x9fb6c8);
-      const zp = zC + dz * span * 0.2;
-      for (let x = r.x0 + 14; x < r.x1 - 10; x += 34) vc.box(7, 2.4, 5, x, roofAt(zp) + 0.9, zp, 0x8d949c);
-      // Solid out to the edge of the overhangs, from well above the ground (the
-      // road router and anyone on foot only care what starts under 4 m).
-      addObstacleAt(cx, zC, len, span, ELEV + H - 1, rise + 1.6, 'You flew into the terminal');
-      signFront = { z: zE[0] - dz * 0.35, y: eave + 0.15 };
       // The kerb gets its name on the canopy, between DEPARTURES and
       // ARRIVALS, rather than a second big board on the roof: on the compact
       // terminals that one stood right behind the airside board.
@@ -797,7 +755,7 @@ export class Apron {
         { row: 1, x: cx - W / 6, z: zBack + dz * 5.2, y: ELEV + 7.35 },
         { row: 2, x: cx + W / 6, z: zBack + dz * 5.2, y: ELEV + 7.35 },
       ];
-    } else if (kind === 'club') {
+    } else if (club) {
       /*
        * A flat roof that oversails the walls by a metre and a half all round,
        * with a white fascia: the clubhouse's roof was a slab barely wider than
@@ -825,7 +783,7 @@ export class Apron {
      * terminal, DEPARTURES and ARRIVALS for the kerb; one mesh draws them all.
      */
     const name = (MAP && MAP.name ? MAP.name : 'Airport').toUpperCase();
-    const label = kind === 'ops' ? `${name} — BASE OPERATIONS` : kind === 'club' ? `${name} FLYING CLUB` : name;
+    const label = kind === 'ops' ? `${name} — BASE OPERATIONS` : club ? `${name} FLYING CLUB` : name;
     const tex = nameBoards([label, 'DEPARTURES', 'ARRIVALS']);
     const bw = Math.min(W * 0.7, kind === 'terminal' ? 60 : 30);
     const bh = bw / 8;
@@ -1243,24 +1201,7 @@ export class Apron {
         let bake = null;
         let model = null;
         try {
-          model = createAircraftModel({ type, livery: w.livery || schemeFor(type, 'house') });
-          // Parked: everything still, lights out, wheels on the ground.
-          model.userData.update(
-            0.016,
-            {
-              controls: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brakes: 1 },
-              rpm: 0,
-              flaps: 0,
-              gearPos: 1,
-              gearDown: true,
-              onGround: true,
-              groundSpeed: 0,
-              agl: 0,
-              engineOn: false,
-            },
-            { isNight: false, cond: { cloud: 0 } }
-          );
-          bake = bakeModel(model);
+          [model, bake] = parkedBake(type, w.livery);
         } catch (e) {
           console.warn(`[apron] could not park a ${type.id}:`, e);
           continue;
@@ -1270,11 +1211,34 @@ export class Apron {
       }
       entry.users.push(w);
     }
-    for (const [key, entry] of bakes) {
-      const meshes = entry.bake.parts.map((p) => {
+    const draw = (key, entry) =>
+      entry.bake.parts.map((p) => {
         const m = instanced(p.geometry, p.material, entry.users.length, { name: `parked:${key}` });
         this.group.add(m);
         return m;
+      });
+    for (const [key, entry] of bakes) {
+      const meshes = draw(key, entry);
+      // A type parked in its real model (the 747): baked again when the file has come.
+      const type = AIRCRAFT.find((a) => a.id === entry.users[0].typeId);
+      whenRealModel(type.id, () => {
+        if (this.bakes !== bakes || !meshes[0].parent) return;
+        const old = meshes.splice(0);
+        entry.bake = parkedBake(type, entry.users[0].livery)[1];
+        meshes.push(...draw(key, entry));
+        for (let i = 0; i < entry.users.length; i++) {
+          old[0].getMatrixAt(i, _m);
+          for (const m of meshes) m.setMatrixAt(i, _m);
+        }
+        for (const m of meshes) {
+          m.instanceMatrix.needsUpdate = true;
+          m.computeBoundingSphere();
+          m.frustumCulled = true;
+        }
+        for (const m of old) {
+          m.removeFromParent();
+          m.geometry.dispose();
+        }
       });
       entry.users.forEach((w, i) => {
         const info = entry.info;
@@ -1437,11 +1401,11 @@ export class Apron {
     const bridged = opts.bridge;
     // Stairs at the rear left door, or the front left one on a remote stand.
     const sz = bridged ? I.rearDoorZ : I.frontDoorZ;
-    out.stairTruck = p(-(I.hw + 0.25 - V.STAIR_FRONT), sz, 90);
+    out.stairTruck = p(-((bridged ? I.rearX : I.doorX) + 0.25 - V.STAIR_FRONT), sz, 90);
     out.stairTruck.sill = tg.oy + I.sill;
     out.stairTruck.doorZ = sz;
     // Catering at the rear right door.
-    out.cateringTruck = p(I.hw + 0.25 - V.CATER_FRONT, I.rearDoorZ, -90);
+    out.cateringTruck = p(I.rearX + 0.25 - V.CATER_FRONT, I.rearDoorZ, -90);
     out.cateringTruck.sill = tg.oy + I.sill;
     // Belt loader at the forward hold.
     out.beltLoader = p(I.hw * 0.9 + 0.2 - V.BELT_FRONT, I.holdZ, -90);
@@ -1544,7 +1508,7 @@ export class Apron {
     const I = tg.info;
     // The bellows 0.2 m off the skin (the cab is 3.2 m deep and its bellows
     // stand 0.7 m proud of it), its floor at the sill.
-    const d = local(tg, -(I.hw + 0.2 + 2.3), I.sill + 1.7, I.frontDoorZ);
+    const d = local(tg, -(I.doorX + 2.5), I.sill + 1.7, I.frontDoorZ);
     b.dock = { x: d.x, y: d.y, z: d.z };
     b.dockYaw = yawOf(tg.heading + 90);
     b.dirty = true;
@@ -2022,7 +1986,10 @@ export class Apron {
         break;
       }
       if (found) {
-        if (b.visitor !== found.id || !b.dock) this.dockTo(b, makeTarget(found.x, found.z, found.headingDeg, info));
+        // Docked to this aeroplane where it stands: the same visitor in another type, or stopped again a metre on, is docked afresh.
+        const key = found.typeId + (found.x >> 0) + (found.z >> 0);
+        if (b.visitor !== found.id || !b.dock || b.vKey !== key) this.dockTo(b, makeTarget(found.x, found.z, found.headingDeg, info));
+        b.vKey = key;
         b.visitor = found.id;
         b.target = 1;
       } else if (b.visitor) {

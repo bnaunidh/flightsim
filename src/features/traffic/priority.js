@@ -163,7 +163,20 @@ export function runwayList(airport) {
     if (!r || !Number.isFinite(r.cx) || !Number.isFinite(r.cz) || !(r.length > 0)) continue;
     const h = r.headingDeg ?? 180;
     const same = out.some((o) => Math.abs(o.cx - r.cx) < 5 && Math.abs(o.cz - r.cz) < 5 && Math.abs(Math.sin((o.headingDeg - h) * DEG)) < 0.05);
-    if (!same) out.push(mk(id, { halfWidth: 15, ...r }, h));
+    if (same) continue;
+    const one = mk(id, { halfWidth: 15, ...r }, h);
+    // A runway that names its own ends (an international field's parallel: airport-layout.js extraRunways) is believed.
+    if (Array.isArray(r.idents)) {
+      one.ends = r.idents.slice();
+      one.name = one.ends.join('/');
+    }
+    out.push(one);
+  }
+  // ...and gives the traffic's own runway the other letters: 09R/27L beside it makes it 09L/27R.
+  const par = out.find((r) => r !== out[0] && /^\d\d[LR]$/.test(r.ends[0]) && r.ends[0].slice(0, 2) === out[0].ends[0]);
+  if (par) {
+    out[0].ends = out[0].ends.map((e, i) => e + (par.ends[i].slice(2) === 'L' ? 'R' : 'L'));
+    out[0].name = out[0].ends.join('/');
   }
   // Which runways cross the traffic's own (09/27): a claim on one of those stops the traffic too.
   const m = out[0];

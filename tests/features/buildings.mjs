@@ -186,6 +186,7 @@ const BUILDINGS = /^(airfield-structures|airfield-steel|wall|wallWarm|clad|roof|
 const faults = { numbers: [], zf: [], terminal: [], hangars: [], doors: [], windows: [], blank: [], stretch: [], feet: [], facing: [], pads: [], lighthouse: [], draws: [] };
 let ends = 0;
 let digitLen = [Infinity, 0];
+let letters = 0;
 let zfMaps = 0;
 let doorsTotal = 0;
 let facedTotal = [0, 0];
@@ -231,6 +232,13 @@ for (const map of M.MAPS) {
     endList.push({ x: r2.cx - (fx * r2.length) / 2, z: r2.cz - (fz * r2.length) / 2, hdg: hd % 360 });
     endList.push({ x: r2.cx + (fx * r2.length) / 2, z: r2.cz + (fz * r2.length) / 2, hdg: (hd + 180) % 360 });
   }
+  // A runway with a parallel carries its letter too (airport-layout.js runwayDesignators), and the parallel has its own two ends.
+  endList[0].sfx = lay.suffix[0];
+  endList[1].sfx = lay.suffix[1];
+  for (const q of lay.extraRunways) {
+    endList.push({ x: q.cx - q.length / 2, z: q.cz, hdg: 90, sfx: q.idents[0].slice(2) });
+    endList.push({ x: q.cx + q.length / 2, z: q.cz, hdg: 270, sfx: q.idents[1].slice(2) });
+  }
   if (!nums) faults.numbers.push(`${map.id}: no runway-numbers mesh`);
   else {
     const pos = nums.geometry.attributes.position;
@@ -254,7 +262,13 @@ for (const map of M.MAPS) {
       const mx = (tx + bx) / 2;
       const mz = (tz + bz) / 2;
       // Its end: the nearest threshold.
-      const e = endList.reduce((b, c) => (Math.hypot(c.x - mx, c.z - mz) < Math.hypot(b.x - mx, b.z - mz) ? c : b));
+      // (On its own runway's centreline first: a parallel's threshold can be nearer than the runway's own.)
+      const off = (c) => {
+        const fx = Math.sin((c.hdg * Math.PI) / 180);
+        const fz = -Math.cos((c.hdg * Math.PI) / 180);
+        return Math.abs((mx - c.x) * fz - (mz - c.z) * fx) > 20 ? 1e6 : 0;
+      };
+      const e = endList.reduce((b, c) => (off(c) + Math.hypot(c.x - mx, c.z - mz) < off(b) + Math.hypot(b.x - mx, b.z - mz) ? c : b));
       seen.add(e);
       const fx = Math.sin((e.hdg * Math.PI) / 180);
       const fz = -Math.cos((e.hdg * Math.PI) / 180);
@@ -264,7 +278,14 @@ for (const map of M.MAPS) {
       const text = texts[q];
       const d = want[q];
       if ((ux * fx + uz * fz) / L < 0.95) faults.numbers.push(`${map.id} ${text}: reads upside down from the approach`);
-      if (text !== AP.designatorFor(e.hdg)) faults.numbers.push(`${map.id}: ${text} painted where ${AP.designatorFor(e.hdg)} belongs`);
+      const letter = !!(d && d.letter);
+      const wantText = letter ? e.sfx : AP.designatorFor(e.hdg);
+      if (text !== wantText) faults.numbers.push(`${map.id}: ${text} painted where ${wantText} belongs`);
+      if (letter) {
+        letters++;
+        if (d.len < 9 || d.len > 18) faults.numbers.push(`${map.id} ${text}: a letter ${d.len} m long`);
+        continue;
+      }
       if (!d || d.len < 9 || d.len > 18) faults.numbers.push(`${map.id} ${text}: ${d && d.len} m long`);
       if (d) digitLen = [Math.min(digitLen[0], d.len), Math.max(digitLen[1], d.len)];
     }
@@ -430,7 +451,7 @@ for (const map of M.MAPS) {
 
 const list = (k, fallback) => faults[k].slice(0, 5).join('; ') || fallback;
 ok('every runway end has its number, the right one, the right way up from the approach, 9-18 m long', faults.numbers.length === 0,
-  list('numbers', `${ends} ends on ${M.MAPS.length} maps; digits ${digitLen[0].toFixed(1)}-${digitLen[1].toFixed(1)} m`));
+  list('numbers', `${ends} ends on ${M.MAPS.length} maps; digits ${digitLen[0].toFixed(1)}-${digitLen[1].toFixed(1)} m; ${letters} L/R letters`));
 ok('no two faces of any building lie over each other in one plane', faults.zf.length === 0, list('zf', `none on ${zfMaps} maps`));
 ok('the terminal is glass round both ends, under a roof that oversails them and the glass', faults.terminal.length === 0, list('terminal', 'every map'));
 ok('every hangar has its number up', faults.hangars.length === 0, list('hangars', 'every map'));

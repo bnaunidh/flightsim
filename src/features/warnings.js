@@ -534,13 +534,18 @@ function tickFire(sim, dt, flying) {
   F.t += dt;
   // Nobody pulled it? It goes off by itself after 25 s. A bell ringing for
   // ever because a child did not know which key to press is not a lesson.
-  const due = F.acked ? W.E.t - F.ackT > 2.5 : F.t > 25;
+  // How fast it spreads (the pause card's dial, features/atc-disasters.js): how long before it burns itself out.
+  const spread = (sim.disasterDials && sim.disasterDials.fire) || 3;
+  const due = F.acked ? W.E.t - F.ackT > 2.5 : F.t > ([40, 32, 25, 16, 10][spread - 1] || 25);
   if (!due) return;
   F.on = false;
   F.outUntil = W.E.t + 5;
   const ac = sim.aircraft;
-  // What a fire leaves behind: an engine that runs, but not properly.
-  if (ac && ac.engineOn && ac.failures && !ac.failures.roughEngine && typeof sim.toggleFailure === 'function') {
+  // A fast one left alone takes the engine with it; otherwise what a fire leaves behind: an engine that runs, but not properly.
+  if (!F.acked && spread >= 4 && ac && ac.engineOn && typeof ac.stopEngine === 'function') {
+    if (ac.failures && 'engine' in ac.failures && !ac.failures.engine && typeof sim.toggleFailure === 'function') sim.toggleFailure('engine');
+    else ac.stopEngine('failure');
+  } else if (ac && ac.engineOn && ac.failures && !ac.failures.roughEngine && typeof sim.toggleFailure === 'function') {
     sim.toggleFailure('roughEngine');
   }
 }

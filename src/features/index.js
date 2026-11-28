@@ -4,9 +4,27 @@
  * a one-line change and removing a broken one is a one-line revert.
  */
 
+// Once in the first load (main.js's static graph, by way of the missions and sky.js), now here and FIRST, in the order they
+// registered then, so their hooks still run before every feature below (the lighter first load, v81.8).
+import './wildfire.js';
+import './explosions.js';
+import './scp-escape.js';
+import './multiplayer.js';
+import './mpplay/shared.js';
+import './bump.js';
+// No hooks of its own: Air Force One's drones and missiles, for the seats that read it through core/late.js.
+import './events/afo-combat.js';
+// No hooks either: the boat's and the car's HUDs, for main.js startDrive (core/late.js).
+import '../ui/hud-boat.js';
+import '../ui/hud-drive.js';
+
+// Airport charts: only the door (the panel is fetched when a chart is first opened). First, so an open chart has the keys before anything else.
+import './airport-chart.js';
 // The cloud layer to 10,000 ft (world/cloud-deck.js).
 import './cloud-layer.js';
 import './airport-services.js';
+// The airfield's dressing, fetched after the world (world/airport-dress.js).
+import './airport-real.js';
 import './airliners.js';
 // After airliners: the giants (aircraft/extra/giants.js) say where the long runways are.
 import './giants.js';
@@ -40,6 +58,7 @@ import './explosions.js';
 import './crashes.js';
 import './meteor.js';
 import './wildfire.js';
+import './explosions.js';
 import './wildfire-disaster.js';
 // The Petrel on the sea. Before onfoot and after nothing it needs; spawns moves it after this only by asking.
 import './floatplane.js';
@@ -61,6 +80,8 @@ import './staff.js';
 // Nunatak Reach's Site and ice (SCP Foundation content, CC BY-SA 3.0 — see LICENSE): the compound, the
 // ice sheets, the de-icing truck, and the Class-D transfer's people (staff/person.js figures).
 import './scp-site.js';
+import './wildfire.js';
+import './explosions.js';
 import './scp-escape.js';
 import './maps-retired.js';
 import './flight-events.js';
@@ -78,6 +99,8 @@ import './ambient.js';
 import './world-life.js';
 // Into the terminal on foot: a trigger; the building is fetched on the way to the doors (./terminal/).
 import './walk-in.js';
+// After walk-in: the jet bridges you can walk (only the door; the rest is fetched at a gate).
+import './jetway-walk.js';
 // After ambient: the emergency scene (a cordon, crews and helicopters round an incident), raised by
 // a mission's `scenes` or by any feature; it thins the ambient population round itself.
 import './emergency-scene.js';
@@ -124,6 +147,8 @@ import './roles.js';
 // bodies in its list), eject (the seat that fires for you after a big hit) and the Air Force One drones.
 import './heatseek.js';
 import './heatseek-disaster.js';
+// ATC in a disaster, the phrase bank's twenty ways of saying everything, the disaster dials, the tornado's damage.
+import './atc-disasters.js';
 // The gunsight and the lock key: a ring and dot, range ticks, a lead pipper and a target box for the guns (and the same box for the missiles). After heatseek, whose lock it steers.
 import './gunsight.js';
 // The owner's hour: the fan on the main page, the code box and the chip (./owner.js; the pass itself is ./multiplayer/owner.js).

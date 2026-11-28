@@ -43,7 +43,8 @@ export const SPIRELINE = Object.freeze({
     cowl: '#10131a',
     cowlBand: '#ffb04a',
     emblemInks: ['#ffb04a', '#3fd1e0', '#10131a'],
-    titleFont: { family: 'Exo 2', weight: 800, style: 'normal' },
+    // (a bundled face: 'Exo 2' 800 upright is not one, and fell back to the 700 italic)
+    titleFont: { family: 'Montserrat', weight: 800, style: 'normal' },
     titleInk: '#ffb04a',
   }),
   // Yours once found; never handed out at random (AIRLINE_LIVERIES is sealed before this exists).
@@ -51,10 +52,10 @@ export const SPIRELINE = Object.freeze({
   secret: true,
 });
 
-/** The wordmark: wide capitals, the I a spire of light with a halo over it, the line in teal under it. */
+/** The wordmark: wide amber capitals, the I in the city's teal, a teal line under the word. */
 export const SPIRELINE_WORDMARK = Object.freeze({
   reads: 'SPIRELINE',
-  idea: 'wide capitals in lantern amber, the I drawn as a spire with a halo, a teal rule beneath',
+  idea: 'wide capitals in lantern amber, the I in teal like the spire, a teal rule beneath',
   inks: ['#ffb04a', '#3fd1e0', '#10131a'],
   rows: [{ runs: [{ t: 'SP' }, { t: 'I', ink: 1, gap: 0.02 }, { t: 'RELINE', gap: 0.02 }], track: 0.05 }],
   kern: { LI: -0.01, IN: -0.005 },

@@ -60,7 +60,7 @@ import { aircraftDecalTexture } from '../aircraft-textures.js';
 import { layoutWordmark, stackedWordmark as wordmarkStack, wordmarkFor } from './wordmarks.js';
 import { titleRoom, titleSlot } from './title-slot.js';
 import { artFor, finBox, finUV } from './livery-art.js';
-import { realUVs, drawDecal, decalPatch } from './real-paint.js';
+import { realUVs, drawDecal, decalPatch, skinUVAt } from './real-paint.js';
 import { AIRLINER_GEOMETRY as GEO } from '../../aircraft/extra/airliners.js';
 import { hull, turned } from '../../aircraft/models/civil-kit.js';
 import { whenFontsLoaded } from '../../render/airline-fonts.js';
@@ -303,19 +303,30 @@ function refitLeg(ctx, legId, opt) {
     tyres(ctx, wheel, 'Twin tyres', [[-opt.track / 2, 0, 0], [opt.track / 2, 0, 0]], opt.r, opt.width, mats.tyre);
   }
   if (!side) {
-    // Nose gear: two aft doors, hinged at the bay edges, hanging either side
-    // of the strut and canted out a little.
-    const h = len * 0.46;
+    // Nose gear: two narrow doors on the belly beside the leg; one group (real-gear.js hangs it from a real belly).
+    const c = ctx.config;
+    let k = 0;
+    while (k < c.body.length - 2 && c.body[k + 1][0] < leg.position.z) k++;
+    const hw = opt.track / 2 + opt.width * 0.55;
+    const long = Math.min(Math.max(len * 0.55, opt.r * 2), opt.r * 4);
+    const doors = new THREE.Group();
+    doors.name = 'Nose gear doors';
+    doors.position.y = Math.min(-0.05, (c.body[k][3] || 0) - c.body[k][2] - leg.position.y);
+    leg.add(doors);
     for (const s of [-1, 1]) {
-      const door = ctx.box('Nose gear door', [0.03, h, opt.track * 0.95], [s * (opt.oleo * 1.3 + 0.06), -h / 2 - 0.02, 0.1], mats.nacelle, leg);
-      door.rotation.z = s * 0.07;
+      const door = ctx.box('Nose gear door', [0.03, hw, long], [s * (hw + hw * 0.06), 0.06 - hw / 2, long * 0.25], mats.nacelle, doors);
+      door.rotation.z = s * 0.12;
       door.castShadow = true;
     }
   } else {
-    // Main gear: the leg door on the outboard side of the strut.
-    const h = len * 0.72;
-    const door = ctx.box('Gear leg door', [0.035, h, Math.max(opt.r * 2.6, (opt.pitch || 0) * 0.9)], [side * (opt.oleo * 1.5 + 0.1), -h / 2 - 0.02, 0], mats.nacelle, leg);
+    // Main gear: the leg door, a narrow tapered panel on the strut.
+    const h = len * 0.62;
+    const x = side * (opt.oleo * 1.15 + 0.07);
+    const door = ctx.box('Gear leg door', [0.03, h, Math.max(opt.oleo * 3.6, opt.r * 0.8)], [x, -h / 2 - 0.02, 0], mats.nacelle, leg);
+    const p = door.geometry.attributes.position;
+    for (let i = 0; i < p.count; i++) if (p.getY(i) < 0) p.setZ(i, p.getZ(i) * 0.55);
     door.castShadow = true;
+    for (const f of [0.22, 0.75]) ctx.tube('Door link', [0, -h * f, 0], [x, -h * f, 0], opt.oleo * 0.24, mats.gear, leg, 5);
   }
   if (opt.kind === 'dual') return null;
   const b = bogie(ctx, axle, `${legId} bogie`, opt);
@@ -742,6 +753,7 @@ function dress(ctx, S) {
       finProfile: c.fin && !c.fin.mirror && !c.fin.x ? finProfile(c.fin, h) : null,
       wingMap: (colour) => wingTexture({ colour: '#' + colour.getHexString(), winglet: art && art.winglet }),
       uvs: (root) => realUVs(root, ctx.exports.realPaint), decal: drawDecal, patch: decalPatch, letter: letterMaterial,
+      uvAt: (z, y, left) => skinUVAt(ctx.exports.realPaint, z, y, left),
     },
     enumerable: false,
   });

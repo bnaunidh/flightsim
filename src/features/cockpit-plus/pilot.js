@@ -23,8 +23,8 @@ export const OUTFIT = {
   light: { sleeve: '#5d6f86', hand: '#b9876a', leg: '#6f6754', boot: '#3a2b21', torso: '#5d6f86', strap: '#2a2b2e' },
   airliner: { sleeve: '#d4d8dc', cuff: '#c2c7cc', hand: '#b9876a', leg: '#23262c', boot: '#121315', torso: '#d4d8dc', strap: '#33363b', tie: '#1d2230' },
   jet: { sleeve: '#5c6652', hand: '#9f8a66', gloved: true, leg: '#4b5443', boot: '#141414', torso: '#3d4436', strap: '#24272a' },
-  racer: { sleeve: '#8e2020', hand: '#1b1c1e', gloved: true, leg: '#8e2020', boot: '#151515', torso: '#8e2020', strap: '#1b1c1e' },
-  heli: { sleeve: '#676650', hand: '#2a2a2a', gloved: true, leg: '#5c5b47', boot: '#1b1a18', torso: '#4a4a3a', strap: '#25262a' },
+  racer: { sleeve: '#8e2020', hand: '#c4c7cc', gloved: true, leg: '#8e2020', boot: '#151515', torso: '#8e2020', strap: '#1b1c1e' },
+  heli: { sleeve: '#676650', hand: '#3d4038', gloved: true, leg: '#5c5b47', boot: '#1b1a18', torso: '#4a4a3a', strap: '#25262a' },
 };
 
 /** Every mover the cockpit batched (kit.js batchMovers), with its name. */
@@ -87,9 +87,21 @@ export function gripOf(o, how) {
     b = boxOf(pts, (p) => p.y > top - 0.1 && p.y < top - 0.012);
     a = new THREE.Vector3(0, 1, 0);
     const c = b.getCenter(new THREE.Vector3());
-    c.y = top - Math.min(0.06, size.y * 0.3);
     const s = b.getSize(_v);
-    return { c, a, r: THREE.MathUtils.clamp(Math.max(s.x, s.z) / 2, 0.012, 0.03) };
+    c.y = top - Math.min(0.06, size.y * 0.3);
+    // A wide block of a grip (a fighter's throttle, 75 mm across): the hand lies OVER it, round its
+    // across-the-cockpit axis, palm on top and fingers down its front — not round a vertical axis from
+    // underneath, which showed knuckles under the grip and a thumb out sideways.
+    if (s.x > 0.055 && s.x >= s.z) {
+      // Round the grip's own head (its top), not the stem under it.
+      const rr = THREE.MathUtils.clamp(s.z / 2 + 0.003, 0.02, 0.04);
+      const cc = b.getCenter(new THREE.Vector3());
+      cc.y = top - rr * 0.92;
+      return { c: cc, a: new THREE.Vector3(1, 0, 0), r: rr };
+    }
+    // Up to 40 mm: a fighter's throttle grip is 75 mm across, and a hand closed to 30 round it had
+    // its fingers through the grip and their tips out of its far side ("a finger bent the wrong way").
+    return { c, a, r: THREE.MathUtils.clamp(Math.max(s.x, s.z) / 2, 0.012, 0.04) };
   }
   if (how === 'left' || how === 'right') {
     const edge = how === 'left' ? all.min.x : all.max.x;
@@ -241,6 +253,10 @@ export function pickControls(cp, family) {
   } else if (family === 'light' && wheel) {
     left = { o: wheel, how: 'left' };
     right = { o: wheel, how: 'right' };
+  } else if (thrust.length && cp.userData.stickHand === 'right' && stick) {
+    // The Nightjar: a two-seat deck flown like a fighter, the throttles at the left hand.
+    right = { o: stick, how: 'top' };
+    left = { group: near(thrust, E.x - 0.4).slice(0, 2) };
   } else if (thrust.length) {
     // A two-crew deck: the captain flies with the left hand, the right on the thrust levers.
     if (wheel) left = { o: wheel, how: 'left' };
@@ -277,6 +293,27 @@ function aim(bone, from, to, len) {
   bone.quaternion.setFromUnitVectors(UP, d.divideScalar(L || 1));
   // The limb is drawn exactly from joint to joint: a reach a little past its length stretches it.
   bone.scale.set(1, L / len, 1);
+}
+
+/**
+ * A grip a little out of reach (a wide deck's thrust levers, a helicopter's collective): a lean of a
+ * hand's width, then the arm reaches a fifth further (aim() stretches it); only past that does the
+ * shoulder come forward. Moving the shoulder the whole way took the sleeve's top off the body: a short
+ * sleeve in mid-view on the B-1B, a cut cone over the 777's and the C-17's pedestal. Returns the stretch.
+ */
+const LEAN = 0.06;
+const STRETCH = 1.2;
+function stretchTo(S, Wr, reach, h) {
+  const d = S.distanceTo(Wr);
+  if (d <= reach) {
+    if (h) h.lean = 0;
+    return 1;
+  }
+  const k = Math.min(STRETCH, Math.max(1, (d - LEAN) / reach));
+  const to = Math.max(reach * k, 0);
+  if (d > to) S.sub(Wr).multiplyScalar(to / d).add(Wr);
+  if (h) h.lean = Math.max(0, d - to);
+  return k;
 }
 
 /** flight/camera.js REALISTIC_OFFSET: where the realistic view's eye is, from the cockpit's. */
@@ -459,15 +496,16 @@ export function buildPilot(cp, family, { low = false } = {}) {
          * break. A grip out of reach brings the shoulder forward (a lean);
          * the arm is never stretched.
          */
+        let k = 1;
         for (let pass = 0; pass < 3; pass++) {
           N.subVectors(pass ? J : S, C);
           N.addScaledVector(A, -N.dot(A));
           if (N.lengthSq() < 1e-6) N.set(0, 0, 1);
           N.normalize();
           Wr.copy(C).addScaledVector(N, h.g.r + WRIST);
-          const d = S.distanceTo(Wr);
-          if (d > reach) S.sub(Wr).multiplyScalar(reach / d).add(Wr);
-          solveJoint(S, Wr, ARM.upper, ARM.fore, poleArm[s < 0 ? 0 : 1], J);
+          if (!pass) S.set(head.x + s * 0.19, head.y - 0.25, head.z + 0.08);
+          k = stretchTo(S, Wr, reach, h);
+          solveJoint(S, Wr, ARM.upper * k, ARM.fore * k, poleArm[s < 0 ? 0 : 1], J);
         }
         X.crossVectors(A, N);
         basis.makeBasis(X, A, N).setPosition(C);
@@ -494,9 +532,8 @@ export function buildPilot(cp, family, { low = false } = {}) {
           N.set(0, 0, 1).applyQuaternion(h.hb.quaternion);
           Wr.copy(h.hb.position).addScaledVector(N, h.g.r + WRIST);
           S.set(head.x + s * 0.19, head.y - 0.25, head.z + 0.08);
-          const d = S.distanceTo(Wr);
-          if (d > reach) S.sub(Wr).multiplyScalar(reach / d).add(Wr);
-          solveJoint(S, Wr, ARM.upper, ARM.fore, poleArm[s < 0 ? 0 : 1], J);
+          const kr = stretchTo(S, Wr, reach, null);
+          solveJoint(S, Wr, ARM.upper * kr, ARM.fore * kr, poleArm[s < 0 ? 0 : 1], J);
         }
         h.hr.position.copy(h.hb.position);
         h.hr.quaternion.copy(h.hb.quaternion);

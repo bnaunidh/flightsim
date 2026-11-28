@@ -168,7 +168,7 @@ const read = (p) => readFileSync(new URL(p, ROOT));
   const distinct = new Set(L.AIRLINE_LIVERIES.map((l) => l.emblem));
   ok('every mark the airlines wear is a drawing of its own', [...distinct].every((e) => [...distinct].filter((f) => f !== e).every((f) => record(e).calls.join(',') !== record(f).calls.join(','))));
   ok('an unknown mark is refused (the caller draws its plain disc)', record('no-such-mark').drew === false);
-  // Riverdelta's mark must stay lines that flow: a triangle or a chevron is straight edges.
+  // Bayou's (the id is still 'riverdelta') mark must stay lines that flow: a triangle or a chevron is straight edges.
   {
     const r = record('riverlines');
     const curves = r.calls.filter((k) => k === 'bezierCurveTo').length;

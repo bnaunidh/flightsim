@@ -525,8 +525,8 @@ const B787 = specOf(G787, {
   bellyY: -1.75,
   laps: [2.1, -1.2],
   cheat: { y0: -0.2, y1: 0.18, z0: -26.0, z1: 27.5 },
-  // (y: above the real 787's tailplane root)
-  reg: { z: 27.0, y: 2.35, w: 2.7 },
+  // (ahead of the last door, over the windows: up by the fin root the real 787's fin and tailplane hid half of it)
+  reg: { z: 22.4, y: 1.3, w: 2.4 },
   title: { z: -12.0, y: 1.45, w: 18, root: -8.3, crown: 2.93 },
   windows: [{ y: 0.5, z0: -19.5, z1: 23.3, pitch: 0.61, w: 0.3, ht: 0.5, skip: [[-9.95, -8.85], [8.05, 9.15]] }],
   doors: [
@@ -599,8 +599,8 @@ const A350 = specOf(G350, {
   bellyY: -1.8,
   laps: [2.15, -1.25],
   cheat: { y0: -0.22, y1: 0.18, z0: -29.0, z1: 28.6 },
-  // (y: above the real A350's tailplane root)
-  reg: { z: 28.2, y: 2.05, w: 3.1 },
+  // (ahead of the last door, over the windows, as the 787's)
+  reg: { z: 23.5, y: 1.3, w: 2.6 },
   title: { z: -12.5, y: 1.5, w: 19, root: -11.3, crown: 2.75 },
   // The mask: the frame round the glazing is broad and black, the A350's face.
   frame: 0.2,
@@ -671,8 +671,8 @@ const B777 = specOf(G777, {
   bellyY: -1.85,
   laps: [2.2, -1.3],
   cheat: { y0: -0.2, y1: 0.2, z0: -31.0, z1: 33.4 },
-  // (y: above the real 777's tailplane root)
-  reg: { z: 32.8, y: 2.66, w: 2.6 },
+  // (ahead of the last door, over the windows, as the 787's)
+  reg: { z: 27.3, y: 1.28, w: 2.6 },
   title: { z: -14.0, y: 1.5, w: 20, root: -9.9, stop: -5.8 },
   windows: [{ y: 0.48, z0: -24.8, z1: 28.3, pitch: 0.533, w: 0.27, ht: 0.42, skip: [[-13.35, -12.25], [4.05, 5.15], [17.05, 18.15]] }],
   doors: [
@@ -751,8 +751,8 @@ const Q400 = specOf(GQ4, {
   reg: { z: 12.5, y: 0.6, w: 1.5 },
   // Between door 1 and the propeller's arc: aft of the nacelles the schemes' shapes run under it.
   title: { z: -8.5, y: 0.78, w: 6.0, after: 3.4 },
-  // The download has no skin at all in these two patches of the cabin wall: the sky showed through (./real-paint.js).
-  holes: [[-10.6, -5.4, -0.15, 0.62], [2.8, 5.8, 0.15, 0.62]],
+  // The download's cabin windows (and the flight deck's side ones) are holes cut through its skin: lined (./real-paint.js).
+  holes: [[-11.9, 7.4, -0.12, 0.66]],
   windows: [{ y: 0.28, z0: -10.9, z1: 8.3, pitch: 0.64, w: 0.25, ht: 0.34 }],
   doors: [
     { id: '#1', z: -12.15, y: 0.1, w: 0.8, h: 1.65, kind: 'passenger', sill: -0.72 },

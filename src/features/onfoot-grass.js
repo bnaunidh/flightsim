@@ -17,6 +17,40 @@
 import * as THREE from '../vendor/three.module.js';
 import { groundAt, groundKind } from './staff/walk.js';
 import { qualityRank } from '../aircraft/model-quality.js';
+import { isPaved, isOnAnyRunway, platformAt } from '../world/terrain.js';
+import { airportLayout } from '../world/airport-layout.js';
+
+/** Metres of bare shoulder kept beside a runway, and round a building or a car park. */
+const SHOULDER = 6;
+const APRON_EDGE = 1.5;
+
+/**
+ * Made ground: no grass, whatever the terrain under it is doing (owner,
+ * 2026-11-27: tufts "growing through" the runway under a parked airliner).
+ * The walker's own test (staff/walk.js groundKind) only calls tarmac tarmac
+ * where the drawn terrain is within 15 cm of it; where the runway is laid over
+ * ground that dips further, the clumps were rooted on the terrain underneath
+ * and the long ones stood up through the asphalt. This asks the surface, not
+ * the height: any runway (and its shoulders), every taxiway, apron, lead-in
+ * and turn pad, a deck, and the footprint of every airfield building and the
+ * car park. `lay` is this world's airportLayout().
+ */
+export function madeGround(x, z, lay = airportLayout()) {
+  if (isPaved(x, z) || isOnAnyRunway(x, z, SHOULDER) || platformAt(x, z)) return true;
+  const b = lay && lay.paveBox;
+  if (!b || x < b.x0 - 400 || x > b.x1 + 400 || z < b.z0 - 400 || z > b.z1 + 400) return false;
+  const P = lay.pavement;
+  for (let i = 0; i < P.length; i++) {
+    const r = P[i];
+    if (x > r.x0 - APRON_EDGE && x < r.x1 + APRON_EDGE && z > r.z0 - APRON_EDGE && z < r.z1 + APRON_EDGE) return true;
+  }
+  const B = lay.buildings || [];
+  for (let i = 0; i < B.length; i++) {
+    const r = B[i].rect;
+    if (r && x > r.x0 - APRON_EDGE && x < r.x1 + APRON_EDGE && z > r.z0 - APRON_EDGE && z < r.z1 + APRON_EDGE) return true;
+  }
+  return false;
+}
 
 const TIERS = [null, { radius: 12, cell: 0.42 }, { radius: 18, cell: 0.34 }, { radius: 24, cell: 0.3 }];
 const MOVE = 3;
@@ -131,6 +165,7 @@ function build(scene, tier) {
 
 function layout(cx, cz, tier) {
   const { radius, cell } = tier;
+  const lay = airportLayout();
   const r2 = radius * radius;
   let i = 0;
   const x0 = Math.floor((cx - radius) / cell);
@@ -150,7 +185,7 @@ function layout(cx, cz, tier) {
       const meadow = meadowAt(x, z);
       if (hash(ix, iz, 3) > Math.min(1, edge * 2.6) * (0.5 + 0.5 * patch + 0.4 * meadow) + 0.3) continue;
       const y = groundAt(x, z);
-      if (!Number.isFinite(y) || groundKind() !== 0 || y < 0.4) continue;
+      if (!Number.isFinite(y) || groundKind() !== 0 || y < 0.4 || madeGround(x, z, lay)) continue;
       const short = (0.16 + 0.22 * hash(ix, iz, 4)) * patch;
       const tall = 0.6 + 0.5 * hash(ix, iz, 10);
       const hgt = (short + (tall - short) * meadow) * (0.5 + 0.5 * Math.min(1, edge * 3));

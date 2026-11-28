@@ -39,6 +39,12 @@ import { FireScenario, findWater } from './wildfire/scenario.js';
 import { FireFront } from './wildfire/front.js';
 import { setDipPools, poolAt } from './wildfire/tank.js';
 import { makeSampler } from './wildfire/ground.js';
+import { provide } from '../core/late.js';
+import * as self from './wildfire.js';
+// The fire missions (game/extra/fire.js) read this module through core/late.js: it is not in the first load.
+provide('wildfire', self);
+// findWater too, for those missions' scenarios (./wildfire/scenario.js).
+export { findWater };
 import { Surface } from './wildfire/surface.js';
 import { Flames, Plumes, Sparks, Scar, Marker, Break } from './wildfire/fx.js';
 import { WaterTank, BucketRig, predictLanding } from './wildfire/tank.js';
@@ -1403,6 +1409,12 @@ function menuNote(text) {
   }, 4200);
 }
 
+/** The pause card's wildfire dial (features/atc-disasters.js): how big the fire starts, 1 at the middle. */
+export function fireStartK(sim) {
+  const v = sim && sim.disasterDials && sim.disasterDials.wildfire;
+  return v ? [0.45, 0.7, 1, 1.5, 2.2][v - 1] || 1 : 1;
+}
+
 export function startDevFire(sim) {
   if (!sim || !sim.aircraft || sim.state === 'menu' || sim.mode === 'drive') {
     W.pendingDev = true;
@@ -1418,13 +1430,13 @@ export function startDevFire(sim) {
   }
   const g = W.grid;
   if (W.live && g && g.burning && g.inside(p.x, p.z) && Math.hypot(p.x - g.cx, p.z - g.cz) < 2600) {
-    g.ignite(p.x, p.z, 45);
+    g.ignite(p.x, p.z, 45 * fireStartK(sim));
     W.flameDirty = true;
   } else {
     setupFire(sim, {
       centre: p,
-      ignite: [{ x: p.x, z: p.z, r: 45 }],
-      preburn: 15,
+      ignite: [{ x: p.x, z: p.z, r: 45 * fireStartK(sim) }],
+      preburn: 15 * fireStartK(sim),
       protect: 'town',
       mopUp: 0.85,
       dev: true,

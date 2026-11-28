@@ -255,7 +255,7 @@ export class CarLayer {
   /** A car's record. */
   record(kind, shape, parked) {
     const d = KINDS[shape];
-    return { kind, shape, len: d.L, lane: -1, s: 0, hint: 0, speed: 0, want: KINDS[kind].speed, stopped: false, parked: !!parked, kerb: false, knock: false, wreck: 0, kvx: 0, kvz: 0, spin: 0, lead: -1, idle: 0, hold: 0, gate: -1, pool: null, tint: d.vary ? CAR_TINTS[Math.floor(this.rnd() * CAR_TINTS.length)] : d.colour, px: 0, py: 0, pz: 0, heading: 0, dist: Infinity, idx: this.cars.length, hidden: false };
+    return { kind, shape, len: d.L, lane: -1, s: 0, hint: 0, speed: 0, want: KINDS[kind].speed, stopped: false, parked: !!parked, kerb: false, knock: false, wreck: 0, kvx: 0, kvy: 0, kvz: 0, spin: 0, lead: -1, idle: 0, hold: 0, gate: -1, pool: null, tint: d.vary ? CAR_TINTS[Math.floor(this.rnd() * CAR_TINTS.length)] : d.colour, px: 0, py: 0, pz: 0, heading: 0, dist: Infinity, idx: this.cars.length, hidden: false };
   }
 
   /** Put a car on one of `lanes` (indices), clear of the cars already on it. False if there is no room. */
@@ -618,8 +618,44 @@ export class CarLayer {
     this.stats.hits++;
   }
 
-  /** A shoved car sliding to a stop (7 m/s² of tyres sideways on the road). */
+  /**
+   * Picked up by a tornado (world/tornado-damage.js): thrown, spinning, and
+   * left where it lands, off the road (a wreck, as a shove leaves one: nobody
+   * in it, nothing shown). Returns false for a car already in the air.
+   */
+  toss(c, vx, vy, vz, spin) {
+    if (!c || c.kvy) return false;
+    c.kvx = vx;
+    c.kvz = vz;
+    c.kvy = Math.max(0.5, vy);
+    c.spin = spin;
+    c.knock = true;
+    c.parked = true;
+    c.wreck = 0.001;
+    c.speed = 0;
+    c.lead = -1;
+    this.stats.tossed = (this.stats.tossed || 0) + 1;
+    return true;
+  }
+
+  /** A shoved car sliding to a stop (7 m/s² of tyres sideways on the road); a tossed one falling first. */
   slide(c, dt) {
+    if (c.kvy) {
+      c.px += c.kvx * dt;
+      c.pz += c.kvz * dt;
+      c.py += c.kvy * dt;
+      c.kvy -= 9.8 * dt;
+      c.heading += c.spin * dt;
+      const g = this.ground ? this.ground(c.px, c.pz) : 0;
+      if (c.py <= g && c.kvy < 0) {
+        c.py = g;
+        c.kvy = 0;
+        // It lands with what it carried across the ground, and slides that off.
+        c.kvx *= 0.35;
+        c.kvz *= 0.35;
+      }
+      return;
+    }
     const v = Math.hypot(c.kvx, c.kvz);
     if (v < 0.15) {
       c.knock = false;

@@ -44,6 +44,11 @@
  * it. That is the rule the rest of hud.js already follows.
  */
 
+import { provide } from '../core/late.js';
+import * as self from './hud-drive.js';
+// main.js startDrive reads this through core/late.js: it arrives with features/index.js (v81.8).
+provide('hud-drive', self);
+
 /**
  * The van's own few rules, injected once. styles/main.css is shared by every
  * game and is not this file's to edit; these only ever match nodes this

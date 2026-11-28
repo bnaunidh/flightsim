@@ -123,7 +123,7 @@ ok('no other type can wear it, even asked by id (a 747 asked for it gets its own
  * ------------------------------------------------------------------ */
 console.log('\n--- the model ---');
 const REST = { controls: { pitch: 0, roll: 0, yaw: 0, throttle: 0, brakes: 1 }, rpm: 0, flaps: 0, gearPos: 1, gearDown: true, onGround: true, groundSpeed: 0, agl: 0, engineOn: false };
-const model = createAircraftModel({ type: t, livery: LIV.schemeFor(t, 'kanal') });
+const model = createAircraftModel({ type: t, livery: LIV.schemeFor(t, 'krd') });
 model.userData.update(0.016, REST, { isNight: false, cond: { cloud: 0 } });
 const parts = model.userData.parts;
 ok('drawn by its own airframe (models/helis.js), not the generic factory', model.userData.civil === ID);
@@ -317,7 +317,7 @@ console.log('\n--- on a friend\'s screen ---');
   const { Remotes } = await import(SRC + 'features/multiplayer/remotes.js');
   const rem = new Remotes();
   // Whatever paint the pilot has picked for everything else, or none heard at all.
-  const built = ['', 'house', 'potus', 'kanal'].map((paint) => {
+  const built = ['', 'house', 'potus', 'krd'].map((paint) => {
     let model = null;
     let err = '';
     try { model = rem._build('air', ID, '#58c6ff', paint); } catch (e) { err = String(e && e.message); }
@@ -325,7 +325,7 @@ console.log('\n--- on a friend\'s screen ---');
   });
   ok('a remote Marine One builds whatever paint its pilot has picked', built.every((b) => b.model && !b.err), built.map((b) => b.err).filter(Boolean).join('; '));
   // The remote is painted in its own scheme: the titling is only drawn for a scheme that has one, and
-  // neither the player colour ('' / 'house') nor an airline ('kanal') does.
+  // neither the player colour ('' / 'house') nor an airline ('krd') does.
   const titled = (m) => { let n = 0; m.traverse((o) => { if (o.name === 'Titling') n++; }); return n; };
   ok('...and is painted in its own scheme (the title on it), not the player colour or the pilot\'s other paint',
     built.every((x) => x.model && titled(x.model) > 0), built.map((x) => `${x.paint || 'none'}:${x.model ? titled(x.model) : '-'}`).join(' '));

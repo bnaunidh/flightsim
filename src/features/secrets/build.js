@@ -25,6 +25,7 @@
  */
 
 import * as THREE from '../../vendor/three.module.js';
+import { whenRealModel } from '../../aircraft/real-models.js';
 import { Batch, vcMaterial, trs, layer, canvas, canvasTexture, bakeModel, disposeBake } from '../../world/airport-kit.js';
 
 const D2R = Math.PI / 180;
@@ -490,6 +491,13 @@ export class Hideout {
     this.planeLength = box.max.z - box.min.z;
     this.group.add(g);
     this.plane = g;
+    // REAL MODELS: a 747 in here (Air Force One) is baked again in its real model once the file has come.
+    whenRealModel(this.type.variantOf || this.type.id, () => {
+      if (this.plane !== g || !g.parent) return;
+      g.removeFromParent();
+      disposeBake(bake);
+      this.buildPlane(makeModel);
+    });
   }
 
   /** Where the aeroplane's centre is in the world, and which way it points (out of the door). */

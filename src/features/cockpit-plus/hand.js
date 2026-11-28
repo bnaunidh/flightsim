@@ -69,18 +69,60 @@ function ball(p, r, seg, hex, k = 1, sx = 1, sy = 1, sz = 1) {
   return finish(g, hex, k);
 }
 
-/** A digit through `pts` (its joints, root first): a segment between each pair, a knuckle at each joint, a tip. */
+/**
+ * A digit through `pts` (its joints, root first): ONE tapered tube swept along a smooth curve
+ * through them, a round tip and a knuckle where it leaves the palm.
+ *
+ * It was a cylinder per phalanx with a darker ball at every joint: from the seat that read as a
+ * string of blocks ("lumpy blocks", the owner, 2026-11-27). A finger is one skin: the joints show
+ * as its bend, not as beads. Smooth normals across the whole digit; on Low five sides, not four
+ * (four sides is a square stick).
+ */
 function digit(out, pts, rad, { seg, low, hex, nail }) {
-  for (let i = 0; i < pts.length - 1; i++) {
-    const r0 = rad * (1 - i * 0.07);
-    const r1 = rad * (1 - (i + 1) * 0.07);
-    out.push(bone(pts[i], pts[i + 1], r0, r1, seg, hex, 0.96));
-    // The knuckle: a shade darker in its crease. On Low only where the finger leaves the palm.
-    if (!low || i === 0) out.push(ball(pts[i], r0 * 1.1, low ? 4 : 6, hex, 0.87));
+  const curve = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
+  const n = low ? 4 : Math.max(8, (pts.length - 1) * 2);
+  const sides = low ? 5 : seg;
+  const rt = rad * 0.79;
+  const pos = [];
+  const idx = [];
+  const T = new THREE.Vector3();
+  const N = new THREE.Vector3();
+  const B = new THREE.Vector3();
+  const P = new THREE.Vector3();
+  // A frame carried along the curve (no twist): the first normal is any direction across it.
+  curve.getTangent(0, T);
+  N.set(Math.abs(T.y) < 0.9 ? 0 : 1, Math.abs(T.y) < 0.9 ? 1 : 0, 0).addScaledVector(T, -N.dot(T)).normalize();
+  for (let i = 0; i <= n; i++) {
+    const u = i / n;
+    curve.getPoint(u, P);
+    curve.getTangent(u, T);
+    N.addScaledVector(T, -N.dot(T)).normalize();
+    B.crossVectors(T, N);
+    // A touch fuller over each joint, a touch waisted between: a finger, not a pipe.
+    const j = u * (pts.length - 1);
+    // (On Low the tube closes to a blunt end itself: no tip ball.)
+    const r = (rad + (rt - rad) * u) * (low ? (i === n ? 0.5 : 1) : 1 + 0.05 * Math.cos(j * Math.PI * 2));
+    for (let k = 0; k < sides; k++) {
+      const a = (k / sides) * Math.PI * 2;
+      pos.push(P.x + (N.x * Math.cos(a) + B.x * Math.sin(a)) * r, P.y + (N.y * Math.cos(a) + B.y * Math.sin(a)) * r, P.z + (N.z * Math.cos(a) + B.z * Math.sin(a)) * r);
+    }
   }
+  for (let i = 0; i < n; i++) {
+    for (let k = 0; k < sides; k++) {
+      const a = i * sides + k;
+      const b = i * sides + ((k + 1) % sides);
+      idx.push(a, a + sides, b, b, a + sides, b + sides);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  out.push(finish(g, hex, 0.97));
+  // Where it leaves the palm, and its tip.
+  out.push(ball(pts[0], rad * 1.08, low ? 4 : 7, hex, 0.93));
   const tip = pts[pts.length - 1];
-  const rt = rad * (1 - (pts.length - 1) * 0.07);
-  out.push(ball(tip, rt * 1.02, low ? 4 : 6, hex));
+  if (!low) out.push(ball(tip, rt * 1.04, 7, hex));
   if (nail && !low) {
     // The nail: a paler oval on the back of the last phalanx.
     const prev = pts[pts.length - 2];
@@ -126,25 +168,32 @@ export function gripHand(r, opts = {}) {
     const pts = [P(start, f.y)];
     let phi = start;
     for (const L of f.len) {
-      phi += (L / R) * k;
-      pts.push(P(phi, f.y));
+      // Two steps a phalanx, both ON the circle: a straight chord between joints cut 7 mm into a thin grip.
+      for (let h = 0; h < 2; h++) {
+        phi += (L / R) * k * 0.5;
+        pts.push(P(phi, f.y));
+      }
     }
     // The first knuckle stands a little proud, off the palm.
     pts[0].z += 0.002;
-    digit(out, pts, f.rad, { seg, low, hex, nail: glove ? null : new THREE.Vector3(pts[3].x, 0, pts[3].z) });
+    const end = pts[pts.length - 1];
+    digit(out, pts, f.rad, { seg, low, hex, nail: glove ? null : new THREE.Vector3(end.x, 0, end.z) });
   }
   // The thumb: its mound on the heel of the hand, then two phalanges round the other side of the grip,
   // lying above the forefinger.
   const yT = FINGERS[0].y + FINGERS[0].rad + 0.0115;
-  const Rt = r + CLEAR + 0.0006;
+  const Rt = r + 0.014;
   const T = (psi, y) => new THREE.Vector3(-d * Rt * Math.cos(psi), y, -Rt * Math.sin(psi));
-  const t0 = T(-0.75, yT - 0.006);
-  const t1 = T(-0.75 + 0.036 / Rt, yT - 0.002);
-  const t2 = T(-0.75 + 0.066 / Rt, yT);
+  // It comes round the near side and lies up along the grip (a thumb on the top switch): from the
+  // seat it was hidden behind the grip, and a fist with no thumb in sight is a mitten.
+  const arc = [];
+  const sweep = 0.052 / Rt;
+  const nT = Math.max(2, Math.ceil(sweep / 0.3));
+  for (let i = 0; i <= nT; i++) arc.push(T(-1.0 + (sweep * i) / nT, yT - 0.008 + (0.013 * i) / nT));
+  const t2 = arc[arc.length - 1];
   const mound = new THREE.Vector3(-d * 0.019, 0.016, r + 0.03);
   out.push(ball(mound, 1, low ? 5 : 8, hex, 0.99, 0.02, 0.024, 0.016));
-  out.push(bone(mound, t0, 0.0135, 0.0112, seg, hex));
-  digit(out, [t0, t1, t2], 0.0108, { seg, low, hex, nail: glove ? null : new THREE.Vector3(t2.x, 0, t2.z) });
+  digit(out, [mound, ...arc], 0.0125, { seg, low, hex, nail: glove ? null : new THREE.Vector3(t2.x, 0, t2.z) });
   return out;
 }
 
@@ -183,8 +232,7 @@ export function restHand(r, opts = {}) {
   const t1 = new THREE.Vector3(-0.009, d * 0.058, z0 - 0.084);
   const t2 = new THREE.Vector3(-0.017, d * 0.056, z0 - 0.108);
   out.push(ball(m, 1, low ? 5 : 8, hex, 0.99, 0.014, 0.02, 0.024));
-  out.push(bone(m, t0, 0.0135, 0.0112, seg, hex));
-  digit(out, [t0, t1, t2], 0.0108, { seg, low, hex, nail: glove ? null : new THREE.Vector3(1, 0, 0) });
+  digit(out, [m, t0, t1, t2], 0.0125, { seg, low, hex, nail: glove ? null : new THREE.Vector3(1, 0, 0) });
   return out;
 }
 

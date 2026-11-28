@@ -8,8 +8,8 @@
  * priority over ambient calls.
  */
 
-import { RUNWAY } from '../world/airport.js';
-import { isOnAnyRunway, isOnRunway, MAP, AIRPORT } from '../world/terrain.js';
+import { RUNWAY, runwayName, spokenRunway } from '../world/airport.js';
+import { isOnAnyRunway, isOnRunway, MAP } from '../world/terrain.js';
 import { UNITS } from '../aircraft/physics.js';
 import { setRadioField } from '../audio/atc.js';
 import { navField, thresholdOf, runwayWords, onFieldRunway } from '../world/navfield.js';
@@ -102,13 +102,11 @@ export class AtcDirector {
      */
     const mr = this.missionRadio;
     const ac0 = this.sim.aircraft;
-    if (mr && mr.runway && !this.departed && !(ac0 && !ac0.onGround)) return mr.runway;
+    // By the field's own name for it: "zero nine left" where the runway has a parallel (airport-layout.js).
+    const z = ac0 && ac0.pos.z;
+    if (mr && mr.runway && !this.departed && !(ac0 && !ac0.onGround)) return spokenRunway(mr.runway, z);
     const nf = navField();
-    if (nf) return runwayWords(nf.dir);
-    const deg = (AIRPORT && AIRPORT.headingDeg) || 90;
-    const n = Math.round(((deg % 360) + 360) % 360 / 10) || 36;
-    const words = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
-    return String(n).padStart(2, '0').split('').map((d) => words[Number(d)]).join(' ');
+    return nf ? runwayWords(nf.dir, nf, z) : runwayName(1, true, z);
   }
 
   // The runway you are lined up on, not the wind's.
@@ -116,10 +114,10 @@ export class AtcDirector {
     const mr = this.missionRadio;
     const nf = navField();
     const ac = this.sim.aircraft;
-    if (mr && mr.runway && !this.departed) return mr.runway;
+    if (mr && mr.runway && !this.departed) return spokenRunway(mr.runway, ac.pos.z);
     if (nf && ac.onGround && onFieldRunway(nf, ac.pos.x, ac.pos.z, 12)) {
       const off = Math.abs(((ac.readouts().heading + 450) % 360) - 180);
-      if (off < 25 || off > 155) return runwayWords(off < 25 ? 1 : -1);
+      if (off < 25 || off > 155) return runwayWords(off < 25 ? 1 : -1, nf, ac.pos.z);
     }
     return this.runwayCall;
   }
@@ -174,6 +172,17 @@ export class AtcDirector {
     return false;
   }
 
+  /** One of the ways of saying it (sim.atcVary, features/atc-disasters.js), or the line as written. */
+  v(key, text, slots) {
+    const f = this.sim.atcVary;
+    if (typeof f !== 'function') return text;
+    try {
+      return f(key, text, { cs: this.callsign, field: this.field, ...slots }) || text;
+    } catch (e) {
+      return text;
+    }
+  }
+
   say(text, voice = 'tower', urgency = 0) {
     if (this.cool > 0) return false;
     this.sim.speak(text, voice, urgency);
@@ -204,7 +213,8 @@ export class AtcDirector {
         const ac0 = this.sim.aircraft;
         if (ac0 && !ac0.onGround && !ac0.crashed) {
           this.cool = 0;
-          this.say(`${this.callsign}, contact ${nf.radio} Tower. ${nf.name}, runway ${runwayWords(nf.dir)}.`, 'approach');
+          const rw = runwayWords(nf.dir, nf);
+          this.say(this.v('d.handoff', `${this.callsign}, contact ${nf.radio} Tower. ${nf.name}, runway ${rw}.`, { tw: nf.radio, nfname: nf.name, rw }), 'approach');
         }
       }
     }
@@ -219,7 +229,7 @@ export class AtcDirector {
     if (ac.crashed) {
       if (this.once('crash')) {
         this.say(
-          `${this.callsign}, ${this.field} Tower, we have lost sight of you. Emergency services are rolling. Stand by.`,
+          this.v('d.crash', `${this.callsign}, ${this.field} Tower, we have lost sight of you. Emergency services are rolling. Stand by.`, { un: `${this.field} Tower` }),
           'tower',
           1
         );
@@ -232,8 +242,10 @@ export class AtcDirector {
 
     // Engine start on the apron.
     if (ac.engineOn && this.once('start') && ac.onGround) {
+      const rw = this.departureCall;
+      const wind = windCall(w);
       this.say(
-        `${this.callsign}, ${this.field} Ground, runway ${this.departureCall}, ${windCall(w)}. Taxi and hold.`,
+        this.v('d.start', `${this.callsign}, ${this.field} Ground, runway ${rw}, ${wind}. Taxi and hold.`, { un: `${this.field} Ground`, rw, wind }),
         'ground'
       );
     }
@@ -258,8 +270,10 @@ export class AtcDirector {
       : isOnAnyRunway(ac.pos.x, ac.pos.z, 12) &&
         Math.abs(((ac.readouts().heading - RUNWAY.headingDeg + 540) % 360) - 180) < 25;
     if (ac.onGround && lined && ac.controls.throttle > 0.6 && this.once('clearance')) {
+      const rw = this.departureCall;
+      const wind = windCall(w);
       this.say(
-        `${this.callsign}, ${this.field} Tower, ${windCall(w)}, runway ${this.departureCall}, cleared for take-off.`,
+        this.v('d.takeoff', `${this.callsign}, ${this.field} Tower, ${wind}, runway ${rw}, cleared for take-off.`, { un: `${this.field} Tower`, rw, wind }),
         'tower'
       );
     }
@@ -267,7 +281,7 @@ export class AtcDirector {
     // Airborne.
     if (!ac.onGround && ac.airborneTime > 4 && this.once('airborne')) {
       this.say(
-        `${this.callsign}, radar contact, climb at your discretion and report your intentions.`,
+        this.v('d.airborne', `${this.callsign}, radar contact, climb at your discretion and report your intentions.`, { un: `${this.field} Departure` }),
         'approach'
       );
       /*
@@ -322,12 +336,13 @@ export class AtcDirector {
        */
       if (this.runwayBusy(sim)) {
         if (this.once('continue')) {
-          this.say(`${this.callsign}, continue approach runway ${this.runwayCall}, traffic vacating. You're number one.`, 'tower');
+          this.say(this.v('d.continue', `${this.callsign}, continue approach runway ${this.runwayCall}, traffic vacating. You're number one.`, { un: `${this.field} Tower`, rw: this.runwayCall }), 'tower');
           this.landingCall = 8;
         }
       } else if (this.once('final')) {
+        const wind = windCall(w);
         this.say(
-          `${this.callsign}, cleared to land runway ${this.runwayCall}, ${windCall(w)}.`,
+          this.v('d.final', `${this.callsign}, cleared to land runway ${this.runwayCall}, ${wind}.`, { un: `${this.field} Tower`, rw: this.runwayCall, wind }),
           'tower'
         );
         this.landingCall = 25;
@@ -337,10 +352,11 @@ export class AtcDirector {
     // Short final courtesy call.
     if (!ac.onGround && toTouchdown < 1400 && ft(ac.agl) < 400 && headingOk && this.once('shortfinal')) {
       const cross = w.windDescription(90);
+      const sl = { un: `${this.field} Tower`, rw: this.runwayCall, wind: windCall(w), side: cross.side };
       this.say(
         cross.cross > 8
-          ? `${this.callsign}, ${windCall(w)}, crosswind from the ${cross.side}. Runway ${this.runwayCall}, continue.`
-          : `${this.callsign}, runway ${this.runwayCall}, continue. Looking good.`,
+          ? this.v('d.shortfinal.cross', `${this.callsign}, ${sl.wind}, crosswind from the ${cross.side}. Runway ${this.runwayCall}, continue.`, sl)
+          : this.v('d.shortfinal', `${this.callsign}, runway ${this.runwayCall}, continue. Looking good.`, sl),
         'tower'
       );
     }
@@ -356,7 +372,8 @@ export class AtcDirector {
       };
       // And the rolled sky's visibility, when it is poor ("visibility 3 km in mist").
       const d = w.isRandom && w.describe ? w.describe() : null;
-      this.say((lines[cond] || lines.clear) + (d && d.vis ? ` Now ${d.vis}, ${d.windRadio}.` : ''), 'tower', cond === 'stormy' ? 1 : 0);
+      const wk = lines[cond] ? cond : 'clear';
+      this.say(this.v(`d.wx.${wk}`, lines[wk], { un: `${this.field} Tower` }) + (d && d.vis ? ` Now ${d.vis}, ${d.windRadio}.` : ''), 'tower', cond === 'stormy' ? 1 : 0);
       this.weatherCall = 30;
     }
     this.lastCondition = cond;
@@ -364,7 +381,7 @@ export class AtcDirector {
     // Flying into cloud.
     if (sim.cloudImmersion > 0.55 && this.once('incloud')) {
       this.say(
-        `${this.callsign}, you are entering cloud. Trust your instruments, keep the wings level.`,
+        this.v('d.incloud', `${this.callsign}, you are entering cloud. Trust your instruments, keep the wings level.`, { un: `${this.field} Approach` }),
         'approach'
       );
     }
@@ -372,7 +389,7 @@ export class AtcDirector {
     // Low fuel.
     if (ac.fuel / 160 < 0.12 && !ac.onGround && this.once('fuel')) {
       this.say(
-        `${this.callsign}, say your fuel state. If you are low, we can give you a direct approach to runway ${this.runwayCall}.`,
+        this.v('d.fuel', `${this.callsign}, say your fuel state. If you are low, we can give you a direct approach to runway ${this.runwayCall}.`, { un: `${this.field} Tower`, rw: this.runwayCall }),
         'tower',
         1
       );
@@ -386,7 +403,7 @@ export class AtcDirector {
       ac.vs < -3 &&
       this.once('lowalt')
     ) {
-      this.say(`${this.callsign}, low altitude alert. Check your altitude immediately.`, 'approach', 1);
+      this.say(this.v('d.lowalt', `${this.callsign}, low altitude alert. Check your altitude immediately.`, { un: `${this.field} Approach` }), 'approach', 1);
       // Allow this one to repeat after a while.
       setTimeout(() => (this.said.lowalt = false), 45000);
     }
@@ -396,23 +413,30 @@ export class AtcDirector {
   onTouchdown(grade) {
     if (grade.crashed) return;
     let line;
+    let k;
     if (grade.water) {
-      line = grade.quality === 'firm' || grade.quality === 'rough'
+      k = grade.quality === 'firm' || grade.quality === 'rough' ? 'waterFirm' : 'water';
+      line = k === 'waterFirm'
         ? `${this.callsign}, down on the water, a firm one. Say when you are clear of the boats.`
         : `${this.callsign}, nicely down on the water. Keep clear of the boats.`;
     } else if (!grade.onRunway) {
+      k = 'offRunway';
       line = `${this.callsign}, that was off the runway. Are you able to taxi? Say your condition.`;
     } else if (grade.quality === 'perfect') {
+      k = 'perfect';
       line = `${this.callsign}, beautiful landing. Welcome back to ${this.field}, taxi to the apron.`;
     } else if (grade.quality === 'good') {
+      k = 'good';
       line = `${this.callsign}, nice landing. Taxi to the apron when you are ready.`;
     } else if (grade.quality === 'firm') {
+      k = 'firm';
       line = `${this.callsign}, down safely. Firm one, but the wheels are round. Taxi to the apron.`;
     } else {
+      k = 'rough';
       line = `${this.callsign}, that woke everyone up. You are down safely, taxi to the apron.`;
     }
     this.cool = 0;
-    this.say(line, 'tower');
+    this.say(this.v(`d.td.${k}`, line, { un: `${this.field} Tower` }), 'tower');
     this.said.final = false;
     this.said.continue = false;
     this.said.shortfinal = false;

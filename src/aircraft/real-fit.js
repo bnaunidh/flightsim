@@ -1,4 +1,80 @@
 /**
+ * (The overview of aircraft/real-models.js, kept here so it is not in the first load.)
+ *
+ * REAL MODELS: downloaded airframes (CC BY 4.0, credited in the Credits and
+ * assets/models/LICENSES.md) worn over the game's own aeroplanes.
+ *
+ * The game's procedural model of each type is still built, in full, every
+ * time: it is what flies (gear points, strike points, the camera frame, the
+ * cockpit cut-outs, the breakup pieces, the doors, the lamps all read it).
+ * What this file does is put a better-looking SKIN over it once the file for
+ * that type has arrived, and hide the procedural outside surfaces under it —
+ * moved to an unused render layer, not made invisible, so nothing the
+ * procedural model does to its own parts is disturbed. Its landing gear, its
+ * doors and its lamps stay in view: they move, and the downloaded models'
+ * own gear (static, at its own lengths) was left out of the files.
+ *
+ * The skin steps aside, and the procedural model is drawn whole again:
+ *   - from inside (the cockpit view, a seat in the cabin): the flight deck,
+ *     its window frames and its cut-outs are the procedural model's;
+ *   - the moment the airframe takes any damage, and for the rest of that
+ *     flight: the breakup pieces are the procedural model's sections, so the
+ *     wreck is drawn in them from the first frame of the crash;
+ *   - if the file cannot be had (offline before it was ever seen, a server
+ *     error, a phone short of memory, ?realmodels=off): then it simply never
+ *     arrives, and nobody can tell anything was meant to.
+ *
+ * PAINT. No source colour map ships (real liveries included); detail maps
+ * (tools/real-models/detail.py) go under the paint via real-packed.js, not on Low. The fuselage wears the SAME
+ * livery canvas as the procedural model, mapped by the same (z, y) -> (u, v),
+ * with the windows, panes, number and name drawn into a copy: the left side's
+ * half and the right side's, so words read the right way round from both. The
+ * coordinates are fleet/extra/real-paint.js's.
+ *
+ * LOADING is lazy: a type's file is fetched the first time that type is
+ * picked, spawned for the player or shown in the hangar (createAircraftModel
+ * with { realModel: true }). Anything else built of a type whose file is
+ * already in memory wears it too — except on Low, where only the player's
+ * own aeroplane and the hangar's do. Never in the service worker's install
+ * list; sw.js keeps a copy of each once fetched (runtime cache), so a type
+ * seen once flies in its real skin offline.
+ *
+ * EVERY 747 (REAL_MODELS.b747 `all`; the owner: "make sure different 747 models don't collide, just
+ * use the GOOD one" -- the real 747-8i, not the procedural 747-400 under it): every 747 built wears
+ * the file -- the traffic's, an NPC's (Air Force One), the parked ones, on every tier -- fetched a
+ * moment after the first one is built (loadSoon), unless real models are off or the device is short
+ * of memory, when every 747 is the procedural one. One built before the file came dresses when it
+ * arrives (or, not yet in a scene, when it is first driven); a BAKE of one (world/airport-kit.js
+ * bakeModel: the apron, a secret hangar, the aeroplane left on foot) is the skin's parts, and the
+ * apron and the hangar bake theirs again when the file comes (whenRealModel).
+ *
+ * THE GEAR under a skin: ./real-gear.js.
+ *
+ * REAL_MODELS, the notes on its entries (in the table's order):
+ *   slats: false -- the procedural slats, out for take-off, hung as a plank ahead of and below this
+ *   download's wing (its leading edge is not where the game's wing puts them): under it they stay hidden.
+ *   cowlBothSides -- the download's intake walls are wound inside out: drawn one-sided, the nacelle
+ *   was see-through from ahead and the fan's blades seemed to stick out of it.
+ *   ownDeckGlass -- its windscreen is its own glass (tools/real-models: the 'eyes' panes kept as
+ *   glass): the procedural flight deck's panes, painted on as well, sat as a dark brow above it.
+ *   The A320: the same download, its cabin shortened ahead of and behind the wing (tools/real-models/models.py a320).
+ *   all -- EVERY 747 wears it, on every tier (real-fit.js).
+ *   skinBothSides -- parts of its skin face in; its cabin windows are holes, lined (fleet/extra/jets.js `holes`).
+ *   skinBothSides -- stretches (the tail cone above all) face in: one-sided, an open shell from behind.
+ *   Fighters (batch 3): no images; one scale from the real span ('uniform'). `keep` -- procedural
+ *   flames stay; `shiftNodes` -- their engine groups move to the real tail. The F-22's mirrored half is inside out.
+ *   The C-5 Galaxy: painted with the game's livery like the airliners (process.py fits it to the
+ *   fleet model's own fuselage, as theirs). deckAt -- its nose is shorter and lower than the game's:
+ *   the flight deck's panes go that far aft, onto the slope of the nose (they lay above it, a slit).
+ *   Helicopters (tools/real-models/helis.py): over models/helis.js, whose rotors spin on the file's
+ *   extras.hubs; painted in the file (no insignia survives). Marine One wears the AW101.
+ *   The Skylark 172 (tools/real-models/lightplanes.py): over models/skylark.js, the civil builder's.
+ *   No paint in the file: it wears the built-in Skylark's own materials (real-light.js), and the
+ *   game's propeller, undercarriage and lamps stay.
+ *   Not Concorde: its download is plainer than the game's own (tools/real-models/README.md).
+ */
+
+/**
  * REAL MODELS' FLAPS, SLATS AND SPOILERS: which of the procedural model's lie
  * on the real wing (aircraft/real-models.js dress). Only those are drawn over
  * a real skin; the rest stay under it and the real wing keeps its own shape
@@ -8,6 +84,7 @@
  * Loaded with a real model's file (loadRealModel), never at start.
  */
 import * as THREE from '../vendor/three.module.js';
+export * from './real-gear.js';
 
 /** How far (m) a retracted device may sit off the real model's surface, and the share of its points that must. */
 export const FIT_TOL = 0.2;

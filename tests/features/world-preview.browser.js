@@ -452,7 +452,14 @@ export async function check(sim, r, say = () => {}) {
       const strips = mm.extraRunways ? mm.extraRunways() : [];
       const extra = [];
       for (const a of wp.airports()) if (a.id !== 'haven' && T.isOnAnyRunway(a.x, a.z) && strips.some((s) => s.cx === a.x && s.cz === a.z)) extra.push(a.code);
-      r.ok('world preview: far field — every other field\'s runway is on the minimap and counts as a runway', extra.length === wp.airports().length - 1 && strips.length === extra.length, `${strips.length} strips on the minimap: ${extra.join(' ')}`);
+      // ...and the parallel runway of every other international field (airport-layout.js extraRunways, in the data as layout.runways).
+      const par = [];
+      for (const a of wp.airports()) {
+        if (a.id === 'haven') continue;
+        for (const q of (a.layout && a.layout.runways) || []) if (T.isOnAnyRunway(a.x + q.cx, a.z + q.cz) && strips.some((s) => s.cx === a.x + q.cx && s.cz === a.z + q.cz)) par.push(`${a.code} ${q.ident}`);
+      }
+      const wantPar = wp.airports().filter((a) => a.id !== 'haven').reduce((n, a) => n + ((a.layout && a.layout.runways) || []).length, 0);
+      r.ok('world preview: far field — every other field\'s runway is on the minimap and counts as a runway', extra.length === wp.airports().length - 1 && par.length === wantPar && strips.length === extra.length + par.length, `${strips.length} strips on the minimap: ${extra.join(' ')}; parallels ${par.join(', ') || 'none'}`);
       const fs = wp.flora().stats();
       r.ok('world preview: far field — trees on its island', fs.drawn > 50 && fs.cells > 0, `${fs.drawn} trees drawn in ${fs.cells} cells (${fs.workerCells} from the worker)`);
     }

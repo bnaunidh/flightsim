@@ -176,7 +176,7 @@ for (const id of IDS) {
   if (t.fixedLivery) {
     // Marine One: its own fixed paint whatever is picked, titled, no number of a real airframe.
     ok(`${id}: wears its own fixed scheme whatever livery is picked (${scheme && scheme.name})`,
-      ['house', 'skyhook', 'potus', 'kanal'].every((l) => schemeFor(t, l) === scheme) && scheme.id === t.fixedLivery && !!scheme.title, scheme && scheme.id);
+      ['house', 'skyhook', 'potus', 'krd'].every((l) => schemeFor(t, l) === scheme) && scheme.id === t.fixedLivery && !!scheme.title, scheme && scheme.id);
   } else {
     ok(`${id}: wears a registration of its own in house colours`, !!(scheme && scheme.reg && scheme.reg !== 'N172SK'), scheme && scheme.reg);
   }

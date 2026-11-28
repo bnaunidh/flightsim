@@ -355,7 +355,9 @@ function playerInfo(sim) {
         const rear = main.filter((d) => d.side === 'right').pop();
         info = {
           ...base,
-          hw: b.halfWidth,
+          hw: front ? Math.abs(front.x) : b.halfWidth,
+          doorX: front ? Math.abs(front.x) : b.halfWidth,
+          rearX: rear ? Math.abs(rear.x) : b.halfWidth,
           yc: b.centreY,
           noseZ: m.box.min.z,
           tailZ: m.box.max.z,

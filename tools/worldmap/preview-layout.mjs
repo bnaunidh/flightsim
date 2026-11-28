@@ -12,7 +12,10 @@
  *   - field elevation: the median of the natural ground under the runway
  *   - the field's level site (an authored flat): the runway, both overruns
  *     and the whole airport layout airport-layout.js lays out for it when it
- *     is the field you start from — grown until every piece of it fits
+ *     is the field you start from — grown until every piece of it fits; at
+ *     an international field it reaches far enough south of the runway for
+ *     the parallel one (airport-layout.js parallelSite), which the layout
+ *     then lays out, or drops, by its own ground rules
  *   - each town's level ground, at the town's own median height
  *   - the road from the field's landside edge to its town: a polyline whose
  *     points carry the ground's height, smoothed and held under 8%
@@ -387,7 +390,7 @@ function measure(plan) {
       ...(persona ? { name: persona.name, from: persona.from, persona: p.id } : {}),
       elev,
       // The level site: overruns at both ends, the layout to the north.
-      site: { x0: p.x - L / 2 - 600, x1: p.x + L / 2 + 600, z0: p.z - depth, z1: p.z + p.halfWidth + 140 },
+      site: { x0: p.x - L / 2 - 600, x1: p.x + L / 2 + 600, z0: p.z - depth, z1: p.z + (LAY.isInternational({ _departure: { name: persona ? persona.name : p.name } }, L) ? LAY.parallelSite(p.halfWidth) : p.halfWidth + 140) },
     });
     delete airports[airports.length - 1].town;
   }
@@ -545,6 +548,15 @@ function measure(plan) {
       carPark: lay.carPark && lay.carPark.rect ? rel(lay.carPark.rect) : null,
       windsock: lay.windsock ? { x: Math.round(lay.windsock.x - a.x), z: Math.round(lay.windsock.z - a.z) } : null,
     };
+    // An international field's own (airport-layout.js): only where there is any, so every other field's record is as it was.
+    if (lay.extraRunways.length) {
+      a.layout.suffix = lay.suffix.slice();
+      a.layout.runways = lay.extraRunways.map((q) => ({ cx: Math.round(q.cx - a.x), cz: Math.round(q.cz - a.z), length: q.length, halfWidth: q.halfWidth, ident: q.name }));
+    }
+    if (lay.rapidExits.length) a.layout.rapidExits = lay.rapidExits.map((e) => ({ id: e.id, dir: e.dir, poly: e.poly.map(([x, z]) => [Math.round(x - a.x), Math.round(z - a.z)]) }));
+    for (const ap of lay.aprons) if (ap.shed) a.layout.cargo = { ...rel(ap.shed.rect), h: ap.shed.H };
+    lay.pavement.forEach((p, i) => { if (p.id) a.layout.pavement[i].id = p.id; });
+    report.push(`${a.code} runways ${lay.runwayList.map((q) => `${q.name} ${q.length} m`).join(', ')}; taxiways ${lay.taxiways.map((t) => t.id).join(' ')}; links ${lay.links.map((l) => l.id).join(' ') || 'none'}; rapid exits ${lay.rapidExits.length}; aprons ${lay.aprons.map((q) => q.id).join(' ') || 'the one'}`);
     report.push(`${a.code} layout ${lay.cls}: ${lay.pavement.length} paved, ${lay.buildings.length} buildings, car park ${lay.carPark ? 'yes' : 'no'}, dropped ${JSON.stringify(lay.dropped)}`);
   }
 
@@ -566,6 +578,10 @@ function measure(plan) {
     const persona = PS.personaFor(a.id);
     if (!persona) continue;
     const blocked = [{ x0: a.pad.x - 45, x1: a.pad.x + 45, z0: a.pad.z - 45, z1: a.pad.z + 45 }];
+    // The parallel runway and everything between it and the main one (placeExtras keeps off the pavement, not off a second runway).
+    if (a.layout.runways) blocked.push({ x0: a.site.x0, x1: a.site.x1, z0: a.z + a.halfWidth, z1: a.site.z1 });
+    for (const e of a.layout.rapidExits || []) blocked.push({ x0: a.x + Math.min(...e.poly.map((q) => q[0])), x1: a.x + Math.max(...e.poly.map((q) => q[0])), z0: a.z + Math.min(...e.poly.map((q) => q[1])), z1: a.z + Math.max(...e.poly.map((q) => q[1])) });
+    if (a.layout.cargo) blocked.push({ x0: a.x + a.layout.cargo.x0, x1: a.x + a.layout.cargo.x1, z0: a.z + a.layout.cargo.z0, z1: a.z + a.layout.cargo.z1 });
     const road = roads.find((r) => r.airport === a.id);
     if (road) {
       for (const [x, z] of road.path) {

@@ -22,23 +22,23 @@
  * real logo's outline. The list (aircraft/liveries.js EMBLEMS):
  *
  *   acacia      Abyssinia      a flat-topped acacia against a low sun
- *   compass     Ununited       a ring broken by a four-point star, bevelled
+ *   compass     Unison         a ring broken by a four-point star, bevelled
  *   star        Liberty        one big five-point star
  *   wave        Bleu Ciel      two swept ribbons, white over red
- *   sun         Bharat         a disc and twelve heavy wedge rays
+ *   sun         Surya Bharat   a disc and twelve heavy wedge rays
  *   moon        Night Freight  a crescent and a four-point star
  *   tulip       Kanal Royal    a three-petal tulip and its leaf
- *   riverlines  Riverdelta     a river dividing, as flowing lines
+ *   riverlines  Bayou          a river dividing, as flowing lines
  *   falcon      Desert Pearl   a falcon's wing curled round a pearl
  *   lattice     Sandline       an eight-point star, interlaced
  *   comet       Dash Freight   a comet, its two tails curling up and aft
- *   links       FlexShip       two links of a chain, woven over and under
- *   parcel      Parcel Brown   two stacked parcels, no badge round them
+ *   links       Swiftline      two links of a chain, woven over and under
+ *   parcel      Allied Parcel  two stacked parcels, no badge round them
  *   seawave     Royal Isles    one breaking wave over a swell
  *   crane       Bosphorus      a standing crane, its neck in an S
  *   pearlshell  Pearl Gulf     an open oyster and its pearl
- *   suncrane    Rising Crane   a crane in flight across a sun
- *   bang        Spit Air       an exclamation mark, leaning in
+ *   blossom     Sakura Pacific a cherry blossom, five notched petals
+ *   bang        Verve Air      an exclamation mark, leaning in
  *   horizon     OverSea        a sun over the sea, cut from one disc
  *   spire       Spireline      a spire of light through a halo, on a void disc (aircraft/extra/spireline.js)
  *
@@ -51,7 +51,7 @@
 /** Every mark this file draws. */
 export const EMBLEM_STYLES = Object.freeze([
   'acacia', 'compass', 'globe', 'star', 'wave', 'sun', 'moon', 'tulip', 'riverlines', 'falcon', 'lattice',
-  'comet', 'links', 'parcel', 'seawave', 'crane', 'pearlshell', 'suncrane', 'bang', 'horizon', 'spire',
+  'comet', 'links', 'parcel', 'seawave', 'crane', 'pearlshell', 'blossom', 'bang', 'horizon', 'spire',
 ]);
 
 /**
@@ -232,7 +232,7 @@ const MARKS = {
     P.begin().M(-0.045, 0.28).Q(-0.03, 0.12, -0.03, 0.04).L(-0.2, -0.13).L(-0.16, -0.15).L(-0.005, -0.015).L(0, -0.16).L(0.04, -0.16).L(0.045, -0.02).L(0.17, -0.14).L(0.2, -0.11).L(0.04, 0.06).Q(0.04, 0.14, 0.055, 0.28).Z().cut();
   },
 
-  /** Ununited: a bold ring and a four-point star that breaks it, each point split light and dark. */
+  /** Unison: a bold ring and a four-point star that breaks it, each point split light and dark. */
   compass(P, ink) {
     const g = P.g;
     P.begin().A(0, 0, 0.36).A(0, 0, 0.285, 0, Math.PI * 2, true).fill(ink(0));
@@ -292,7 +292,7 @@ const MARKS = {
       .fill(ink(1));
   },
 
-  /** Bharat: a sun: a solid disc, a clean ring of air, twelve heavy wedge rays. */
+  /** Surya Bharat: a sun: a solid disc, a clean ring of air, twelve heavy wedge rays. */
   sun(P, ink) {
     P.begin().A(0, 0, 0.19).fill(ink(0));
     const n = 12;
@@ -357,7 +357,7 @@ const MARKS = {
       .fill(ink(1));
   },
 
-  /** Riverdelta: a river seen from the air, one broad stream dividing into flowing lines that wander apart. No outline round them. */
+  /** Bayou: a river seen from the air, one broad stream dividing into flowing lines that wander apart. No outline round them. */
   riverlines(P, ink) {
     const J = [0.04, -0.08];
     flow(P, ink(0), 0.34, -0.47, 0.42, -0.26, 0.14, -0.22, J[0], J[1], 0.06, 0.065);
@@ -422,7 +422,7 @@ const MARKS = {
     P.begin().A(-0.24, 0.22, 0.19).fill(ink(0));
   },
 
-  /** FlexShip: two links of a chain, slanted, one over the other at the top crossing and under it at the foot. */
+  /** Swiftline: two links of a chain, slanted, one over the other at the top crossing and under it at the foot. */
   links(P, ink) {
     const g = P.g;
     const S = P.S;
@@ -467,7 +467,7 @@ const MARKS = {
     });
   },
 
-  /** Parcel Brown: two parcels stacked corner to corner, the seams and tape cut clean. Nothing round them. */
+  /** Allied Parcel: two parcels stacked corner to corner, the seams and tape cut clean. Nothing round them. */
   parcel(P, ink) {
     const k = 0.866;
     const box = (cx, cy, h) => {
@@ -516,7 +516,7 @@ const MARKS = {
       .fill(ink(0));
   },
 
-  /** Bosphorus: a crane in a clean solid disc: one bold bird, neck an S, cut out of the sun behind it. */
+  /** Bosphorus: a standing crane: one bold bird, its neck an S. Nothing round it. */
   crane(P, ink) {
     const a = ink(0);
     P.begin()
@@ -550,28 +550,18 @@ const MARKS = {
     P.begin().A(-0.08, 0.12, 0.16).fill(ink(1));
   },
 
-  /** Rising Crane: a crane flying forward across a whole sun, a clean line of air round the bird. */
-  suncrane(P, ink) {
-    P.begin().A(0.02, 0.1, 0.33).fill(ink(1));
-    const bird = () => {
-      P.begin();
-      // Neck, body and trailing legs: one long blade, nose to tail.
-      blade(P, -0.46, -0.07, 0.46, 0.15, -0.01, 0.05);
-      // The raised wing, swept up and aft, its tip split.
-      P.M(-0.13, -0.04).C(-0.12, -0.26, 0.04, -0.42, 0.3, -0.46).C(0.22, -0.34, 0.2, -0.2, 0.2, -0.1).C(0.2, -0.04, 0.16, 0.01, 0.1, 0.03).Z();
-    };
-    bird();
-    P.g.lineWidth = 0.05 * P.S;
-    P.g.lineJoin = 'round';
-    P.g.save();
-    P.g.globalCompositeOperation = 'destination-out';
-    P.g.stroke();
-    P.g.restore();
-    bird();
-    P.fill(ink(0));
+  /** Sakura Pacific: a cherry blossom, five notched petals round an open heart, a stamen cut down each. */
+  blossom(P, ink) {
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2 - Math.PI / 2;
+      const R = (r, d = 0) => [Math.cos(a + d) * r, Math.sin(a + d) * r];
+      P.begin().M(...R(0.07)).C(...R(0.2, -0.62), ...R(0.45, -0.44), ...R(0.46, -0.13)).L(...R(0.37)).L(...R(0.46, 0.13)).C(...R(0.45, 0.44), ...R(0.2, 0.62), ...R(0.07)).Z().fill(ink(0));
+      P.begin().M(...R(0.1)).L(...R(0.2)).cutStroke(0.016);
+      P.begin().A(...R(0.23), 0.016).cut();
+    }
   },
 
-  /** Spit Air: an exclamation mark, leaning into its hurry: a tapered bar and a round dot. */
+  /** Verve Air: an exclamation mark, leaning into its hurry: a tapered bar and a round dot. */
   bang(P, ink) {
     P.g.save();
     P.g.translate(P.S / 2, P.S / 2);

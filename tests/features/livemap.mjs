@@ -76,8 +76,11 @@ ok('the H card lists the map key in the aeroplane', !!H.worldMap, Object.keys(H)
   L0.__livemap.MP.ref = { role: null };
   const solo = ext.key(fake, 'Digit5', true, {});
   L0.__livemap.MP.ref = was;
+  // Order no longer asserted (v81.8): livemap-before-multiplayer only ever held in node. In the game multiplayer
+  // registered at boot, long before livemap (measured in Chrome, base a4b232b4: 12th vs 83rd), and
+  // game/extensions.js FIRST_LOAD_ORDER keeps that place now that it arrives with the features. Stepping aside stays.
   ok('in multiplayer the live map leaves a quick-chat key (5) to the chat; solo, 5 is the map',
-    !!chatKey && order.indexOf('livemap') < order.indexOf('multiplayer') && inMp === false && solo === true && L0.mpChatKey({ input: null }, 'Digit5') === false,
+    !!chatKey && inMp === false && solo === true && L0.mpChatKey({ input: null }, 'Digit5') === false,
     `chat action on 5: ${chatKey}; in a lobby ${inMp}, solo ${solo}`);
 }
 
@@ -193,7 +196,7 @@ for (const id of ['kestrel', 'gateway', 'fjord', 'airbase', PV.WORLD_PREVIEW_ID]
   const P = PL.collectPlaces({});
   const codes = P.airports.map((a) => a.code);
   const uniq = new Set(codes).size === codes.length && codes.every((c) => /^[A-Z]{4}$/.test(c));
-  const rw = P.airports.every((a) => a.runways.length && a.runways.every((r) => Number.isFinite(r.hdg) && r.length > 200 && /^\d\d\/\d\d$/.test(r.ident)));
+  const rw = P.airports.every((a) => a.runways.length && a.runways.every((r) => Number.isFinite(r.hdg) && r.length > 200 && /^\d\d[LR]?\/\d\d[LR]?$/.test(r.ident)));
   const zones = P.zones.length === P.airports.length && P.zones.every((z) => /^1[1-3]\d\.\d\d$/.test(z.freq) && z.r >= 6000);
   const fixes = P.fixes.length >= 2 && new Set(P.fixes.map((f) => f.name)).size === P.fixes.length && P.fixes.every((f) => /^[A-Z]{5}$/.test(f.name));
   const isl = id === PV.WORLD_PREVIEW_ID ? PV.PREVIEW.islands : T.ISLANDS;

@@ -95,7 +95,11 @@ function previewPlaces() {
     return {
       id: a.id, code: a.code || codeFor(a.name, used), name: a.name, place: a.place, kind: a.kind || 'strip', region: a.region || null,
       x: a.x, z: a.z, elev: a.elev || 0, hdg, cls, surface: a.surface || 'tarmac',
-      runways: [{ cx: a.x, cz: a.z, length: a.length, width: (a.halfWidth || 15) * 2, hdg, ident: idents(hdg) }],
+      // An international field's two, by name (the data's layout.suffix and layout.runways: airport-layout.js).
+      runways: [
+        { cx: a.x, cz: a.z, length: a.length, width: (a.halfWidth || 15) * 2, hdg, ident: a.layout && a.layout.suffix ? `09${a.layout.suffix[0]}/27${a.layout.suffix[1]}` : idents(hdg) },
+        ...((a.layout && a.layout.runways) || []).map((q) => ({ cx: a.x + q.cx, cz: a.z + q.cz, length: q.length, width: q.halfWidth * 2, hdg: 90, ident: q.ident })),
+      ],
       site: a.site || null, ref: a,
     };
   });
@@ -144,6 +148,11 @@ function mapPlaces(sim) {
     layout = airportLayout();
   } catch (e) {
     layout = null;
+  }
+  // The runways the layout added (an international field's parallel), and the main runway by the name that gives it.
+  if (layout && layout.extraRunways && layout.extraRunways.length) {
+    runways[0].ident = layout.runwayList[0].name;
+    for (const q of layout.extraRunways) runways.push({ cx: q.cx, cz: q.cz, length: q.length, width: q.halfWidth * 2, hdg: 90, ident: q.name });
   }
   const longest = Math.max(...runways.map((r) => r.length));
   const kind = longest >= 2400 ? 'hub' : 'regional';

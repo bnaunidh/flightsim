@@ -95,6 +95,10 @@ import { FLASH, CAPS, FlashGate, FlashSmoother, screenOpacity, shakeClock } from
 import { COMIC } from '../render/comic.js';
 import { registerExtension, extLayer, extStatus } from '../game/extensions.js';
 import * as Terrain from '../world/terrain.js';
+import { provide } from '../core/late.js';
+import * as self from './explosions.js';
+// The Air Force One drones (events/afo-combat.js) read this module through core/late.js: it is not in the first load.
+provide('explosions', self);
 
 export const SOUND_SPEED = 340;
 const GRAV = 9.81;

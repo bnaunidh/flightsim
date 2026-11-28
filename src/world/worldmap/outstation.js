@@ -11,10 +11,18 @@
  * a commercial field (owner, Oct 25). Every building is solid
  * (terrain.js addObstacleAt), and the taxiway and apron roll as tarmac.
  *
+ * Each field is built to its SIZE (owner, 2026-11-27: "a grass strip is not an
+ * international hub"): fieldPlan cuts the layout's buildings down for a strip
+ * and a regional field, and makes a long terminal a head house with two lower
+ * wings; worldmap/field-look.js draws them in the field's style and
+ * worldmap/field-site.js the forecourt, car parks, fuel farm and fire station.
+ *
  * Each field is one group in its own frame, at its runway centre, so no
- * vertex is more than a few kilometres from its own origin. Two draw calls a
- * field by day (the runway, everything else), one more at night (the lights),
- * and a field further away than its tier's range is hidden outright.
+ * vertex is more than a few kilometres from its own origin. By day a field is
+ * the runway, one batch of everything big, the PAPI's lenses and, above Low,
+ * the terminal's glazing and ONE instanced mesh of everything small (hidden
+ * past DETAIL_RANGE); one more at night (the lights, all steady). A field
+ * further away than its tier's range is hidden outright.
  *
  * The towns of the other islands: their downtowns, laid on the town's street plan
  * (worldmap/town-grid.js planDowntown), are the game's own town builder
@@ -26,6 +34,7 @@ import * as THREE from '../../vendor/three.module.js';
 import { addObstacleAt, addPlatform, heightAt } from '../terrain.js';
 import { runwayTexture, asphaltNormal, iceRunwayTexture } from '../../render/textures.js';
 import { Batch, vcMaterial, layer, glowPoints } from '../airport-kit.js';
+import { terminalParts } from '../airport-layout.js';
 import { planTown, addTown, treeGeometry } from '../scenery.js';
 import { papiFor } from '../navfield.js';
 import { airportLayout, landsideRing } from '../airport-layout.js';
@@ -33,7 +42,8 @@ import { rectsMinus } from '../airport.js';
 import { styleOf } from './personas.js';
 import { planDowntown } from './town-grid.js';
 import * as LOOK from './field-look.js';
-import { Detail, Glazing, DETAIL_RANGE, dressTerminal, dressFire, setFieldGlow } from './field-detail.js';
+import { Detail, Glazing, DETAIL_RANGE, dressTerminal, setFieldGlow } from './field-detail.js';
+import * as SITE from './field-site.js';
 
 /** The share of a town's buildings built at each tier (the World Map's towns are all built at load). */
 // High 0.85 (was 1) since the sea came in to ~200 km (2026-10-31): one more village, and the World Map's memory over
@@ -53,7 +63,6 @@ const C = {
   hangar: 0xb7bcc0,
   tower: 0xe7e4dc,
   tank: 0xe8e8e2,
-  car: [0xb8bec4, 0x2f3a46, 0x8a1f24, 0xe6e6e0, 0x3a5a3a, 0x20262c],
   sock: 0xf06a1a,
 };
 
@@ -92,7 +101,35 @@ const REGIONAL_TERMINAL = 170;
 /** A field's tower: a regional field's is small, a strip's an AFIS room over the club. */
 function towerH(a) {
   const h = (a.layout && a.layout.tower && a.layout.tower.h) || 20;
-  return a.kind === 'ga' ? Math.min(h, 9) : a.kind === 'regional' ? Math.min(h, 22) : h;
+  if (a.kind === 'ga') return Math.min(h, 9);
+  if (a.kind === 'regional') return Math.min(h, 22);
+  // An air base's tower is an ops block with a cab on it, not an airline hub's 60 m shaft.
+  return styleOf(a).tower === 'square' ? Math.min(h, 34) : h;
+}
+
+/**
+ * How big things are at a field of each size (owner, 2026-11-27: "a grass
+ * strip is not an international hub"). The layouts are the home airport's
+ * (airport-layout.js), measured for the biggest field that shape can be; a
+ * strip's clubhouse and a regional field's hangar are cut to size here, kept
+ * against the apron (their z1 edge) and inside the layout's own rectangle, so
+ * the ground under them is the level ground the layout was checked on.
+ *   terminal  [most metres long, most metres deep] by the style of building
+ *   hangar    [w, d, h] at most
+ */
+const TERMINAL_SIZE = Object.freeze({
+  ga: { cottage: [30, 13], stilts: [30, 13], pavilion: [34, 18], chalet: [30, 16], modules: [62, 14], block: [36, 14], glass: [36, 14], hall: [36, 14] },
+  regional: { cottage: [170, 17], stilts: [170, 16], pavilion: [170, 30], chalet: [170, 24] },
+});
+const HANGAR_SIZE = Object.freeze({ ga: [34, 28, 9], regional: [72, 60, 16] });
+/** How far a long terminal's concourse wings stand back from its head house on the landside. */
+const WING_SETBACK = 0.36;
+
+/** `r` cut to at most w by d, centred on its length, against its z1 (airside) edge. */
+function cutTo(r, w, d) {
+  const cx = (r.x0 + r.x1) / 2;
+  const hw = Math.min(r.x1 - r.x0, w) / 2;
+  return { ...r, x0: cx - hw, x1: cx + hw, z0: Math.max(r.z0, r.z1 - d) };
 }
 
 /**
@@ -107,17 +144,55 @@ export function fieldPlan(a) {
   const paved = (lay.pavement || []).map((p) => ({ ...p }));
   if (lay.carPark) paved.push({ kind: 'carpark', ...lay.carPark });
   const buildings = [];
+  const st = styleOf(a);
   if (lay.terminal) {
     // A regional field's terminal is short: a few stands, not a concourse (the layout measures the most it could hold).
-    const t = { ...lay.terminal };
+    let t = { ...lay.terminal };
     if (a.kind === 'regional') t.x1 = Math.min(t.x1, t.x0 + REGIONAL_TERMINAL);
-    buildings.push({ kind: 'terminal', ...t, h: Math.min(t.h || 14, a.kind === 'hub' ? 22 : a.kind === 'regional' ? 12 : 14) });
+    const size = (TERMINAL_SIZE[a.kind] || {})[st.terminal];
+    if (size) {
+      // A strip's clubhouse stands at the tower end of the layout's terminal, where the apron's middle is.
+      if (a.kind === 'ga') t.x0 = Math.max(t.x0, t.x1 - size[0]);
+      t.z0 = Math.max(t.z0, t.z1 - size[1]);
+    }
+    t = { kind: 'terminal', ...t, h: Math.min(t.h || 14, a.kind === 'hub' ? 22 : a.kind === 'regional' ? 12 : a.kind === 'ga' ? 6 : 14) };
+    // A long one is a head house and two lower concourse wings (airport-layout.js terminalParts), the wings set back from the forecourt.
+    const parts = LOOK.LOW_TERMINALS.has(st.terminal) ? [] : terminalParts(t.x0, t.x1, t.h);
+    if (parts.length > 1) {
+      const back = Math.round((t.z1 - t.z0) * WING_SETBACK);
+      t.parts = parts.map((p) => ({ x0: p.u0, x1: p.u1, z0: p.head ? t.z0 : t.z0 + back, z1: t.z1, h: p.H, head: p.head }));
+    }
+    buildings.push(t);
   }
   if (lay.tower) buildings.push({ kind: 'tower', ...lay.tower, h: towerH(a) });
-  for (const h of lay.hangars || []) buildings.push({ kind: 'hangar', ...h, h: h.h || 14 });
-  if (lay.fire) buildings.push({ kind: 'fire station', ...lay.fire, h: 8 });
+  // The paving that leads to a building cut to size is cut with it: a small hangar's apron is as wide as its doors.
+  const lead = (was, now) => {
+    for (const p of paved) {
+      if ((p.kind !== 'lead' && p.kind !== 'drive') || p.x0 < was.x0 - 3 || p.x1 > was.x1 + 3 || Math.abs(p.z0 - was.z1) > 2) continue;
+      p.x0 = Math.max(p.x0, now.x0 - 3);
+      p.x1 = Math.min(p.x1, now.x1 + 3);
+    }
+  };
+  const hs = HANGAR_SIZE[a.kind];
+  for (const h of lay.hangars || []) {
+    if (hs) {
+      const cut = cutTo(h, hs[0], hs[1]);
+      lead(h, cut);
+      buildings.push({ kind: 'hangar', ...cut, h: Math.min(h.h || 14, hs[2]) });
+    } else buildings.push({ kind: 'hangar', ...h, h: h.h || 14 });
+  }
+  // A strip's fire cover is one tender in a shed.
+  if (lay.fire && a.kind === 'ga') {
+    const cut = cutTo(lay.fire, 12, 10);
+    lead(lay.fire, cut);
+    buildings.push({ kind: 'fire station', ...cut, h: 5 });
+  } else if (lay.fire) buildings.push({ kind: 'fire station', ...lay.fire, h: 8 });
   const tanks = [];
-  if (lay.fuel) {
+  let pump = null;
+  if (lay.fuel && a.kind === 'ga') {
+    // ...and its fuel is a pump and one small tank, not a tank farm.
+    pump = { x: (lay.fuel.x0 + lay.fuel.x1) / 2, z: lay.fuel.z1 - 6 };
+  } else if (lay.fuel) {
     const f = lay.fuel;
     const n = Math.max(1, f.tanks || 2);
     const r = Math.min(f.r || 6, (f.z1 - f.z0) / 2 - 2);
@@ -125,8 +200,10 @@ export function fieldPlan(a) {
       tanks.push({ x: f.x0 + ((i + 0.5) * (f.x1 - f.x0)) / n, z: (f.z0 + f.z1) / 2, r: Math.min(r, (f.x1 - f.x0) / n / 2 - 1.5), h: f.h || 10 });
     }
   }
+  // An international field's cargo shed, behind its cargo apron (airport-layout.js aprons).
+  if (lay.cargo) buildings.push({ kind: 'cargo shed', ...lay.cargo, h: lay.cargo.h || 16 });
   const sock = lay.windsock || { x: -a.length / 2 + 140, z: a.halfWidth + 70 };
-  return { paved, buildings, tanks, carPark: lay.carPark ? { kind: 'carpark', ...lay.carPark } : null, sock };
+  return { paved, buildings, tanks, pump, fuel: lay.fuel && !pump ? { ...lay.fuel } : null, carPark: lay.carPark ? { kind: 'carpark', ...lay.carPark } : null, sock };
 }
 
 /**
@@ -166,7 +243,27 @@ export function buildField(a, quality = 'medium') {
   runway.name = 'runway';
   g.add(runway);
 
+  // An international field's parallel runway (airport-layout.js extraRunways, kept in the data as layout.runways).
+  const more = (a.layout && a.layout.runways) || [];
+  for (const q of more) {
+    const qg = new THREE.PlaneGeometry(q.halfWidth * 2, q.length);
+    qg.rotateX(-Math.PI / 2);
+    const rw = new THREE.Mesh(qg, sharedRunwayMaterial());
+    rw.rotation.y = Math.PI / 2;
+    rw.position.set(q.cx, 0.06, q.cz);
+    rw.receiveShadow = true;
+    rw.name = 'runway-more';
+    g.add(rw);
+  }
+
   const b = new Batch();
+  for (const q of more) b.flat(q.length + 40, q.halfWidth * 2 + 28, q.cx, 0.02, q.cz, C.shoulder);
+  // ...and its rapid exits, slanted from the runway's edge to the taxiway's.
+  for (const e of (a.layout && a.layout.rapidExits) || []) {
+    const [p0, p1, p2, p3] = e.poly.map(([x, z]) => [x, 0.05, z]);
+    if ((p1[2] - p0[2]) * (p2[0] - p0[0]) - (p1[0] - p0[0]) * (p2[2] - p0[2]) > 0) b.quad(p0, p1, p2, p3, [0, 0, 1, 1], C.asphalt);
+    else b.quad(p3, p2, p1, p0, [0, 0, 1, 1], C.asphalt);
+  }
   if (rough) {
     // Edge markers every 90 m and a threshold bar of them at each end.
     for (let u = -L / 2; u <= L / 2 + 0.1; u += 90) for (const v of [-hw - 1, hw + 1]) b.box(2.2, 0.35, 0.6, u, 0.18, v, 0xf2f2ee);
@@ -190,9 +287,9 @@ export function buildField(a, quality = 'medium') {
     const col = r.kind === 'apron' || r.kind === 'lead-in' ? C.concrete : r.kind === 'carpark' ? 0x3f4245 : C.asphalt;
     for (const q of pieces) b.flat(q.x1 - q.x0, q.z1 - q.z0, (q.x0 + q.x1) / 2, r.kind === 'apron' ? 0.045 : 0.05, (q.z0 + q.z1) / 2, col);
   }
-  // Centreline paint on the taxiway, in yellow.
+  // Centreline paint on the taxiway (on both, at a field with two), in yellow.
   const twy = plan.paved.find((r) => r.kind === 'taxiway');
-  if (twy) b.flat(twy.x1 - twy.x0, 0.3, (twy.x0 + twy.x1) / 2, 0.07, (twy.z0 + twy.z1) / 2, 0xd9c02a);
+  for (const t of plan.paved) if (t.kind === 'taxiway') b.flat(t.x1 - t.x0, 0.3, (t.x0 + t.x1) / 2, 0.07, (t.z0 + t.z1) / 2, 0xd9c02a);
 
   const night = [];
   // In the style of the map whose airport this is (worldmap/personas.js, field-look.js).
@@ -200,6 +297,7 @@ export function buildField(a, quality = 'medium') {
   // The small things and the real glazing: worldmap/field-detail.js.
   const small = quality === 'low' ? null : new Detail();
   const glaze = small ? new Glazing() : null;
+  let hangarNo = 0;
   for (const s of plan.buildings) {
     const w = s.x1 - s.x0;
     const d = s.z1 - s.z0;
@@ -208,35 +306,27 @@ export function buildField(a, quality = 'medium') {
     if (s.kind === 'terminal') {
       LOOK.terminal(b, s, st, night);
       dressTerminal(small, glaze, s, st);
+      // Solid to its own shape: a lower wing is a lower box (and its set-back is open air).
+      for (const p of s.parts || [s]) {
+        addObstacleAt(a.x + (p.x0 + p.x1) / 2, a.z + (p.z0 + p.z1) / 2, p.x1 - p.x0 + 1, p.z1 - p.z0 + 1, a.elev - 1, p.h + LOOK.terminalRoofRise(p, st) + 1, `You flew into the terminal at ${a.name}`);
+      }
+      continue;
     } else if (s.kind === 'tower') LOOK.tower(b, s, st, night);
-    else if (s.kind === 'fire station') {
-      b.box(w, s.h, d, cx, s.h / 2, cz, st.wall);
-      for (let x = s.x0 + 4; x < s.x1 - 3; x += 8) b.box(6, s.h * 0.7, 0.3, x, s.h * 0.35, s.z1 + 0.15, 0xb8322a);
-      b.box(w + 0.6, 0.6, d + 0.6, cx, s.h + 0.3, cz, st.roofCol);
-      dressFire(small, s);
-    } else LOOK.hangar(b, s, st);
-    addObstacleAt(a.x + cx, a.z + cz, w + 1, d + 1, a.elev - 1, s.h + (s.kind === 'tower' ? 8 : 4), `You flew into the ${s.kind} at ${a.name}`);
+    else if (s.kind === 'fire station') SITE.fireStation(b, small, s, st, night);
+    else LOOK.hangar(b, s, st, night, small, ++hangarNo);
+    addObstacleAt(a.x + cx, a.z + cz, w + 1, d + 1, a.elev - 1, s.h + (s.kind === 'tower' ? 8 : s.kind === 'hangar' ? 1 : 4), `You flew into the ${s.kind} at ${a.name}`);
   }
   // Its own landmarks: the air base's shelters, the radomes, the silos, the lighthouse on the headland...
-  const dressed = LOOK.dress(b, a, night);
+  const dressed = LOOK.dress(b, a, night, small);
   // And an apron in use: airliners on the stands, bridges at the big fields, floodlights.
   LOOK.apronDressing(b, a, st, night, small);
   for (const t of plan.tanks) {
     b.cyl(t.r, t.r, t.h, t.x, 0, t.z, C.tank, 16);
-    addObstacleAt(a.x + t.x, a.z + t.z, t.r * 2, t.r * 2, a.elev - 1, t.h + 1, `You flew into the fuel tanks at ${a.name}`);
+    addObstacleAt(a.x + t.x, a.z + t.z, t.r * 2, t.r * 2, a.elev - 1, t.h + 2, `You flew into the fuel tanks at ${a.name}`);
   }
-  if (plan.carPark) {
-    // Cars in rows, a few gaps: a car park that is in use.
-    const cp = plan.carPark;
-    let n = 0;
-    for (let z = cp.z0 + 6; z < cp.z1 - 4; z += 7.5) {
-      for (let x = cp.x0 + 4; x < cp.x1 - 3; x += 3.1) {
-        const q = Math.abs(Math.sin(x * 12.9898 + z * 78.233) * 43758.5453) % 1;
-        if (q < 0.32) continue;
-        b.box(1.8, 1.45, 4.3, x, 0.75, z, C.car[n++ % C.car.length]);
-      }
-    }
-  }
+  // The rest of a working field, to its size: the fuel farm's bund, the car park's bays, the forecourt and its
+  // road, the blast fence; at a strip a pump, tie-downs and a few cars by the clubhouse (worldmap/field-site.js).
+  SITE.dressSite(b, small, a, plan, st, night);
   // The PAPI at each end: four boxes on the north side, 200 m in from the
   // threshold (airport.js's spacing), lenses lit by update() for whoever is
   // on the approach. Not at a grass or gravel strip.
@@ -286,6 +376,17 @@ export function buildField(a, quality = 'medium') {
   for (let v = -hw; v <= hw + 0.1; v += 3) {
     put(-L / 2 - 1, 0.4, v, 0x37e05a);
     put(L / 2 + 1, 0.4, v, 0x37e05a);
+  }
+  // The parallel runway's: edges, and its two ends.
+  for (const q of more) {
+    for (let u = -q.length / 2; u <= q.length / 2 + 0.1; u += 60) {
+      put(q.cx + u, 0.5, q.cz - q.halfWidth - 1.5, 0xfff1d0);
+      put(q.cx + u, 0.5, q.cz + q.halfWidth + 1.5, 0xfff1d0);
+    }
+    for (let v = -q.halfWidth; v <= q.halfWidth + 0.1; v += 3) {
+      put(q.cx - q.length / 2 - 1, 0.4, q.cz + v, 0x37e05a);
+      put(q.cx + q.length / 2 + 1, 0.4, q.cz + v, 0x37e05a);
+    }
   }
   if (twy) for (let u = twy.x0; u <= twy.x1; u += 45) put(u, 0.4, (twy.z0 + twy.z1) / 2 + 9, 0x3a7dff);
   for (const [x, y, z, , c] of night) put(x, y, z, c || 0xffe2a8);
@@ -440,12 +541,17 @@ export function buildDressing(a, quality = 'medium') {
   g.position.set(a.x, a.elev, a.z);
   const b = new Batch();
   const night = [];
-  const dressed = LOOK.dress(b, a, night);
-  const mesh = b.mesh(vcMaterial({ roughness: 0.82 }), { cast: quality !== 'low', receive: true, name: 'dressing' });
+  // Their small things (the cars on a multi-storey's decks, the lorries at a cargo shed's docks): one instanced mesh, above Low.
+  const small = quality === 'low' ? null : new Detail();
+  const dressed = LOOK.dress(b, a, night, small);
+  // The pavement's depth layer, as buildField's: a cargo shed's yard does not shimmer against the tile from high up.
+  const mesh = b.mesh(layer(vcMaterial({ roughness: 0.82 }), 'pavement'), { cast: quality !== 'low', receive: true, name: 'dressing' });
   if (mesh) {
     mesh.geometry.deleteAttribute('uv');
     g.add(mesh);
   }
+  const detail = small && small.mesh();
+  if (detail) g.add(detail);
   const palms = palmGroves(dressed.palms, quality);
   if (palms) g.add(palms);
   if (night.length) {
@@ -471,6 +577,16 @@ export function pavedTest(fields) {
   const boxes = [];
   for (const a of fields) {
     for (const r of fieldPlan(a).paved) boxes.push({ x0: a.x + r.x0, x1: a.x + r.x1, z0: a.z + r.z0, z1: a.z + r.z1 });
+    // A parallel runway is tarmac too (the main runway's is the field's own flat).
+    for (const q of (a.layout && a.layout.runways) || []) boxes.push({ x0: a.x + q.cx - q.length / 2, x1: a.x + q.cx + q.length / 2, z0: a.z + q.cz - q.halfWidth, z1: a.z + q.cz + q.halfWidth });
+  }
+  // ...and its rapid exits: slanted strips, from the runway's edge (p0-p1) to the taxiway's (p3-p2).
+  const slants = [];
+  for (const a of fields) {
+    for (const e of (a.layout && a.layout.rapidExits) || []) {
+      const [p0, p1, p2, p3] = e.poly;
+      slants.push({ za: a.z + p0[1], zb: a.z + p3[1], xa: a.x + (p0[0] + p1[0]) / 2, xb: a.x + (p3[0] + p2[0]) / 2, half: Math.abs(p1[0] - p0[0]) / 2 });
+    }
   }
   let bx0 = Infinity;
   let bx1 = -Infinity;
@@ -485,6 +601,11 @@ export function pavedTest(fields) {
     for (let i = 0; i < boxes.length; i++) {
       const r = boxes[i];
       if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return true;
+    }
+    for (let i = 0; i < slants.length; i++) {
+      const e = slants[i];
+      const t = (z - e.za) / (e.zb - e.za);
+      if (t >= 0 && t <= 1 && Math.abs(x - (e.xa + (e.xb - e.xa) * t)) <= e.half) return true;
     }
     return false;
   };

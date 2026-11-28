@@ -263,25 +263,25 @@ export function atcAnswer(request, ctx) {
   const wind = c.wind ? `, ${c.wind}` : '';
   switch (request) {
     case 'pushback':
-      if (!c.onGround) return { text: `${who}, ${field} Ground, you are airborne. Say again?`, voice: 'ground', mark: null, ok: false };
-      if (!c.onStand) return { text: `${who}, ${field} Ground, negative, you are not on a stand. Taxi to a stand for a push.`, voice: 'ground', mark: null, ok: false };
+      if (!c.onGround) return { text: `${who}, ${field} Ground, you are airborne. Say again?`, voice: 'ground', mark: null, ok: false, key: 'r.pushback.air' };
+      if (!c.onStand) return { text: `${who}, ${field} Ground, negative, you are not on a stand. Taxi to a stand for a push.`, voice: 'ground', mark: null, ok: false, key: 'r.pushback.noStand' };
       return {
         text: `${who}, ${field} Ground, push back approved${c.side ? `, face ${c.side}` : ''}, expect runway ${rw}${wind}. Call for taxi when ready.`,
-        voice: 'ground', mark: 'pushback', ok: true,
+        voice: 'ground', mark: 'pushback', ok: true, key: 'r.pushback.ok',
       };
     case 'taxi':
-      if (!c.onGround) return { text: `${who}, ${field} Ground, you are airborne. Contact Tower for landing.`, voice: 'ground', mark: null, ok: false };
-      if (c.onRunway) return { text: `${who}, ${field} Tower, you are on the runway. Say ready for departure, or vacate.`, voice: 'tower', mark: null, ok: false };
-      return { text: `${who}, ${field} Ground, runway ${rw}${wind}. Taxi to the holding point and hold short.`, voice: 'ground', mark: 'start', ok: true };
+      if (!c.onGround) return { text: `${who}, ${field} Ground, you are airborne. Contact Tower for landing.`, voice: 'ground', mark: null, ok: false, key: 'r.taxi.air' };
+      if (c.onRunway) return { text: `${who}, ${field} Tower, you are on the runway. Say ready for departure, or vacate.`, voice: 'tower', mark: null, ok: false, key: 'r.taxi.onRunway' };
+      return { text: `${who}, ${field} Ground, runway ${rw}${wind}. Taxi to the holding point and hold short.`, voice: 'ground', mark: 'start', ok: true, key: 'r.taxi.ok' };
     case 'takeoff':
-      if (!c.onGround) return { text: `${who}, ${field} Tower, you are already airborne. Climb at your discretion.`, voice: 'tower', mark: null, ok: false };
-      if (!c.onRunway) return { text: `${who}, ${field} Tower, hold short of runway ${rw}. Taxi to the holding point and report ready.`, voice: 'tower', mark: null, ok: false };
-      if (!c.lined) return { text: `${who}, ${field} Tower, line up runway ${rw} and wait.`, voice: 'tower', mark: null, ok: false };
-      return { text: `${who}, ${field} Tower${wind}, runway ${rw}, cleared for take-off.`, voice: 'tower', mark: 'clearance', ok: true };
+      if (!c.onGround) return { text: `${who}, ${field} Tower, you are already airborne. Climb at your discretion.`, voice: 'tower', mark: null, ok: false, key: 'r.takeoff.air' };
+      if (!c.onRunway) return { text: `${who}, ${field} Tower, hold short of runway ${rw}. Taxi to the holding point and report ready.`, voice: 'tower', mark: null, ok: false, key: 'r.takeoff.notRunway' };
+      if (!c.lined) return { text: `${who}, ${field} Tower, line up runway ${rw} and wait.`, voice: 'tower', mark: null, ok: false, key: 'r.takeoff.notLined' };
+      return { text: `${who}, ${field} Tower${wind}, runway ${rw}, cleared for take-off.`, voice: 'tower', mark: 'clearance', ok: true, key: 'r.takeoff.ok' };
     case 'landing':
-      if (c.onGround) return { text: `${who}, ${field} Tower, you are on the ground. Taxi to the apron.`, voice: 'tower', mark: null, ok: false };
-      return { text: `${who}, cleared to land runway ${rw}${wind}.`, voice: 'tower', mark: 'final', ok: true };
+      if (c.onGround) return { text: `${who}, ${field} Tower, you are on the ground. Taxi to the apron.`, voice: 'tower', mark: null, ok: false, key: 'r.landing.ground' };
+      return { text: `${who}, cleared to land runway ${rw}${wind}.`, voice: 'tower', mark: 'final', ok: true, key: 'r.landing.ok' };
     default:
-      return { text: `${who}, ${field} Tower, say again?`, voice: 'tower', mark: null, ok: false };
+      return { text: `${who}, ${field} Tower, say again?`, voice: 'tower', mark: null, ok: false, key: 'r.sayAgain' };
   }
 }

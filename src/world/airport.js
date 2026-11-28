@@ -41,7 +41,7 @@ import {
   RUNWAY_PAINT,
 } from '../render/textures.js';
 import { glassMaterial, metalMaterial, registerWetSurface } from '../render/surfaces.js';
-import { airportLayout, onAirportPavement, pavedIn, standSlot } from './airport-layout.js';
+import { airportLayout, onAirportPavement, standSlot, runwayDesignators, fieldBuilt } from './airport-layout.js';
 import { styleOf } from './worldmap/personas.js';
 import { Batch, vcMaterial, instanced, settle, glowPoints, canvas, canvasTexture, trs, trse, yawOf, layer } from './airport-kit.js';
 import { fireEngineGeometry, carGeometry } from './airport-vehicles.js';
@@ -49,7 +49,7 @@ import { taxiMarkings } from './airport-markings.js';
 import { realModelsOn } from '../aircraft/real-models.js';
 import { qualityRank } from '../aircraft/model-quality.js';
 
-export { airportLayout } from './airport-layout.js';
+export { airportLayout, designatorFor, runwayDesignators, runwayName, spokenRunway } from './airport-layout.js';
 
 /*
  * Field elevation.
@@ -362,53 +362,6 @@ function signAtlas(signs) {
   return { tex, cells };
 }
 
-/* ------------------------------------------------------------------ */
-/* Runway designators                                                  */
-/* ------------------------------------------------------------------ */
-
-/** "09" for 90 degrees, "36" for 0 or 360: the number painted on the runway. */
-export function designatorFor(headingDeg) {
-  const n = Math.round((((headingDeg % 360) + 360) % 360) / 10);
-  return String(n === 0 ? 36 : n).padStart(2, '0');
-}
-
-/**
- * The runway numbers on this map: one per runway end, where it is painted,
- * which way it is read, and how big it is.
- *
- *   [{ text, x, z, headingDeg, len, wid }]
- *
- * `headingDeg` is the heading of an aeroplane LANDING over that number, and
- * the top of the digits points that way — so they read the right way up from
- * the approach, the only place anybody reads them from. The digits are the
- * real size (18 m long, 6 m wide each, the ICAO/FAA marking), laid just past
- * the threshold bars, and smaller only on a strip too short to fit them in
- * front of its aiming blocks.
- */
-export function runwayDesignators() {
-  const out = [];
-  const add = (cx, cz, length, halfWidth, headingDeg) => {
-    const fx = Math.sin((headingDeg * Math.PI) / 180);
-    const fz = -Math.cos((headingDeg * Math.PI) / 180);
-    // The runway texture's threshold bars end 6.3% of the length in from each
-    // end and its aiming blocks start at 11.5%.
-    const len = Math.max(9, Math.min(18, 0.052 * length - 6));
-    const wid = Math.min(len * 0.83, halfWidth * 2 * 0.6);
-    for (const [dir, hdg] of [[1, headingDeg], [-1, (headingDeg + 180) % 360]]) {
-      // From the threshold you land over, in along the runway.
-      const s = length / 2 - (0.063 * length + 4 + len / 2);
-      out.push({ text: designatorFor(hdg), x: cx - dir * fx * s, z: cz - dir * fz * s, headingDeg: hdg, len, wid });
-    }
-  };
-  const r = AIRPORT.runway;
-  add(r.cx, r.cz, r.length, r.halfWidth, AIRPORT.headingDeg ?? 90);
-  if (AIRPORT.runway2) {
-    const r2 = AIRPORT.runway2;
-    add(r2.cx, r2.cz, r2.length, r2.halfWidth, r2.headingDeg ?? 180);
-  }
-  return out;
-}
-
 const PAVE_UNDER = 0.75;
 
 /** `rects` with `holes` cut out, as rectangles. Pure. */
@@ -521,6 +474,8 @@ export class Airport {
     // Light fixtures (the bright dots themselves), for one InstancedMesh.
     this.fixtures = [];
 
+    // The wheels' made ground and this field's own extra runways (airport-layout.js).
+    fieldBuilt(this.layout);
     this.buildPavement();
     this.buildTower();
     this.buildHangars();
@@ -535,18 +490,8 @@ export class Airport {
     this.flushBatches();
     this.wearRealBuildings();
 
-    /*
-     * The physics' isPaved() knows Kestrel's taxiway by its coordinates, so
-     * on 26 of the 32 maps the taxiways and apron roll like grass (rolling
-     * friction 0.075 against 0.022). terrain.js is not this file's to edit;
-     * if it grows the hook asked for in the integration notes, hand it this
-     * layout's made ground. A closure over the layout, so the wheel test
-     * never asks airportLayout() anything.
-     */
-    if (typeof Terrain.setPavedExtra === 'function') {
-      const lay = this.layout;
-      Terrain.setPavedExtra((x, z) => pavedIn(lay, x, z));
-    }
+    // An international field's parallel runway, rapid exits and aprons are drawn when their module arrives.
+    if (this.layout.rapidExits.length) this.more = import('./airport-runways.js').then((m) => m.build(this));
 
     scene.add(this.group);
   }

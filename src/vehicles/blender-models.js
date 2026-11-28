@@ -235,6 +235,7 @@ function prepare(kind, parsed) {
     // and blur discs do not, everything receives.
     o.castShadow = !o.material.transparent;
     o.receiveShadow = true;
+    if (o.material.name === 'rotor_blur') o.userData.blurDisc = true; // drawn after the clouds (main.js)
   });
   if (kind === 'boat') {
     /*

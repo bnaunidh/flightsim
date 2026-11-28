@@ -33,7 +33,7 @@ export function jetRoom(cp, room, E, { low = false } = {}) {
       // (From the panel aft: ahead of it the rail runs behind the coaming's side, and a bead on top of it there
       // stood over the coaming as a black line in the glass.)
       const z = lerp(Math.max(railZ0 + 0.02, zLip + 0.03), railZ1 - 0.02, i / n);
-      pts.push(V3(cx + s * (rim(z) - 0.012), ySill + 0.031, z));
+      pts.push(V3(cx + s * (rim(z) - 0.012), ySill + 0.009 + (K.railR || 0.022), z)); // on the rail's top, whatever its size
     }
     room.add(tube(pts, 0.0065, low ? 12 : 30, low ? 4 : 6), rubber);
     /* The hooks the canopy locks down on: along the rail's inner face, from the panel back past the seat. */

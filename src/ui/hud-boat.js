@@ -39,6 +39,10 @@ import { heightAt } from '../world/terrain.js';
 import { clamp } from '../core/noise.js';
 import { kbd, bindingsVersion } from '../flight/input.js';
 import { boatRoute, resetBoatRoute, warmBoatRoute, hideStrayAirfield, restoreStrayAirfield } from '../game/missions-boat.js';
+import { provide } from '../core/late.js';
+import * as self from './hud-boat.js';
+// main.js startDrive reads this through core/late.js: it arrives with features/index.js (v81.8).
+provide('hud-boat', self);
 
 /*
  * What the boat hides of the aeroplane's HUD, and what it adds of its own.

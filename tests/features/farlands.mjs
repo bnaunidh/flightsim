@@ -383,7 +383,7 @@ const SKYLARK_M = 14000 / 3.28084;
 
 /* ---- first load ---- */
 {
-  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
   const seen = new Map();
   const walk = (url) => {
     const k = url.href;
@@ -397,15 +397,17 @@ const SKYLARK_M = 14000 / 3.28084;
     }
     seen.set(k, gzipSync(text, { level: 6 }).length);
     let m;
-    while ((m = IMPORT_RE.exec(text))) if (m[1].startsWith('.')) walk(new URL(m[1], url));
+    const re = new RegExp(IMPORT_RE.source, 'g'); // per file: a shared /g regex skipped imports after each child
+    while ((m = re.exec(text))) if (m[1].startsWith('.')) walk(new URL(m[1], url));
   };
   walk(new URL('../../src/main.js', import.meta.url));
   const gz = [...seen.values()].reduce((a, b) => a + b, 0);
   const ring = [...seen.keys()].filter((k) => /\/farlands(-look|-run)?\.js$/.test(k));
   ok('first load: nothing of the ring is in main.js\'s static graph', ring.length === 0, ring.join(' '));
-  // v81.6 (2026-11-27): +4.2 KB for three lanes of glitch fixes, iPad wording and the stall coach (0.3% of the first load).
-  // To win it back: features/scp-escape.js (25 KB gzipped) is in the static graph only to register a mission — make it lazy.
-  ok('first load: no bigger than v81.6 (1,498,600 B gzipped; v76.9 was 1,494,347)', gz <= 1498600, `${gz} B`);
+  // HONEST since v81.7 (2026-11-27): the walker sees the whole static graph, multi-line imports too (2,795,937 B
+  // at v81.7). v81.8 made multiplayer, the wildfire, the blasts, two missions' features and the drive HUDs lazy: 2,385,343 B.
+  // Still to win: missions-boat.js 29 KB, jobs.js 50 KB and afo-president.js 22 KB are mission/role lists.
+  ok('first load: no bigger than v81.8 (2,392,000 B gzipped, the whole static graph)', gz <= 2392000, `${gz} B`);
 }
 
 const fails = results.filter((r) => !r.pass);

@@ -63,7 +63,9 @@ import {
   field, speak, notify, registerVoices, runwayFrame, RW, flat, cruiseSpeed, VOICE_FIGHTER, runwayWords,
 } from '../../features/events/common.js';
 import { VOICES } from '../../audio/atc.js';
-import { AttackField } from '../../features/events/afo-combat.js';
+// The drones and missiles (features/events/afo-combat.js) arrive with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+const AFC = lateModule('afo-combat');
 import { showCard, hideCard, showGuide, hideGuide } from '../../features/events/ui.js';
 import * as FUI from '../../features/staff/ui.js';
 import { WALK } from '../../features/staff/walk.js';
@@ -743,7 +745,7 @@ function createPresidentAttack(sim) {
   registerCabinVoices();
   const air = startFlight(sim, 'afo-president-air-attack', INBOUND.startAlong, slopeAltitude(INBOUND.startAlong));
   const escort = buildEscort(sim, air);
-  const attack = new AttackField(sim);
+  const attack = new AFC.AttackField(sim);
   const st = flightBase(sim, STORY_ATTACK, air, escort);
   Object.assign(st, {
     engage: { ...ENGAGE },

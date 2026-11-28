@@ -76,7 +76,7 @@ export async function check(sim, r, say = () => {}) {
       return ink / (Math.abs(area) / 2 || 1);
     };
     const share = hullShare(ART.markCanvas('riverlines', ['#ffffff'], 256));
-    r.ok('branding: Riverdelta\'s mark is lines, not a solid shape (under a third of its outline is ink)', share < 0.34, share.toFixed(2));
+    r.ok('branding: Bayou\'s mark is lines, not a solid shape (under a third of its outline is ink)', share < 0.34, share.toFixed(2));
 
     /** How many times the colour changes down a column of the fin's canvas: a stripe stack changes at every stripe. */
     const type = T.getAircraft('b737');

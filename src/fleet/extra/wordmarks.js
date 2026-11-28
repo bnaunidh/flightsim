@@ -8,9 +8,8 @@
  * small line under it or a second, smaller line. So each name here is a lockup:
  * rows of letters placed one at a time (kerned by the face's own pairs, then by
  * hand where a pair still gaps), in the airline's own inks, with its one idea
- * drawn in paths: Parcel Brown stands
- * on a length of gold tape, Spit Air's I is an exclamation mark, Riverdelta stands on a
- * river that forks at its mouth.
+ * drawn in paths: Allied Parcel stands on a length of amber tape, Verve ends in an
+ * exclamation mark, Bayou stands on a river that forks at its mouth.
  *
  * Every drawing is the game's own and every airline a parody: no real logotype
  * is traced, and no real airline's typeface is used (render/airline-fonts.js).
@@ -57,7 +56,7 @@ function starPath(g, cx, cy, R, r = R * 0.42) {
 
 /** Drawn glyphs: (g, x, base, w, cap, ink), in the design's own coordinates, y down. */
 const SHAPES = {
-  /** An exclamation mark that stands in for an I: a wedge and a ball. */
+  /** An exclamation mark: a wedge and a ball. */
   bang(g, x, base, w, cap, ink) {
     g.fillStyle = ink;
     const ball = w * 0.5;
@@ -140,25 +139,22 @@ export const WORDMARKS = {
     skew: 0.1,
   },
   continental: {
-    reads: 'UNUNITED',
-    idea: 'the UN of it hollow, the UNITED solid',
-    inks: ['#0d2f56'],
-    rows: [{ runs: [{ t: 'UN', hollow: 0.07 }, { t: 'UNITED', gap: 0.05 }], track: 0.13 }],
-    room: { l: 0.08, t: 0.05, b: 0.05 },
+    reads: 'UNISON',
+    idea: 'wide navy capitals, evenly spaced, a gold bar under the whole word',
+    inks: ['#0d2f56', '#d4a62a'],
+    rows: [{ runs: [{ t: 'UNISON' }], track: 0.13 }],
+    room: { b: 0.26 },
+    deco(d) {
+      d.rule(0, d.W, d.cap * 0.14, d.cap * 0.07, d.ink(1));
+    },
   },
   liberty: {
-    reads: 'LIBERTY AIR',
-    idea: 'a star for the word space, the AIR in red, in a humanist sans set a little open',
+    reads: 'LIBERTY',
+    idea: 'a red star ahead of one navy word, in a humanist sans set a little open',
     inks: ['#12306b', '#c8102e'],
-    rows: [{ runs: [{ t: 'LIBERTY' }, { shape: 'star', w: 0.74, ink: 1, gap: 0.3 }, { t: 'AIR', ink: 1, gap: 0.3 }], track: 0.06 }],
-    kern: { LI: -0.008, RT: -0.012, TY: -0.035, AI: -0.01 },
+    rows: [{ runs: [{ shape: 'star', w: 0.9, ink: 1 }, { t: 'LIBERTY', gap: 0.26 }], track: 0.06 }],
+    kern: { LI: -0.008, RT: -0.012, TY: -0.035 },
     bold: 0.006,
-    stack: {
-      rows: [
-        { runs: [{ t: 'LIBERTY' }], track: 0.06 },
-        { runs: [{ shape: 'star', w: 0.8, ink: 1 }, { t: 'AIR', ink: 1, gap: 0.24 }], cap: 0.86, track: 0.18, align: 'right', gap: 0.26 },
-      ],
-    },
   },
   bleuciel: {
     reads: 'BLEU CIEL',
@@ -168,10 +164,10 @@ export const WORDMARKS = {
     kern: { EU: -0.006, CI: -0.004 },
   },
   bharat: {
-    reads: 'Bharat Air',
+    reads: 'Surya Bharat',
     idea: 'a flowing italic on a long saffron swash',
     inks: ['#960d15', '#e8721f'],
-    rows: [{ runs: [{ t: 'Bharat' }, { t: 'Air', gap: 0.3 }], track: 0.012 }],
+    rows: [{ runs: [{ t: 'Surya' }, { t: 'Bharat', gap: 0.3 }], track: 0.012 }],
     bold: 0.016,
     room: { b: 0.36 },
     deco(d) {
@@ -217,11 +213,11 @@ export const WORDMARKS = {
     },
   },
   riverdelta: {
-    reads: 'RIVERDELTA',
+    reads: 'BAYOU',
     idea: 'heavy capitals on a red river that forks at its mouth',
-    inks: ['#003a70', '#c8102e'],
-    rows: [{ runs: [{ t: 'RIVER' }, { t: 'DELTA', gap: 0.03 }], track: 0.02 }],
-    kern: { RI: -0.004, IV: -0.012, VE: -0.024, ER: -0.004, RD: -0.01, LT: -0.05, TA: -0.05 },
+    inks: ['#0b3566', '#c21f33'],
+    rows: [{ runs: [{ t: 'BAYOU' }], track: 0.04 }],
+    kern: { AY: -0.05, YO: -0.03 },
     room: { b: 0.44 },
     deco(d) {
       // One line along the foot of the word, dividing in two under the last letters.
@@ -310,28 +306,28 @@ export const WORDMARKS = {
     },
   },
   flexship: {
-    reads: 'FlexShip',
-    idea: 'open round letters, one lime x, a lime bar under Ship',
+    reads: 'Swiftline',
+    idea: 'open round letters in one graphite, a lime bar under line',
     inks: ['#2b3138', '#8fc31f'],
-    rows: [{ runs: [{ t: 'Fle' }, { t: 'x', ink: 1 }, { t: 'Ship', gap: 0.04 }], track: 0.03 }],
-    kern: { Fl: -0.01, ex: -0.01 },
+    rows: [{ runs: [{ t: 'Swiftline' }], track: 0.03 }],
+    kern: { Sw: -0.01, ft: -0.01 },
     room: { b: 0.22 },
     deco(d) {
-      const q = d.glyphs[4];
+      const q = d.glyphs[5];
       d.rule(q.x, d.W, d.cap * 0.16, d.cap * 0.075, d.ink(1));
     },
   },
   parcelbrown: {
-    reads: 'PARCEL BROWN',
-    idea: 'big confident condensed capitals on one thick length of gold parcel tape',
-    inks: ['#351c15', '#ffb500'],
-    rows: [{ runs: [{ t: 'PARCEL' }, { t: 'BROWN', gap: 0.42 }], track: 0.05 }],
-    kern: { AR: -0.01, RC: -0.005, RO: -0.005, OW: -0.015, WN: -0.01 },
+    reads: 'ALLIED PARCEL',
+    idea: 'big confident condensed capitals on one thick length of amber parcel tape',
+    inks: ['#4a2f22', '#f0a626'],
+    rows: [{ runs: [{ t: 'ALLIED' }, { t: 'PARCEL', gap: 0.42 }], track: 0.05 }],
+    kern: { AL: -0.01, AR: -0.01, RC: -0.005 },
     room: { b: 0.3 },
     stack: {
       rows: [
-        { runs: [{ t: 'PARCEL' }], track: 0.05, justify: true },
-        { runs: [{ t: 'BROWN' }], track: 0.05, justify: true, gap: 0.2 },
+        { runs: [{ t: 'ALLIED' }], track: 0.05, justify: true },
+        { runs: [{ t: 'PARCEL' }], track: 0.05, justify: true, gap: 0.2 },
       ],
     },
     deco(d) {
@@ -341,7 +337,7 @@ export const WORDMARKS = {
   royalisles: {
     reads: 'ROYAL ISLES',
     idea: 'upright spaced capitals, one red wave for the word space',
-    inks: ['#0d2f6b', '#eb2226'],
+    inks: ['#13326a', '#d62a31'],
     rows: [{ runs: [{ t: 'ROYAL' }, { shape: 'wave', w: 0.92, ink: 1, gap: 0.26 }, { t: 'ISLES', gap: 0.26 }], track: 0.11 }],
     kern: { OY: -0.03, YA: -0.05, AL: -0.02 },
     stack: {
@@ -354,8 +350,8 @@ export const WORDMARKS = {
   bosphorus: {
     reads: 'BOSPHORUS',
     idea: 'even geometric capitals, spaced, a red rule from the crane',
-    inks: ['#1b1f5c', '#c70a0c'],
-    mark: { h: 1.6, gap: 0.5, inks: ['#c70a0c'] },
+    inks: ['#1b1f5c', '#be1622'],
+    mark: { h: 1.6, gap: 0.5, inks: ['#be1622'] },
     rows: [{ runs: [{ t: 'BOSPHORUS' }], track: 0.07 }],
     kern: { BO: -0.008, PH: -0.006, RU: -0.004 },
     deco(d) {
@@ -365,7 +361,7 @@ export const WORDMARKS = {
   pearlgulf: {
     reads: 'PEARL GULF',
     idea: 'wide serif capitals on a fine hairline, one pearl in the word space',
-    inks: ['#5c0632'],
+    inks: ['#66123c'],
     rows: [{ runs: [{ t: 'PEARL' }, { shape: 'pearl', w: 0.26, gap: 0.3 }, { t: 'GULF', gap: 0.3 }], track: 0.14 }],
     bold: 0.014,
     kern: { EA: -0.01, AR: -0.02, LF: -0.01 },
@@ -381,19 +377,19 @@ export const WORDMARKS = {
     },
   },
   risingcrane: {
-    reads: 'RISING CRANE',
-    idea: 'one line of firm black capitals beside the sun-crane, the red kept for the mark',
-    inks: ['#1a1a1a', '#b60005'],
-    mark: { h: 1.3, gap: 0.36, inks: ['#b60005', '#ffd166'] },
-    rows: [{ runs: [{ t: 'RISING' }, { t: 'CRANE', gap: 0.36 }], track: 0.06 }],
-    kern: { RA: -0.02, AN: -0.01 },
+    reads: 'SAKURA PACIFIC',
+    idea: 'one line of firm black capitals beside the blossom, the red kept for the mark',
+    inks: ['#1a1a1a', '#b3121c'],
+    mark: { h: 1.3, gap: 0.36, inks: ['#b3121c'] },
+    rows: [{ runs: [{ t: 'SAKURA' }, { t: 'PACIFIC', gap: 0.36 }], track: 0.06 }],
+    kern: { AK: -0.02, RA: -0.02, PA: -0.03 },
   },
   spit: {
-    reads: 'spit air',
-    idea: 'loud black rounded lowercase, set tight, the i an exclamation mark standing up to the ascenders',
+    reads: 'verve',
+    idea: 'loud black rounded lowercase, set tight, an exclamation mark leaning on the end of it',
     inks: ['#1a1a1a'],
-    rows: [{ runs: [{ t: 'sp' }, { shape: 'bang', w: 0.27, h: 0.96, gap: 0.06 }, { t: 't', gap: 0.06 }, { t: 'air', gap: 0.3 }], track: -0.018 }],
-    kern: { sp: -0.006, ai: -0.012 },
+    rows: [{ runs: [{ t: 'verve' }, { shape: 'bang', w: 0.27, h: 1.0, gap: 0.1 }], track: -0.018 }],
+    kern: { ve: -0.008, rv: -0.01 },
   },
   oversea: {
     reads: 'OverSea',

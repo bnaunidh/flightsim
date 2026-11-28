@@ -41,6 +41,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { PLATFORMS, OBSTACLES, heightAt, groundHeightAt, AIRPORT } from './terrain.js';
 import { runwayLanes, laneIntrusion, BERTH } from './carrier-berth.js';
+import { lateModule, hasArrived } from '../core/late.js';
 
 const D2R = Math.PI / 180;
 const KT = 0.514444;
@@ -418,16 +419,19 @@ function turn(v, cd, sd) {
   v.z = x * sd + v.z * cd;
 }
 
-let MP = null;
+// The multiplayer client is not fetched for this (v81.8): it hands itself over when it arrives
+// with the features (core/late.js), and nobody is in a lobby before it has.
+const BROWSER = typeof window !== 'undefined' && typeof document !== 'undefined';
+const MPM = lateModule('multiplayer');
 let WALK = null;
 let FOOT = null;
-if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-  import('../features/multiplayer.js').then((m) => { MP = m.multiplayer || null; }).catch(() => {});
+if (BROWSER) {
   import('../features/staff/walk.js').then((m) => { WALK = m; }).catch(() => {});
   import('../features/onfoot.js').then((m) => { FOOT = m.onFoot || null; }).catch(() => {});
 }
 function inLobby() {
   try {
+    const MP = BROWSER && hasArrived('multiplayer') ? MPM.multiplayer : null;
     return !!(MP && MP.role);
   } catch (e) {
     return false;

@@ -1,34 +1,24 @@
 /**
- * The helicopter: the Skyhook H-3.
+ * The helicopters. Glass everywhere: a wrap-round windscreen, doors that are mostly window, chin bubbles at
+ * the feet; the panel is a hood over a narrow console so it does not hide them. A cyclic between the knees,
+ * a collective at the left hand that rises with power, anti-torque pedals.
  *
- * What makes a helicopter cockpit is glass everywhere: the windscreen wraps
- * round and over, the doors are mostly window, and at your feet the chin
- * bubbles show the ground going by between the pedals. The panel is a hood
- * over a narrow console, not a wall, so it does not hide them. You fly it
- * with a cyclic between your knees, a collective at your left hand that
- * rises as you pull power (with the throttle twist-grip at its end), and the
- * anti-torque pedals.
- *
- * The room is cut from the machine's own hull (canopy.js interiorShell on
- * models/skyhook.js), the same one the outside is lofted from — when the
- * Blender model draws the outside, the hull is built here from the same
- * table, so the frames still sit on its windows.
- *
- * Instruments: the six (gauges.js, needles that cost nothing), the dual
- * tach (rotor and engine), torque and turbine temperature, fuel, and a small
- * moving map (displays.js) at the top of the console.
+ * The room is cut from the machine's own hull (canopy.js interiorShell), as the seat has its glass
+ * (seatGlazing below); the Black Hawk and the Chinook sit in a flat-panel deck of their own (deckGlazing).
+ * Instruments: the six (gauges.js), dual tach, torque, turbine temperature, fuel, a moving map (displays.js).
  */
 
 import * as THREE from '../../vendor/three.module.js';
 import { clamp, lerp } from '../../core/noise.js';
 import { leatherTexture } from '../../render/textures.js';
-import { glazingOf, interiorShell, windscreenOf } from './canopy.js';
+import { glazingOf, interiorShell, windscreenOf, lineAt } from './canopy.js';
 import { GaugePanel } from './gauges.js';
 import { label, roundRect, DIM, TEXT } from './paint.js';
 import { TRAINER_EYE, warningLamps, cockpitEnv, rainMaterial, updateRain, ease } from './common.js';
 import { Display, DisplayBus, readFlight, paintMap, paintPFD, paintND, paintEICAS } from './displays.js';
 import { cockpitMaterials, roundedBox, tubeAlong, loft, part, bezel, crewSeat, switchPanelMaterial, mergeStatic, carveExterior, insideOnly } from './kit.js';
 import { skyhookHull } from '../models/skyhook.js';
+import { hull as loftHull } from '../models/civil-kit.js';
 
 const HELI = {
   trim: { head: '#cfd2d4', wall: '#8f969d', low: '#4c535a', floor: '#2b2e32', frame: '#2b2f34' },
@@ -36,14 +26,10 @@ const HELI = {
 };
 
 /**
- * Per-type character. The ROOM comes from each machine's own hull (its
- * windscreen, doors and chin windows are where the exterior draws them); this
- * is what the photographs show that the hull cannot
- * (.claude/devtools/briefs/cockpit-refs.md):
- *   glass   two screens (PFD + map) in front of the pilot instead of the six
- *           round dials (H145 Helionix, AW139, UH-60M, CH-47F, AH-64E)
- *   tandem  one seat a row: the Apache's pilot sits alone, high and aft, with
- *           the gunner's seat ahead of and below him; no second set of pedals
+ * Per-type character (.claude/devtools/briefs/cockpit-refs.md):
+ *   glass   two screens (PFD + map) in front of the pilot instead of the six round dials
+ *   tandem  one seat a row: the Apache's pilot sits alone, high and aft, the gunner ahead and below
+ *   deck    a flat-panel flight deck round the eye (deckGlazing)
  */
 const HELIS = {
   harrier: { title: 'SKYHOOK H-3', glass: false, tandem: false },
@@ -51,11 +37,101 @@ const HELIS = {
   r44: { title: 'R44 RAVEN II', glass: false, tandem: false },
   h145: { title: 'H145', glass: true, tandem: false, sw: 0.165, three: true },
   aw139: { title: 'AW139', glass: true, tandem: false, sw: 0.165, three: true },
-  uh60: { title: 'UH-60M', glass: true, tandem: false },
-  ch47: { title: 'CH-47F', glass: true, tandem: false },
-  ah64: { title: 'AH-64E', glass: true, tandem: true },
+  uh60: { title: 'UH-60M', glass: true, tandem: false, deck: [1.12, 0.47, 1.2, 0.42, 0.62], frame: 0.034 },
+  ch47: { title: 'CH-47F', glass: true, tandem: false, deck: [1.22, 0.46, 1.08, 0.5, 0], frame: 0.04 },
+  ah64: { title: 'AH-64E', glass: true, tandem: true, frame: 0.045, canopy: true },
   vh3d: { title: 'VH-3D', glass: false, tandem: false },
 };
+
+/**
+ * The glass as the seat has it (the owner's round 2: "an open tub: no roof, no posts"). The hulls'
+ * windscreens are one bubble from the nose to behind the pilot's head. From the seat it ends at a header a
+ * forearm ahead of the eyes, the roof runs back over the head and the door glass starts at the post behind.
+ * A tandem canopy is flat panes in a heavy frame: roof panes, side panes down to a sill at the elbow.
+ */
+function seatGlazing(g, eyeM, k, C) {
+  if (C.deck) return deckGlazing(eyeM, C.deck);
+  if (C.canopy) return tandemGlazing(eyeM, 1 / k);
+  const h = g.hull;
+  const ws = windscreenOf(g);
+  if (!ws) return g;
+  const lines = { ...g.lines };
+  const windows = [];
+  if (C.tandem) {
+    lines.rA = () => 0.42;
+    lines.rB = () => 0.62;
+    lines.sill = (z) => h.angleAt(z, Math.min(eyeM.y - 0.4 / k, h.topAt(z) - 0.5 / k));
+    for (const w of g.windows) {
+      const cut = eyeM.z > w.z0 && eyeM.z < w.z1 ? [w.z0, eyeM.z + 0.22 / k, eyeM.z + 0.3 / k, w.z1] : [w.z0, w.z1];
+      for (let i = 0; i < cut.length; i += 2) windows.push({ ...w, z0: cut[i], z1: cut[i + 1], from: 'top', to: 'rA' }, { ...w, z0: cut[i], z1: cut[i + 1], from: 'rB', to: 'sill' });
+    }
+    return { ...g, lines, windows };
+  }
+  const zH = Math.min(ws.z1, eyeM.z - 0.34 / k);
+  // (The R44's door glass ran up to a hand's width from the centreline: no roof over either head.)
+  const edge = lines.roofEdge;
+  if (edge) lines.roofEdge = (z) => Math.max(0.75, edge(z));
+  const zD = zH + 0.08 / k;
+  let door = false;
+  for (const w of g.windows) {
+    if (w === ws) windows.push({ ...w, z1: zH });
+    else if (!door && w.z0 >= ws.z1 - 0.02 / k && w.z1 > zD + 0.2 / k) {
+      door = true;
+      windows.push({ ...w, z0: zD });
+    } else windows.push(w);
+  }
+  return { ...g, lines, windows, ws: { ...ws, z1: zH } };
+}
+
+/**
+ * A flat-panel flight deck round the eye, for the machines whose real skin has one (the Black Hawk, the
+ * Chinook): [half-width, roof over the eye, windscreen foot and header ahead of it, overhead windows out to].
+ * A sloping windscreen in a centre pane and two mains between posts, quarter lights, doors with windows,
+ * chin windows at the feet, a roof with (the Black Hawk) a window over each pilot. Metres: these fly at 1:1.
+ */
+function deckGlazing(e, [w, roof, foot, head, brow]) {
+  const st = (dz, f, top, nT) => ({ z: e.z + dz, w: w * f, top: e.y + top, bot: e.y - (dz < -foot ? 1 : 1.22), yc: e.y - 0.4, nT, nB: 3.6 });
+  const h = loftHull({
+    stations: [st(-foot - 0.8, 0.3, -0.7, 2.6), st(-foot - 0.35, 0.78, -0.42, 3), st(-foot, 0.92, -0.26, 4.5), st(-head, 1, roof - 0.04, 4.5), st(-head + 0.08, 1, roof, 4.5), st(2.4, 1, roof, 4.5)],
+    radial: 6,
+    maxStep: 1,
+  });
+  const atX = (x) => (z) => {
+    const c = h.section(z);
+    return Math.asin(Math.min(1, x / c.w) ** (c.nT / 2));
+  };
+  const atY = (y) => (z) => h.angleAt(z, e.y + y);
+  const lines = { pA: atX(0.17), pB: atX(0.23), cA: () => 0.94, cB: () => 1.12, sill: atY(-0.44), oA: atX(0.3), oB: atX(brow), chT: () => 2.02, chB: () => 2.5 };
+  const W = (z0, z1, from, to) => ({ z0: e.z + z0, z1: e.z + z1, from, to, side: 'both' });
+  const windows = [W(0.04 - foot, -head - 0.03, 'top', 'pA'), W(0.04 - foot, -head - 0.03, 'pB', 'cA'), W(0.12 - foot, -head - 0.03, 'cB', 'sill'), W(0.05 - head, 0.42, 'cB', 'sill'), W(-foot - 0.2, -foot + 0.25, 'chT', 'chB')];
+  if (brow) windows.push(W(0.14 - head, 0.04, 'oA', 'oB'), W(0.9, 1.6, 'cB', 'sill'));
+  return { source: 'deck', hull: h, lines, windows, ws: W(0.04 - foot, -head, 'top', 'cA') };
+}
+
+/**
+ * The Apache's back seat (round 2's sweep: the bubble's rails curved away overhead like horns, and
+ * straight up was open sky). Its own canopy round the eye, as the real one is: flat panes in a heavy
+ * frame, a narrow greenhouse a forearm wider than the shoulders, a glass roof between two roof rails a
+ * hand over the helmet, side panes down to a sill at the elbow, the windscreen sloping down ahead over
+ * the gunner's canopy. `u`: model units per metre.
+ */
+function tandemGlazing(e, u) {
+  const st = (dz, w, top, nT) => ({ z: e.z + dz * u, w: w * u, top: e.y + top * u, bot: e.y - 1.1 * u, yc: e.y - 0.42 * u, nT, nB: 3.6 });
+  const h = loftHull({
+    stations: [st(-1.45, 0.34, -0.12, 2.8), st(-0.75, 0.42, 0.06, 3.4), st(-0.36, 0.47, 0.22, 4.2), st(-0.26, 0.48, 0.27, 4.6), st(0.55, 0.48, 0.27, 4.6), st(1.15, 0.42, 0.1, 3.6)],
+    radial: 6,
+    maxStep: 1,
+  });
+  const atX = (x) => (z) => {
+    const c = h.section(z);
+    return Math.asin(Math.min(1, (x * u) / c.w) ** (c.nT / 2));
+  };
+  const lines = { rT: atX(0.19), rA: atX(0.27), sill: (z) => h.angleAt(z, e.y - 0.4 * u) };
+  const W = (z0, z1, from, to) => ({ z0: e.z + z0 * u, z1: e.z + z1 * u, from, to, side: 'both' });
+  // The windscreen and its quarter lights, two side panes either side of the post at the shoulder, two roof panes.
+  const windows = [W(-1.38, -0.4, 'top', 'rA'), W(-1.0, -0.4, 'rA', 'sill'), W(-0.32, 0.12, 'rA', 'sill'), W(0.18, 0.48, 'rA', 'sill'), W(-0.22, 0.1, 'top', 'rT'), W(0.16, 0.42, 'top', 'rT')];
+  return { source: 'canopy', hull: h, lines, windows, ws: W(-1.38, -0.4, 'top', 'rA') };
+}
 
 export function buildHeliCockpit(ctx) {
   const { type, model, space } = ctx;
@@ -72,8 +148,10 @@ export function buildHeliCockpit(ctx) {
   const group = new THREE.Group();
   group.name = 'cockpit';
   const M = cockpitMaterials(HELI.palette);
+  M.glare.color.multiplyScalar(0.55); // in full sun under all that glass the hood was a pale slab
   const E = new THREE.Vector3(...TRAINER_EYE);
   const eyeM = space.toModel(E);
+  glazing = seatGlazing(glazing, eyeM, k, C);
   const L = (v) => space.toLocal(v, new THREE.Vector3());
   const cx = L([0, 0, 0]).x;
   const pilotX = E.x;
@@ -82,12 +160,14 @@ export function buildHeliCockpit(ctx) {
   /* ================================================================ *
    * The room
    * ================================================================ */
-  const ws = windscreenOf(glazing);
+  const ws = glazing.ws || windscreenOf(glazing);
   const wsZ0 = ws ? ws.z0 : eyeM.z - 1.0 / k;
   const lastGlass = Math.max(...glazing.windows.map((w) => w.z1));
   const zFront = Math.max(glazing.hull.zMin + 0.02, wsZ0 - 0.25 / k);
   const zBack = Math.min(lastGlass + 0.3 / k, glazing.hull.zMax - 0.2);
-  const tc = { head: new THREE.Color(HELI.trim.head), wall: new THREE.Color(HELI.trim.wall), low: new THREE.Color(HELI.trim.low), floor: new THREE.Color(HELI.trim.floor) };
+  // The service machines are trimmed dark: no pale headliner in a Black Hawk.
+  const army = C.deck || C.tandem;
+  const tc = { head: new THREE.Color(army ? '#62686c' : HELI.trim.head), wall: new THREE.Color(army ? '#51575c' : HELI.trim.wall), low: new THREE.Color(army ? '#3a3f44' : HELI.trim.low), floor: new THREE.Color(HELI.trim.floor) };
   const _c = new THREE.Color();
   const colourAt = (p) => {
     const y = (p.y - eyeM.y) * k;
@@ -101,23 +181,12 @@ export function buildHeliCockpit(ctx) {
   const capMat = new THREE.MeshStandardMaterial({ color: HELI.trim.low, roughness: 0.85, side: THREE.DoubleSide });
   const rainMat = rainMaterial({ depthTest: true });
   rainMat.side = THREE.DoubleSide;
-  /*
-   * A tandem pilot sits aft and high, his roof a hand's width over his head
-   * and curving down in front of it: the strip of skin along the top of the
-   * exterior's canopy (its windows start at the 'ctr' line) ran from just
-   * above his eyes to straight ahead of them, a grey wedge across the middle
-   * of the picture. From inside, his own canopy is glass from the top down
-   * (the Apache's roof panels are flat glass); the exterior keeps its strip.
-   */
-  const shellGlazing = C.tandem
-    ? { ...glazing, windows: glazing.windows.map((w) => (eyeM.z >= w.z0 && eyeM.z <= w.z1 ? { ...w, from: 'top' } : w)) }
-    : glazing;
-  const shell = interiorShell(shellGlazing, {
+  const shell = interiorShell(glazing, {
     z0: zFront,
     z1: zBack,
     inset: 0.035 / k,
-    frame: 0.03 / k,
-    frameZ: 0.03 / k,
+    frame: (C.frame || 0.03) / k,
+    frameZ: (C.frame || 0.03) / k,
     maxStep: 0.08 / k,
     radial: 30,
     colourAt,
@@ -133,18 +202,6 @@ export function buildHeliCockpit(ctx) {
     }
   });
 
-  const sill = ws ? shell.sill(ws, 16).map(L) : [];
-  const sillZ = sill.length ? sill[0].z : E.z - 0.9;
-  const sillY = (dx) => {
-    if (!sill.length) return E.y - 0.2;
-    const ax = Math.abs(dx);
-    for (let i = 1; i < sill.length; i++) {
-      const xa = sill[i - 1].x - cx;
-      const xb = sill[i].x - cx;
-      if (ax <= xb) return lerp(sill[i - 1].y, sill[i].y, clamp((ax - xa) / (xb - xa || 1), 0, 1));
-    }
-    return sill[sill.length - 1].y;
-  };
   const halfW = (z, y) => {
     const m = space.toModel([cx, y, z]);
     return shell.halfWidthAt(m.z, m.y) * k;
@@ -153,21 +210,15 @@ export function buildHeliCockpit(ctx) {
   /* ================================================================ *
    * The hood and the console
    * ================================================================ */
-  // A helicopter's windscreen runs right down to the nose, so the hood is
-  // placed from the pilot, not from a sill: its top a hand's width under the
-  // eye line, its face about 0.8 m ahead, reaching forward into the nose.
-  //
-  // Not on a tandem deck: 0.8 m ahead of the Apache's pilot is the gunner's
-  // cockpit, where the hood came up through the divider between the two
-  // canopies and the panel sat behind it, out of sight. His panel is under
-  // that divider, closer and lower, and he looks down at it over the
-  // gunner's canopy.
+  // The hood is placed from the pilot, not from a sill: its top a hand's width under the eye line, its face
+  // about 0.8 m ahead. (A tandem pilot's panel is under the divider between the canopies, closer and lower:
+  // 0.8 m ahead is the gunner's cockpit.)
   const yHood = E.y - (C.tandem ? 0.28 : 0.21);
   const panelZ = E.z - (C.tandem ? 0.45 : 0.8);
   const hoodFront = panelZ - (C.tandem ? 0.12 : 0.3);
   // Wide enough to reach the pilot's seat: the Black Hawk's and the Chinook's
   // pilots sit 55 cm off the centreline under one panel across both seats.
-  const hoodW = Math.max(0.3, Math.min(Math.max(0.44, Math.abs(pilotX - cx) + 0.17), halfW(panelZ - 0.1, yHood) - 0.04));
+  const hoodW = Math.max(0.3, Math.min(Math.max(0.44, Math.abs(pilotX - cx) + (C.deck ? 0.4 : 0.17)), halfW(panelZ - 0.1, yHood) - 0.04));
   {
     const nx = 18;
     const a = [];
@@ -217,12 +268,8 @@ export function buildHeliCockpit(ctx) {
   // The six in front of the pilot (the glass machines get two screens there instead, below).
   const R = 0.042;
   const sw = C.sw || 0.12; // a glass machine's screen
-  // In front of the pilot — but on the panel. The Chinook's pilots sit 55 cm
-  // off the centreline under a hood the hull's width caps at about 40 cm a
-  // side, so "in front of the pilot" put the pair of screens off the panel's
-  // edge, floating over the console (the GM's audit: "panel shifted right with
-  // a stray MFD"). The group is pulled inboard until it fits inside the hood,
-  // with a finger's width to spare, on every machine.
+  // In front of the pilot — but on the panel: pulled inboard until the group fits inside the hood, with a
+  // finger's width to spare (the GM's audit: "panel shifted right with a stray MFD").
   const reach = C.glass ? sw + 0.02 : 0.1 + R + 0.015;
   const px0 = clamp(pilotX - cx, -(hoodW - reach), hoodW - reach);
   const row1 = vt - R - 0.04; // clear of the hood's lip
@@ -266,6 +313,15 @@ export function buildHeliCockpit(ctx) {
       panel.group.add(bz);
       bus.add(d);
       screens.push(d);
+      if (C.deck) {
+        // The other pilot's screens repeat these: the same picture, nothing more painted.
+        const r = new THREE.Mesh(d.mesh.geometry, d.mesh.material);
+        r.position.set(-u, v, 0.0125);
+        r.userData.display = d;
+        const b2 = bz.clone();
+        b2.position.x = -u;
+        panel.group.add(r, b2);
+      }
       return d;
     };
     mountS('PFD', px0 - sw / 2 - 0.006, vS, (g, w, h, d) => paintPFD(g, w, h, d, { vs: 0, vmo: 165 }));
@@ -316,6 +372,8 @@ export function buildHeliCockpit(ctx) {
   cyclic.position.set(pilotX, yFloor + 0.02, E.z - (C.tandem ? 0.3 : 0.55));
   group.add(cyclic);
   // Collective: hinged by the seat, its grip forward at the left hand.
+  // (Clear of the door: in the R44's narrow cabin the lever stood in the door card and the forearm went through it.)
+  const colX = pilotX - clamp(halfW(E.z + 0.08, yFloor + 0.3) - Math.abs(pilotX - cx) - 0.12, 0.2, 0.27);
   const collective = new THREE.Group();
   collective.name = 'collective';
   collective.userData.dynamic = true;
@@ -326,9 +384,9 @@ export function buildHeliCockpit(ctx) {
     grip.rotation.x = Math.PI / 2;
     part(collective, roundedBox(0.05, 0.04, 0.05, 0.01), M.panel, 0, 0.025, -len + 0.03, 'collective switch box');
   }
-  collective.position.set(pilotX - 0.27, yFloor + 0.3, E.z + 0.08);
+  collective.position.set(colX, yFloor + 0.3, E.z + 0.08);
   group.add(collective);
-  part(group, roundedBox(0.08, 0.3, 0.12, 0.02), M.trim, pilotX - 0.27, yFloor + 0.15, E.z + 0.08, 'collective base');
+  part(group, roundedBox(0.08, 0.3, 0.12, 0.02), M.trim, colX, yFloor + 0.15, E.z + 0.08, 'collective base');
   const seatsX = C.tandem ? [pilotX] : [pilotX, copilotX];
   const pedals = [];
   for (const x of seatsX) {
@@ -344,12 +402,16 @@ export function buildHeliCockpit(ctx) {
     seat.position.set(x, E.y - 0.92, E.z - 0.22);
     group.add(seat);
   }
+  // The Chinook: the companionway door to the cabin, in the bulkhead behind the seats.
+  if (C.deck && !C.deck[4]) {
+    const zb = L([0, 0, zBack]).z - 0.03;
+    part(group, roundedBox(0.62, 1.3, 0.03, 0.03), M.panel, cx, yFloor + 0.67, zb, 'cabin door');
+    part(group, roundedBox(0.3, 0.2, 0.02, 0.02), M.glass, cx, yFloor + 1.02, zb - 0.012, 'cabin door window');
+    part(group, roundedBox(0.03, 0.12, 0.03, 0.01), M.metal, cx + 0.24, yFloor + 0.7, zb - 0.025, 'cabin door handle');
+  }
   // The rear bench against the bulkhead behind the doors.
   if (!C.tandem) part(group, roundedBox(Math.min(1.2, 2 * halfW(E.z + 0.9, E.y - 0.6) - 0.1), 0.12, 0.45, 0.04), M.seat, cx, yFloor + 0.4, E.z + 0.95, 'rear bench');
-  // Overhead: a strip of breakers and the rotor brake handle. Not on a tandem
-  // deck: placed from the windscreen's roof, the Apache's came under the
-  // gunner's low canopy, a slab across his pilot's chest; and its pilot has
-  // no overhead panel, only glass over his head.
+  // Overhead: a strip of breakers and the rotor brake handle (not the Apache's: glass over the head).
   if (!C.tandem) {
     const zO = (ws ? L(shell.insetPoint(ws.z1, 0)).z : E.z - 0.4) + 0.12;
     const yO = L(shell.insetPoint(space.toModel(new THREE.Vector3(cx, E.y, zO)).z, 0)).y - 0.05;
@@ -361,6 +423,8 @@ export function buildHeliCockpit(ctx) {
   if (ws) {
     const top = L(shell.insetPoint(ws.z1 - 0.04 / k, 0));
     part(group, roundedBox(0.07, 0.05, 0.06, 0.01), M.darkMetal, cx, top.y - 0.045, top.z + 0.03, 'compass');
+    // On a bracket up into the header (in the Apache's framed canopy it hung a hand under the bow, the sky between).
+    part(group, new THREE.BoxGeometry(0.03, 0.07, 0.025), M.darkMetal, cx, top.y + 0.005, top.z + 0.02, 'compass bracket');
     const c = document.createElement('canvas');
     c.width = 512;
     c.height = 64;
@@ -380,9 +444,7 @@ export function buildHeliCockpit(ctx) {
     group.add(compassCard);
   }
 
-  // The outside model's own cabin (the Blender machine has seats, screens
-  // and trim of its own, and its body is not the hull this room is cut
-  // from): from inside, everything of it within the cabin is cut away.
+  // The outside model's own cabin (seats, screens, trim): from inside, what is within the room is cut away.
   if (model) {
     const top = L(shell.insetPoint(space.toModel(new THREE.Vector3(cx, E.y, E.z)).z, 0)).y + 0.15;
     const half = halfW(E.z, E.y - 0.3) + 0.25;
@@ -444,6 +506,9 @@ export function buildHeliCockpit(ctx) {
   group.userData.shell = shell;
   group.userData.eye = E.clone();
   group.userData.controls = { cyclic, collective, pedals };
-  group.userData.layout = { E, cx, halfW, panelZ, yFloor, trim: HELI.trim, tandem: C.tandem };
+  // Where the door glass ends beside the pilot: the door card stops under it.
+  const dw = shell.openings.find((w) => eyeM.z > w.z0 && eyeM.z < w.z1 && w.from !== 'top' && w.to !== 'oB');
+  const doorTop = dw ? L(shell.insetPoint(eyeM.z, Math.max(lineAt(glazing, dw.from, eyeM.z), lineAt(glazing, dw.to, eyeM.z)))).y - 0.05 : E.y - 0.3;
+  group.userData.layout = { E, cx, halfW, panelZ, yFloor, trim: HELI.trim, tandem: C.tandem, doorTop };
   return group;
 }

@@ -112,6 +112,8 @@ const EXCUSED = {
   // The F-35's head-up picture is in the helmet: no combiner either.
   f35b: ['AoA indexer'],
   seaghost: ['AoA indexer'],
+  // The Lancer's windscreen runs up to its roof glass: nothing behind a handle there to bolt it to (it hung in the sky).
+  b1b: ['grab handle'],
   // The Apache's front seat is under its own canopy: no overhead console.
   ah64: ['overhead levers'],
 };

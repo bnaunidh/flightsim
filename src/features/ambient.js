@@ -57,7 +57,7 @@ import { HeliFlyer, PlaneFlyer, deconflict, bakeModel } from './ambient/flyers.j
 import { spawnTraffic, trafficState, pickAirlineScheme, _nudge as nudgeTraffic } from './traffic.js';
 import { bodies } from './sky.js';
 import { getAircraft } from '../aircraft/types.js';
-import { radioBrand } from '../aircraft/liveries.js';
+import { radioBrand, oneOf } from '../aircraft/liveries.js';
 import { createAircraftModel } from '../aircraft/model-adapter.js';
 import { multiplayer } from './multiplayer.js';
 import { makeRandom } from '../core/noise.js';
@@ -433,8 +433,9 @@ export function flyerOpts(e, { orbit = null, transit = null, land = null, n = 0,
   if (e.airline && e.type) {
     const scheme = pickAirlineScheme(rand, getAircraft(e.type));
     if (scheme) {
-      o.livery = scheme;
-      o.name = `${radioBrand(scheme)} ${10 + Math.floor(rand() * 89)}`;
+      const flight = 10 + Math.floor(rand() * 89);
+      o.livery = oneOf(scheme, flight * 7 + n);
+      o.name = `${radioBrand(scheme)} ${flight}`;
     }
   }
   return o;
@@ -668,6 +669,11 @@ export function ambientFlyers() {
   return A.flyers;
 }
 
+/** The street cars' layer (world/tornado-damage.js throws them), or null. */
+export function ambientCars() {
+  return A.cars;
+}
+
 function missionPads(sim) {
   const set = A.ctx.missionPads;
   set.clear();
@@ -693,6 +699,7 @@ function clearFlight() {
   dropPrebuilt();
   A.thin.length = 0;
   A.ctx.noFly.length = 0;
+  A.dis = null;
   A.stats.n = 0;
   A.stats.msMax = 0;
   A.stats.frames = 0;
@@ -845,6 +852,21 @@ registerExtension({
     if (!carPlayer && A.cars) carPlayer = groundPlayer(sim);
     if (A.cars) A.cars.update(dt, cam, A.night, carPlayer);
     if (A.boats) A.boats.update(dt, cam, boatPlayer, w && w.cond ? w.cond.turb || 0 : 0);
+    // A disaster (features/atc-disasters.js sim.atcDisaster): the flyers leave its circle and nobody new comes into the sky.
+    const dis = sim.atcDisaster;
+    if (dis && dis.r > 0) {
+      if (!A.dis) {
+        A.dis = { x: dis.x, z: dis.z, r: dis.r };
+        A.ctx.noFly.push(A.dis);
+      }
+      A.dis.x = dis.x;
+      A.dis.z = dis.z;
+      A.dis.r = dis.r;
+    } else if (A.dis) {
+      const j = A.ctx.noFly.indexOf(A.dis);
+      if (j >= 0) A.ctx.noFly.splice(j, 1);
+      A.dis = null;
+    }
     // The air layer, from T+20 s.
     if (A.pendingAir.length || A.flyers.length) {
       A.airT += dt;
@@ -853,7 +875,7 @@ registerExtension({
       A.ctx.player.vel = ac && ac.vel ? ac.vel : null;
       A.ctx.weather = w;
       A.ctx.cam = cam;
-      if (A.pendingAir.length && A.airT >= AIR_START_S && A.airT >= A.nextAirT) {
+      if (A.pendingAir.length && !A.dis && A.airT >= AIR_START_S && A.airT >= A.nextAirT) {
         const e = A.pendingAir[0];
         const f = startFlyer(sim, e);
         // null: it cannot be placed on this map, drop it; false: the player is too close, try later.

@@ -32,6 +32,8 @@ const SRC = new URL('../../src/', import.meta.url).href;
 const THREE = await import(SRC + 'vendor/three.module.js');
 const T = await import(SRC + 'aircraft/types.js');
 const L = await import(SRC + 'aircraft/liveries.js');
+/** The names as they are painted (fleet/extra/wordmarks.js): their inks are what a hull shows. */
+const PAINTED = (await import(new URL('../../src/fleet/extra/wordmarks.js', import.meta.url).href)).WORDMARKS;
 const ADAPTER = await import(SRC + 'aircraft/model-adapter.js');
 const TEX = await import(SRC + 'render/textures.js');
 const PAINT = await import(SRC + 'render/paint.js');
@@ -74,7 +76,7 @@ const materialNamed = (model, name) => {
  * ------------------------------------------------------------------ */
 const LAYOUTS = L.LAYOUTS;
 const EMBLEMS = L.EMBLEMS;
-ok('the module lists its layouts and marks, with the crown layout and the parody table\'s thirteen marks among them', LAYOUTS.includes('crown') && EMBLEMS.length === 19 && EMBLEMS.includes('tulip') && EMBLEMS.includes('horizon'));
+ok('the module lists its layouts and marks, with the crown layout and the parody table\'s marks among them, the secret city\'s spire and the compass\'s old name too', LAYOUTS.includes('crown') && EMBLEMS.length === 21 && EMBLEMS.includes('tulip') && EMBLEMS.includes('horizon') && EMBLEMS.includes('spire') && EMBLEMS.includes('globe') && EMBLEMS.includes('blossom') && !EMBLEMS.includes('suncrane'));
 const schemes = L.LIVERIES.filter((l) => !l.house);
 for (const l of schemes) {
   const st = l.style;
@@ -88,7 +90,7 @@ for (const l of schemes) {
   if (st && st.layout === 'crown') ok(`${l.id}: a crown layout names its crown colour`, hex(st.crown));
 }
 ok('one scheme wears the crown layout (the sky-blue-over-white airline)', schemes.filter((l) => l.style && l.style.layout === 'crown').map((l) => l.id).join() === 'krd');
-ok('abyssinia: the title is the fin\'s indigo, dark enough for cream, not the cheatline\'s ochre', L.findLivery('abyssinia').style.titleInk === '#262c66');
+ok('abyssinia: the title is the fin\'s indigo, dark enough for cream, not the cheatline\'s ochre', PAINTED.abyssinia.inks[0] === '#262c66');
 ok('exactly one scheme is bare metal (the silver-bird airline), and its material is asked for', schemes.filter((l) => l.style && l.style.metal).map((l) => l.id).join() === 'liberty');
 ok('the United-style scheme carries a compass, not a globe (a circle with meridians was too near a real mark)', L.findLivery('continental').emblem === 'compass');
 
@@ -147,7 +149,7 @@ const word = (text, real) => new RegExp(`(^|[^A-Za-z])${real.replace(/[.*+?^${}(
   const vivid = (id, from, to) => inksOf(id).filter((c) => { const v = hsl(c); return v.s > 0.45 && v.l > 0.15 && v.l < 0.85 && v.h >= from && v.h <= to; });
   ok('the scheme reader finds colours in the paint', inksOf('dashfreight').length >= 4 && hsl('#ffcc00').h > 40 && hsl('#ffcc00').h < 60 && hsl('#4d148c').h > 250);
   ok('dashfreight: no yellow and no signal red anywhere in the paint', vivid('dashfreight', 40, 70).length === 0 && vivid('dashfreight', 345, 360).length === 0 && vivid('dashfreight', 0, 8).length === 0, inksOf('dashfreight').join(' '));
-  ok('dashfreight: the name and the mark are not one strong ink on a bright ground: a dark body, a light name', hsl(L.findLivery('dashfreight').base).l < 0.5 && hsl(L.findLivery('dashfreight').style.titleInk).l > 0.8);
+  ok('dashfreight: the name and the mark are not one strong ink on a bright ground: a dark body, a light name', hsl(L.findLivery('dashfreight').base).l < 0.5 && hsl(PAINTED.dashfreight.inks[0]).l > 0.8);
   ok('dashfreight: no bars across the body', !ART.artFor(L.findLivery('dashfreight')).body.some((op) => op[0] === 'poly'));
   ok('flexship: no purple or violet, and no orange, anywhere in the paint', vivid('flexship', 250, 310).length === 0 && vivid('flexship', 15, 40).length === 0, inksOf('flexship').join(' '));
   ok('flexship: no roof of colour falling away behind the wing', !ART.artFor(L.findLivery('flexship')).body.some((op) => op[0] === 'over'));
@@ -393,7 +395,10 @@ PAINT.setPaintTier('high');
   const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
   const air = L.AIRLINE_LIVERIES;
   const behind = (l) => (l.style.layout === 'crown' ? l.style.crown : l.base);
-  const low = air.filter((l) => ratio(l.style.titleInk || '#1f272e', behind(l)) < 3.5).map((l) => `${l.id} ${ratio(l.style.titleInk || '#1f272e', behind(l)).toFixed(2)}`);
+  // (the ink that is PAINTED, the wordmark's own; `titleInk` only declares it where the scheme has no other use for the colour)
+  const low = air.filter((l) => ratio(PAINTED[l.id].inks[0], behind(l)) < 3.5).map((l) => `${l.id} ${ratio(PAINTED[l.id].inks[0], behind(l)).toFixed(2)}`);
+  const drift = air.filter((l) => l.style.titleInk && !PAINTED[l.id].inks.includes(l.style.titleInk)).map((l) => l.id);
+  ok('a scheme that declares a title ink declares the one its name is painted in', drift.length === 0, drift.join());
   ok('every name is at least 3.5 to 1 against the paint behind it (the lit body takes some of that away)', low.length === 0, low.join('; '));
   ok('every airline names a bundled face, and only a bundled face', air.every((l) => !!F.faceFor(l.style.titleFont)));
   const mixed = air.filter((l) => l.titling !== l.titling.toUpperCase());
@@ -446,7 +451,7 @@ PAINT.setPaintTier('high');
   ok('liberty: no stripe stack and no star field: one band on the fin, nothing square', ops.join() === 'rib' && !libArt.fin.bg, ops.join());
   ok('liberty: the fin is navy, the one band red, the one mark a white star', lib.tail === 0x143478 && libArt.fin.ops[0][1] === '#c8102e' && lib.emblem === 'star' && lib.style.emblemInks.join() === '#f4f6f8');
   ok('liberty: the star is alone (no trails, no canton)', /one big/i.test(doc('Liberty')) && !/trail|canton|stripe/i.test(doc('Liberty')), doc('Liberty'));
-  ok('liberty: the name, metal body and cheatline stayed', lib.titling === 'LIBERTY AIR' && lib.style.metal === true && libArt.body.filter((o) => o[0] === 'rib').length === 2);
+  ok('liberty: the name, metal body and cheatline stayed', lib.titling === 'LIBERTY' && lib.style.metal === true && libArt.body.filter((o) => o[0] === 'rib').length === 2);
 
   const gulf = L.findLivery('pearlgulf');
   ok('pearlgulf: the mark is the pearl in its shell', gulf.emblem === 'pearlshell' && /oyster/i.test(doc('Pearl Gulf')) && /pearl/i.test(doc('Pearl Gulf')), doc('Pearl Gulf'));
@@ -455,13 +460,13 @@ PAINT.setPaintTier('high');
   const WMS = await import(SRC + 'fleet/extra/wordmarks.js');
   const river = L.findLivery('riverdelta');
   const rivArt = ART.artFor(river);
-  ok('riverdelta: the mark is a river, as flowing lines', river.emblem === 'riverlines' && /river/i.test(doc('Riverdelta')) && /flowing/i.test(doc('Riverdelta')), doc('Riverdelta'));
-  ok('riverdelta: no triangle, delta, fan or chevron in the mark', !/triangle|delta shape|fan\b|chevron|widget/i.test(`${river.emblem} ${doc('Riverdelta')}`));
+  ok('riverdelta: the mark is a river, as flowing lines', river.emblem === 'riverlines' && /river/i.test(doc('Bayou')) && /flowing/i.test(doc('Bayou')), doc('Bayou'));
+  ok('riverdelta: no triangle, delta, fan or chevron in the mark', !/triangle|delta shape|fan\b|chevron|widget/i.test(`${river.emblem} ${doc('Bayou')}`));
   ok('riverdelta: the fin carries nothing but the mark, in one ink (a two-tone triangle was the trouble)', !(rivArt.fin.ops || []).length && river.style.emblemInks.length === 1);
   ok('riverdelta: the name has no triangle in it either: its idea is a river that forks', !/triangle|delta shape|chevron/i.test(WMS.WORDMARKS.riverdelta.idea) && !/'delta'/.test(String(WMS.WORDMARKS.riverdelta.rows[0].runs.map((u) => u.shape))));
 
   const parcel = L.findLivery('parcelbrown');
-  ok('parcelbrown: parcels with nothing round them (a badge on brown read as a real carrier\'s shield)', parcel.emblem === 'parcel' && /nothing round/i.test(doc('Parcel Brown')) && !/hexagon|shield/i.test(doc('Parcel Brown')), doc('Parcel Brown'));
+  ok('parcelbrown: parcels with nothing round them (a badge on a brown fin read as a real carrier\'s shield)', parcel.emblem === 'parcel' && /nothing round/i.test(doc('Allied Parcel')) && !/hexagon|shield/i.test(doc('Allied Parcel')), doc('Allied Parcel'));
 
   // speedlines, stripes and arrowbox were the three nearest to real freight and flag-carrier marks (owner, 2026-11-04).
   const gone = ['antelope', 'gazelle', 'wavetri', 'speedlines', 'stripes', 'arrowbox'];
@@ -500,6 +505,28 @@ PAINT.setPaintTier('high');
   const code = meshesNamed(c17, /^Airframe registration$/)[0];
   ok('c17: its tail code is lettered, and keeps the game\'s own code (no real serial)', !!code && code.material.map.userData.text === 'GM-317', code ? code.material.map.userData.text : 'none');
   dispose(c17);
+}
+
+/* ------------------------------------------------------------------ *
+ * The registration is on the SIDE of the body (models-360: on the 777, 787 and
+ * A350 it sat on the crown's shoulder at the fin root, the real fin and
+ * tailplane over half of it), and no two of an airline's aeroplanes share one.
+ * ------------------------------------------------------------------ */
+{
+  const specs = { ...(await import(SRC + 'fleet/extra/airliners.js')).AIRLINER_SPECS, ...(await import(SRC + 'fleet/extra/jets.js')).JET_SPECS };
+  const high = [];
+  for (const [id, S] of Object.entries(specs)) {
+    const st = S.fuselage.stations;
+    const i = Math.max(1, st.findIndex((q) => q.z >= S.reg.z));
+    const [a, b] = [st[i - 1], st[i < 0 ? st.length - 1 : i]];
+    const t = b.z === a.z ? 0 : Math.min(1, Math.max(0, (S.reg.z - a.z) / (b.z - a.z)));
+    const [top, bot] = [a.top + (b.top - a.top) * t, a.bot + (b.bot - a.bot) * t];
+    const up = (S.reg.y + S.reg.w * 0.15 - (top + bot) / 2) / ((top - bot) / 2); // its top edge: 0 the middle, 1 the crown
+    if (!(up < 0.86 && up > -0.5)) high.push(`${id} ${up.toFixed(2)}`);
+  }
+  ok('every type letters its registration on the side of the body, below the crown\'s shoulder', Object.keys(specs).length >= 10 && high.length === 0, high.join(', '));
+  const src = (await import('node:fs')).readFileSync(new URL('../../src/features/traffic.js', import.meta.url), 'utf8');
+  ok('an ambient airliner is built in its airline\'s paint under a number of its own', /livery: oneOf\(c\.scheme,/.test(src) && typeof L.oneOf === 'function' && L.oneOf(L.findLivery('krd'), 5).reg !== L.oneOf(L.findLivery('krd'), 6).reg && L.oneOf(L.findLivery('krd'), 5).id === 'krd' && L.oneOf(L.findLivery('house'), 5) === L.findLivery('house'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

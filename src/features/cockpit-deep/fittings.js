@@ -314,6 +314,10 @@ function airliner(cp, parts, E, hit) {
       const s = Math.sign(f.c.x - cx) || 1;
       const x = cx + s * Math.min(ohHalf + 0.13, Math.abs(f.box[s > 0 ? 'max' : 'min'].x - cx) - 0.12);
       const y = top - 0.03;
+      // (Only where the eye finds something behind it to bolt it to: over the Concorde's roof window it hung in the sky.)
+      const at = V3(x, y, zAt(y) + 0.045 + lift);
+      const to = at.clone().sub(E).normalize();
+      if (!hit(at.clone().addScaledVector(to, -0.12), to, 1.5)) continue;
       grab(parts, basis(V3(x, y, zAt(y) + 0.045 + lift), V3(1, 0, 0), V3(0, 0, 1), V3(0, -1, 0)), 0.13, 0.03, 0.008);
     }
   }
@@ -458,7 +462,8 @@ function light(cp, parts, E, hit) {
 
 function jet(cp, parts, E, hit) {
   const hudMesh = find(cp, (o) => o.name === 'HUD combiner');
-  if (hudMesh) {
+  // (Not on the racer's slim HUD: an indexer and a compass hung off its posts were a little traffic light and a ball in mid-air.)
+  if (hudMesh && cp.userData.family !== 'racer') {
     const b = boxOf(cp, hudMesh);
     const z = (b.min.z + b.max.z) / 2;
     // The angle-of-attack indexer on the HUD's left post: slow, on speed, fast.
@@ -541,7 +546,9 @@ function heli(cp, parts, E, hit) {
   // (The first place along the coaming that has a top to stand it on.)
   let g = null;
   for (const dz of [-0.1, -0.04, 0.02, -0.18]) {
-    const h = hit(V3(L.tandem ? E.x : cx, E.y + 0.02, panelZ + dz), V3(0, -1, 0), 0.5);
+    // (A tandem canopy's windscreen comes down close over the hood: looking from above the eye it found the glass, and hung
+    // there. On the hood's right shoulder, out of the line ahead.)
+    const h = hit(V3(L.tandem ? E.x + 0.17 : cx, E.y + (L.tandem ? -0.14 : 0.02), panelZ + dz), V3(0, -1, 0), 0.5);
     if (h && h.n.y > 0.6 && h.p.y > E.y - 0.5) {
       g = h;
       break;

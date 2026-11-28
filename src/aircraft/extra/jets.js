@@ -635,7 +635,7 @@ export function TYPES(base) {
       stats: { speed: 5, handling: 2, ease: 2 },
       livery: '#f6f7f9',
       accent: '#1b2f5b',
-      callsign: 'Speedbird one',
+      callsign: 'Concorde one',
       price: 2000,
       why: 'Twice the speed of sound, with passengers',
       takeoffFlaps: 2,

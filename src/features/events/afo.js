@@ -33,7 +33,9 @@ import {
   field, speak, notify, registerVoices, runwayFrame, RW, flat, FT,
 } from './common.js';
 import { NpcFlyer } from '../../game/roles/npc-flyer.js';
-import { AttackField } from './afo-combat.js';
+// The drones and missiles (features/events/afo-combat.js) arrive with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+const AFC = lateModule('afo-combat');
 
 const ID_NORMAL = 'afo-normal';
 const ID_ATTACK = 'afo-attack';
@@ -173,7 +175,7 @@ function setupCaptain(sim, kind) {
     S.escort.follow(leaderProxy(sim), { back: 20, right: 70, down: -6, lookahead: 320 });
   }
   if (kind === 'attack') {
-    S.attack = new AttackField(sim);
+    S.attack = new AFC.AttackField(sim);
   }
 }
 

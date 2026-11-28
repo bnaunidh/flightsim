@@ -648,6 +648,9 @@ export class WorldTraffic {
     const t0 = performance.now();
     this.clock += dt;
     this._readPlayer();
+    // A disaster's circle (features/atc-disasters.js): its fields are closed — arrivals hold and divert, nobody departs.
+    const dis = this.sim && this.sim.atcDisaster;
+    this.ctx.closed = dis && dis.zones ? dis.zones : null;
     this.plan.step(dt, this.ctx);
     if (!this._warmP && this._warmAt != null && this.clock >= this._warmAt) this._warmAll();
     this.assignT -= dt;

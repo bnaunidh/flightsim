@@ -140,7 +140,7 @@ import { registerExtension } from '../game/extensions.js';
 import * as Prog from '../game/progression.js';
 import { createAircraftModel, groundOffsetFor } from '../aircraft/model-adapter.js';
 import { specFor, performanceFor } from '../aircraft/types.js';
-import { AIRLINE_LIVERIES, airlinesFor, schemeFor, radioBrand } from '../aircraft/liveries.js';
+import { AIRLINE_LIVERIES, airlinesFor, schemeFor, radioBrand, oneOf } from '../aircraft/liveries.js';
 import { heightAt, isOnRunway, isOnRunway2, AIRPORT, MAP } from '../world/terrain.js';
 import { buildField, runwayFor, groundY, alongR2, holdPoint } from './traffic/field.js';
 import * as PL from './traffic/planner.js';
@@ -235,6 +235,8 @@ export const PHASE_TEXT = {
   shutdown: 'shutting down',
   // Hit by the player (sky.js): falling, crew out under their parachutes, then gone.
   knocked: 'coming down',
+  // Told to leave the area by the tower in a disaster (features/atc-disasters.js).
+  divert: 'diverting',
 };
 
 const DIGITS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
@@ -957,6 +959,8 @@ function playerContext(sim) {
   if (!ejected) T.ejectedAt = -1;
   // ...and a MAYDAY or PAN-PAN declared on the radio (features/atc-plus.js), until it is cancelled or you are down.
   ctx.emergency = !!sim.bracing || !!sim.atcEmergency || (ejected && T.time - T.ejectedAt < EMERGENCY_HOLD_S);
+  // A disaster (features/atc-disasters.js): no departures, nothing taxis, everything airborne leaves.
+  ctx.disaster = sim.atcDisaster && sim.atcDisaster.r > 0 ? sim.atcDisaster : null;
   ctx.pos = ac ? ac.pos : null;
   ctx.vel = ac ? ac.vel : null;
   ctx.air = !!(ac && !ac.onGround && !ac.crashed);
@@ -1300,6 +1304,8 @@ function departureClear(c, L) {
   // A mayday, or a parachute coming down: "Everything else on the field is
   // holding. The sky is yours." — and it is. Nobody lines up (Tomm1z, 9:01).
   if (ctx.emergency) return false;
+  // "All ground traffic hold position, departures are suspended."
+  if (ctx.disaster) return false;
   /*
    * You have just taken off the same way and are still low over the far end:
    * wait for you to get clear rather than rolling a minute behind you and
@@ -1419,6 +1425,8 @@ function stepCraft(sim, c, dt) {
   switch (c.state) {
     case 'parked':
       c.timer -= dt;
+      // Departures suspended: nobody starts up.
+      if (c.timer <= 0 && T.ctx.disaster) c.timer = 5;
       if (c.timer <= 0) {
         c.state = 'startup';
         c.timer = 6;
@@ -1431,7 +1439,7 @@ function stepCraft(sim, c, dt) {
       c.waitT = (c.waitT || 0) + dt;
       if (c.timer <= 0) {
         // You are taxiing out: it waits on its slot, engine running, till you are gone.
-        if (T.ctx.taxiing) {
+        if (T.ctx.taxiing || T.ctx.disaster) {
           c.timer = 3;
           note(sim, 'hold', `${c.callsign} is waiting for you to taxi out first`, 90);
         } else if (c.waitT > 180) {
@@ -1447,7 +1455,7 @@ function stepCraft(sim, c, dt) {
       c.waitT = (c.waitT || 0) + dt;
       if (c.askT <= 0) {
         c.askT = 0.5;
-        let why = groundConflict(c, c.legs);
+        let why = T.ctx.disaster ? 'holding position: the tower has stopped all movement' : groundConflict(c, c.legs);
         // On to, or across, the crosswind runway: its clearance too (R2).
         if (!why && c.legs.length && !r2Clear(c, c.legs[0].path)) why = 'waiting to cross the crosswind runway';
         // Half a minute of the way home being blocked — by you parked on the
@@ -1483,6 +1491,9 @@ function stepCraft(sim, c, dt) {
     case 'moving':
       follow(sim, c, dt);
       break;
+    case 'divert':
+      divertStep(sim, c, dt);
+      break;
     case 'knocked':
       knockedStep(sim, c, dt);
       return;
@@ -1504,10 +1515,17 @@ function stepCraft(sim, c, dt) {
  * (sky.js drops them). Nothing here is a wreck or a fire: it is simply an
  * aeroplane that is no longer in the sky.
  */
-function knockCraft(c) {
+function knockCraft(c, push = null) {
   if (!c || c.state === 'knocked') return;
   const h = c.hdg;
   c.knock = { t: 0, vx: Math.sin(h) * c.v, vy: Math.min(0, c.vy), vz: -Math.cos(h) * c.v, spin: (c.idx % 2 ? -1 : 1) * 2.4 };
+  // Thrown by a tornado (tornadoStrike): up and round with the wind first.
+  if (push) {
+    c.knock.vx += push.vx;
+    c.knock.vy = Math.max(c.knock.vy, push.vy);
+    c.knock.vz += push.vz;
+    c.knock.spin *= 1.6;
+  }
   c.state = 'knocked';
   c.engineOn = false;
   c.onApproach = false;
@@ -1538,7 +1556,120 @@ function knockedStep(sim, c, dt) {
   c.ac.rpm = c.rpm;
   c.ac.engineOn = false;
   const ground = groundY(c.x, c.z);
-  if (c.y <= ground + 1 || k.t > 45) retireCraft(sim, c);
+  if ((c.y <= ground + 1 && (k.t > 1.5 || k.vy <= 0)) || k.t > 45) retireCraft(sim, c);
+}
+
+/* ------------------------------------------------------------------ */
+/* A disaster: leave the area (features/atc-disasters.js)              */
+/* ------------------------------------------------------------------ */
+
+/** Seconds a diversion is flown before it is gone (to another field), and how far out it may also go. */
+const DIVERT_S = 150;
+const DIVERT_OUT = 12000;
+
+/** Airborne and on a leg: turn away from it, climb, and go. */
+function beginDivert(sim, c, D) {
+  const f = T.field;
+  // Away from it — or, for a storm over the whole field, away from the field.
+  const fx = f ? (f.west + f.east) / 2 : 0;
+  const fz = f ? f.cz : 0;
+  const ox = Math.hypot(c.x - D.x, c.z - D.z) > 400 ? D.x : fx;
+  const oz = Math.hypot(c.x - D.x, c.z - D.z) > 400 ? D.z : fz;
+  const away = Math.atan2(c.x - ox, -(c.z - oz));
+  if (T.runwayOwner === c) T.runwayOwner = null;
+  c.onApproach = false;
+  c.exitX = null;
+  c.legs.length = 0;
+  c.leg = null;
+  c.pending = null;
+  // Where it is drawn is where it is now: the step aside is part of it.
+  c.off.set(0, 0, 0);
+  c.offV.set(0, 0, 0);
+  c.slip = 0;
+  c.div = { hdg: away, t: 0, y: Math.max(c.y, groundY(c.x, c.z) + 450), v: Math.max(c.v, c.perf.vCircuit || c.perf.vapp * 1.4 || 50) };
+  c.state = 'divert';
+  setPhase(c, 'divert', 'diverting — leaving the area');
+  T.stats.diverts = (T.stats.diverts || 0) + 1;
+  // Its slot is someone else's for now: it lands elsewhere.
+  if (c.home && c.home.owner === c.id) c.home.owner = null;
+}
+
+function divertStep(sim, c, dt) {
+  const d = c.div;
+  d.t += dt;
+  let diff = d.hdg - c.hdg;
+  diff = Math.atan2(Math.sin(diff), Math.cos(diff));
+  const rate = 0.06;
+  c.hdg += clamp(diff, -rate * dt, rate * dt);
+  c.bank += (clamp(diff * 1.4, -0.42, 0.42) - c.bank) * Math.min(1, dt * 1.5);
+  c.v += clamp(d.v - c.v, -1.5 * dt, 1.5 * dt);
+  const floor = groundY(c.x, c.z) + 300;
+  if (d.y < floor) d.y = floor + 150;
+  const vy = clamp((d.y - c.y) * 0.25, -3, 5);
+  c.vy = vy;
+  c.y += vy * dt;
+  c.pitch += (clamp(vy / Math.max(c.v, 20), -0.12, 0.15) - c.pitch) * Math.min(1, dt * 2);
+  c.x += Math.sin(c.hdg) * c.v * dt;
+  c.z += -Math.cos(c.hdg) * c.v * dt;
+  c.onGround = false;
+  const f = T.field;
+  const far = f ? Math.hypot(c.x - (f.west + f.east) / 2, c.z - f.cz) : 0;
+  if (d.t > DIVERT_S || (far > DIVERT_OUT && (c.dist || 0) > 3000)) {
+    T.divertedOut = (T.divertedOut || 0) + 1;
+    retireCraft(sim, c);
+  }
+}
+
+/** Every airborne one on its way in or round the field leaves; once it is over, some come back. */
+function disasterStep(sim, dt) {
+  const D = T.ctx.disaster;
+  if (D) {
+    T.disasterSeen = true;
+    for (const c of T.list) {
+      if (c.state === 'moving' && !c.onGround && c.leg && c.leg.kind !== 'pushback') beginDivert(sim, c, D);
+    }
+    return;
+  }
+  if (!T.disasterSeen) return;
+  // "Operations resume": the ones that went elsewhere come back, a couple at a time, a while apart.
+  T.returnT = (T.returnT || 0) - dt;
+  if ((T.divertedOut || 0) > 0 && T.returnT <= 0) {
+    T.returnT = 25;
+    T.divertedOut--;
+    try {
+      spawnTraffic(sim, 'arrive');
+    } catch (e) {
+      void e;
+    }
+  }
+  if (!(T.divertedOut > 0)) T.disasterSeen = false;
+}
+
+/**
+ * A tornado through the field (world/tornado-damage.js): every AI aeroplane
+ * inside its core is picked up — flying or standing — and comes down out of
+ * it (the knocked tumble: crew out, then gone; nothing burns). An EF0 or EF1
+ * only takes the light ones off the ground. Returns how many it took.
+ */
+export function tornadoStrike(sim, x, z, coreR, ef, cap = 2) {
+  let n = 0;
+  for (const c of [...T.list]) {
+    if (n >= cap) break;
+    if (c.state === 'knocked') continue;
+    const dx = c.x - x;
+    const dz = c.z - z;
+    const r = Math.hypot(dx, dz);
+    if (r > coreR) continue;
+    if (c.onGround && ef < 2 && c.perf.cat !== 'light') continue;
+    if (c.onGround && ef < 4 && c.perf.heavy) continue;
+    const t = Math.atan2(dz, dx);
+    const w = 8 + ef * 4;
+    knockCraft(c, { vx: -Math.sin(t) * w, vy: 6 + ef * 2.5, vz: Math.cos(t) * w });
+    if (c.home && c.home.owner === c.id) c.home.owner = null;
+    T.stats.tornadoHits = (T.stats.tornadoHits || 0) + 1;
+    n++;
+  }
+  return n;
 }
 
 /** Out of the list, out of the scene, out of the sky: for one that has come down. */
@@ -2234,6 +2365,8 @@ function follow(sim, c, dt) {
   }
   // (priorityDeparture may have held it this frame.)
   if (c.holdT > 0) vCmd = 0;
+  // A disaster: hold position — everything on the ground stops, except a take-off already too fast to stop.
+  if (T.ctx.disaster && (onGroundLeg || L.kind === 'pushback') && c.onGround && !(L.kind === 'takeoff' && c.v > 25)) vCmd = 0;
   if (L.kind === 'approach' && L.sLock != null && c.s >= L.sLock && T.runwayOwner !== c) {
     if (!T.runwayOwner) T.runwayOwner = c;
     else if (c.s < L.sTD - 20) {
@@ -3055,6 +3188,7 @@ function engineAndGear(c, dt) {
   else if (kind === 'route' || kind === 'orbit') rpmT = (c.grad || 0) < -0.02 ? 0.45 : 0.7;
   // Shut down before the tug pushes it in: nobody runs engines in a hangar.
   else if (kind === 'push-in') rpmT = 0;
+  else if (c.state === 'divert') rpmT = 0.8;
   else rpmT = 0.3 + Math.min(0.15, c.v * 0.02);
   const kr = Math.min(1, dt * (c.state === 'startup' ? 0.6 : 0.9));
   c.rpm += (rpmT - c.rpm) * kr;
@@ -3069,6 +3203,7 @@ function engineAndGear(c, dt) {
     else if (kind === 'route') gearT = L.path.length - c.s < 2500 ? 1 : 0;
     else if (kind === 'orbit') gearT = 0;
     else if (kind === 'go-around') gearT = c.s > 400 ? 0 : 1;
+    else if (c.state === 'divert') gearT = 0;
   }
   c.gear += clamp(gearT - c.gear, -dt / 6, dt / 6);
 
@@ -3108,7 +3243,8 @@ function ensureModel(c) {
   T.builtThisFrame = true;
   const t0 = performance.now();
   try {
-    const m = createAircraftModel({ type: c.type, livery: c.scheme });
+    // (its own registration: two of one airline on the apron are two aeroplanes)
+    const m = createAircraftModel({ type: c.type, livery: oneOf(c.scheme, c.idx * 41 + (parseInt(String(c.callsign).replace(/\D/g, ''), 10) || 0)) });
     /*
      * Take the landing light out. Each model carries a real SpotLight, and
      * every extra light in the scene is another loop in every lit shader on
@@ -3832,6 +3968,8 @@ function clearAll(sim, dispose = true) {
     unregisterBody(c.pub);
   }
   T.list.length = 0;
+  T.divertedOut = 0;
+  T.disasterSeen = false;
   T.runwayOwner = null;
   T.watch = -1;
   Object.assign(T.tower, { on: false, who: null, seenSince: null, clearSince: null, rollSaid: false });
@@ -4445,6 +4583,11 @@ registerExtension({
     T.time += dt;
     T.builtThisFrame = false;
     if (!T.list.length) {
+      // Everyone diverted in a disaster: when it is over, they come back (disasterStep).
+      if (T.disasterSeen && T.on) {
+        playerContext(sim);
+        disasterStep(sim, Math.min(dt, 0.25));
+      }
       hear(sim);
       publish(sim);
       return;
@@ -4452,6 +4595,7 @@ registerExtension({
     if (dt > 0.25) dt = 0.25;
     if (!T.dots) ensureDots();
     playerContext(sim);
+    disasterStep(sim, dt);
     for (const c of T.list) {
       stepCraft(sim, c, dt);
       if (!c.model) ensureModel(c);

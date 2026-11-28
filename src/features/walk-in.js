@@ -108,11 +108,13 @@ const PROVIDER = {
       I.grid.near(w.x, w.z, 1.6, (q) => {
         add((q.x0 + q.x1) / 2, (q.z0 + q.z1) / 2, 0, (q.z1 - q.z0) / 2, (q.x1 - q.x0) / 2, q.y0, q.y1, q.tag);
       });
+      // A gate's door onto its jet bridge is a wall until it has slid open.
+      I.gateSolids(w.x, w.z, add);
     }
   },
   camBlock(x, y, z) {
     const I = W.inside;
-    return !!(I && I.open && I.camBlocked(x, y, z));
+    return !!(I && I.open && (I.camBlocked(x, y, z) || (I.jetCam && I.jetCam(x, y, z))));
   },
 };
 
@@ -239,7 +241,7 @@ registerExtension({
         W.told = true;
         if (sim.hud && sim.hud.notify) sim.hud.notify('The terminal is open: walk in through the doors', 'info', 4);
       }
-      setIndoors(I.under(w.x, w.z));
+      setIndoors(I.under(w.x, w.z) || I.inJet);
       I.update(dt, w, sim.camera.position);
       I.indoors = W.indoors;
     }

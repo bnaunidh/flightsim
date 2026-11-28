@@ -20,7 +20,7 @@
  */
 import * as THREE from '../../vendor/three.module.js';
 import { finBox, finCentre, finUV } from './livery-art.js';
-import { WINGLET_U, skinPatch } from './airliner-kit.js';
+import { WINGLET_U } from './airliner-kit.js';
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const mix = (a, b, t) => a + (b - a) * t;
@@ -33,11 +33,25 @@ function skinV(P, z, y) {
   return Number.isFinite(v) ? clamp(v, 0, 1) : y > 0 ? 1 : 0;
 }
 
+/**
+ * The two sides share one canvas, the left's belly row against the right's roof row. A real hull
+ * that hangs below the game's own (the 777's, 787's and A350's aft belly) has whole triangles at
+ * v = 0, on that seam, and the filter mixed the other side's white roof into a navy belly: a pale
+ * stepped wedge under the tail. Kept a few texels inside its own half, where the paint is one colour.
+ */
+const SEAM = 0.015;
 function skinUV(P, uv, i, z, y, left) {
   const a = P.along(z);
-  const v = skinV(P, z, y);
+  const v = clamp(skinV(P, z, y), SEAM, 1 - SEAM);
   uv[i * 2] = Number.isFinite(a) ? clamp(a, 0, 1) : 0;
   uv[i * 2 + 1] = left ? 0.5 + 0.5 * v : 0.5 * v;
+}
+
+/** The skin's (u, v) at a point (aircraft/real-gear.js paints the patch over a cut-away chin with it). */
+export function skinUVAt(P, z, y, left) {
+  const uv = new Float32Array(2);
+  skinUV(P, uv, 0, z, y, left);
+  return uv;
 }
 
 /** Some of a mesh's triangles as a mesh of their own, on the same vertices. */
@@ -59,6 +73,110 @@ function partOf(mesh, list, name, uv) {
 }
 
 /**
+ * New corners on a mesh's own vertices (sortScraps' cut triangles): a corner is [x, y, z, ...every
+ * attribute's values], interpolated by cutTo; commit() appends them to the geometry's attributes.
+ */
+class Cutter {
+  constructor(g) {
+    this.g = g;
+    this.keys = ['position', ...Object.keys(g.attributes).filter((k) => k !== 'position')];
+    this.n0 = g.attributes.position.count;
+    this.added = [];
+  }
+  corner(i) {
+    const out = [];
+    for (const k of this.keys) {
+      const a = this.g.attributes[k];
+      for (let c = 0; c < a.itemSize; c++) out.push(a.getComponent(i, c));
+    }
+    return out; // position first: [x, y, z, ...]
+  }
+  fan(poly, list) {
+    if (poly.length < 3) return;
+    const ids = poly.map((c) => this.n0 + this.added.push(c) - 1);
+    for (let i = 1; i + 1 < ids.length; i++) list.push(ids[0], ids[i], ids[i + 1]);
+  }
+  commit() {
+    if (!this.added.length) return;
+    const n = this.n0 + this.added.length;
+    let off = 0;
+    for (const k of this.keys) {
+      const a = this.g.attributes[k];
+      const s = a.itemSize;
+      const arr = new Float32Array(n * s);
+      for (let i = 0; i < this.n0; i++) for (let c = 0; c < s; c++) arr[i * s + c] = a.getComponent(i, c);
+      this.added.forEach((q, j) => {
+        for (let c = 0; c < s; c++) arr[(this.n0 + j) * s + c] = q[off + c];
+      });
+      if (k === 'normal') for (let j = this.n0; j < n; j++) {
+        const l = Math.hypot(arr[j * 3], arr[j * 3 + 1], arr[j * 3 + 2]) || 1;
+        for (let c = 0; c < 3; c++) arr[j * 3 + c] /= l;
+      }
+      this.g.setAttribute(k, new THREE.BufferAttribute(arr, s));
+      off += s;
+    }
+  }
+}
+
+/**
+ * The fuselage's side by station, as far out as the body's own paint reaches under a real skin (a
+ * table: the big jets have 25,000 triangles here; read between its stations, or a cut line along it
+ * steps at every one). Aft of the wing the stubs a tailplane sits on are the body too.
+ */
+function bodySide(P) {
+  const hull = P.hull;
+  const W = hull.section((hull.zMin + hull.zMax) / 2).w;
+  const aft = P.wing ? P.wing.rootZ + P.wing.rootChord + (P.wing.sweep || 0) * 0.3 : Infinity;
+  const sideAt = Array.from({ length: 64 }, (_, i) => {
+    const z = hull.zMin + ((hull.zMax - hull.zMin) * i) / 63;
+    return Math.max(1.3 * hull.section(z).w, (z > aft ? 1.25 : 0.75) * W) + 0.2;
+  });
+  return (z) => {
+    const f = clamp(((z - hull.zMin) / (hull.zMax - hull.zMin)) * 63, 0, 63);
+    const i = Math.min(62, Math.floor(f));
+    return mix(sideAt[i], sideAt[i + 1], f - i);
+  };
+}
+
+/**
+ * ...and the other way: the source's skin role reaching out under the wing root past the body's
+ * line (the 737's navy teeth on a grey wing; its wing-root fillets, at the cheatline's height, wore
+ * the cheatline: dark wedges beside the engines). Below the waist (a little over it, for what lies
+ * wholly outboard). Outboard is wing, cut where a triangle crosses. Returns the wing's share, or null.
+ */
+function skinOffWing(mesh, P) {
+  const g = mesh.geometry;
+  const p = g.attributes.position;
+  const idx = g.index;
+  const hull = P.hull;
+  if (!idx || !hull || !P.wing) return null;
+  const sideOf = bodySide(P);
+  const keep = [];
+  const wing = [];
+  const cut = new Cutter(g);
+  for (let t = 0; t < idx.count; t += 3) {
+    const v = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+    const z = (p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3;
+    const y = (p.getY(v[0]) + p.getY(v[1]) + p.getY(v[2])) / 3;
+    const sec = hull.section(clamp(z, hull.zMin, hull.zMax));
+    const side = sideOf(z);
+    const out = v.filter((i) => Math.abs(p.getX(i)) >= side).length;
+    if (!out || z < hull.zMin || z > hull.zMax || y > sec.yc + (out === 3 ? 0.3 * sec.ht : 0)) keep.push(...v);
+    else if (out === 3) wing.push(...v);
+    else {
+      const poly = v.map((i) => cut.corner(i));
+      cut.fan(cutTo(cutTo(poly, 0, side, -1), 0, -side, 1), keep);
+      cut.fan(cutTo(poly, 0, side, 1), wing);
+      cut.fan(cutTo(poly, 0, -side, -1), wing);
+    }
+  }
+  if (!wing.length) return null;
+  cut.commit();
+  g.setIndex(keep);
+  return partOf(mesh, wing, 'wing', null);
+}
+
+/**
  * The source's "wing" role is what was left over when the rest was sorted:
  * with the wings and tailplanes come scraps of the belly fairing and the tail
  * cone, and half a nacelle on the big jets. Sort them again by where they lie:
@@ -74,30 +192,38 @@ function sortScraps(mesh, P) {
   const keep = [];
   const sides = [[], []];
   const cowl = [];
-  const W = hull.section((hull.zMin + hull.zMax) / 2).w;
   const eng = jets(P);
-  const aft = P.wing ? P.wing.rootZ + P.wing.rootChord + (P.wing.sweep || 0) * 0.3 : Infinity;
-  // The fuselage's side by station (a table: the big jets have 25,000 triangles here). Aft of the wing
-  // the stubs a tailplane sits on are the body too.
-  const sideAt = Array.from({ length: 64 }, (_, i) => {
-    const z = hull.zMin + ((hull.zMax - hull.zMin) * i) / 63;
-    return Math.max(1.3 * hull.section(z).w, (z > aft ? 1.25 : 0.75) * W) + 0.2;
-  });
+  const sideOf = bodySide(P);
+  const cut = new Cutter(g);
   for (let t = 0; t < idx.count; t += 3) {
     const v = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
     const z = (p.getZ(v[0]) + p.getZ(v[1]) + p.getZ(v[2])) / 3;
     const x = p.getX(v[0]) + p.getX(v[1]) + p.getX(v[2]);
-    const side = sideAt[Math.max(0, Math.min(63, Math.round(((z - hull.zMin) / (hull.zMax - hull.zMin)) * 63)))];
-    if (z > hull.zMin - 1 && z < hull.zMax + 3 && v.every((i) => Math.abs(p.getX(i)) < side)) sides[x < 0 ? 0 : 1].push(...v);
+    const side = sideOf(z);
+    const inZ = z > hull.zMin - 1 && z < hull.zMax + 3;
+    const inboard = v.filter((i) => Math.abs(p.getX(i)) < side).length;
+    if (inZ && inboard === 3) sides[x < 0 ? 0 : 1].push(...v);
     else if (eng.some((e) => v.every((i) => Math.hypot(p.getX(i) - e.x, p.getY(i) - e.y) < e.radius * 1.8 && Math.abs(p.getZ(i) - e.z) < e.length * 1.1))) cowl.push(...v);
-    else keep.push(...v);
+    else if (inZ && inboard && (p.getY(v[0]) + p.getY(v[1]) + p.getY(v[2])) / 3 < hull.section(clamp(z, hull.zMin, hull.zMax)).yc) {
+      /*
+       * A big belly-fairing triangle that reaches from under the body out onto the wing: it went to
+       * the wing whole, and a row of them was a saw-tooth of wing paint across the belly (737, 747,
+       * Air Force One, A320 from below). Cut at the body's line: inboard is belly, outboard wing.
+       */
+      const poly = v.map((i) => cut.corner(i));
+      for (const s of [-1, 1]) cut.fan(cutTo(cutTo(poly, 0, 0, s), 0, side * s, -s), sides[s < 0 ? 0 : 1]);
+      cut.fan(cutTo(poly, 0, side, 1), keep);
+      cut.fan(cutTo(poly, 0, -side, -1), keep);
+    } else keep.push(...v);
   }
+  cut.commit();
   const part = (list, name, uv) => partOf(mesh, list, name, uv);
   const out = { skin: [], cowl: [] };
+  const q = g.attributes.position; // (with the cut's new corners)
   sides.forEach((list, s) => {
     if (!list.length) return;
-    const uv = new Float32Array(p.count * 2);
-    for (const i of new Set(list)) skinUV(P, uv, i, p.getZ(i), p.getY(i), s === 0); // only what these triangles use
+    const uv = new Float32Array(q.count * 2);
+    for (const i of new Set(list)) skinUV(P, uv, i, q.getZ(i), q.getY(i), s === 0); // only what these triangles use
     out.skin.push(part(list, s === 0 ? 'skin_l' : 'skin_r', uv));
   });
   if (cowl.length) out.cowl.push(part(cowl, 'cowl', null));
@@ -285,19 +411,97 @@ function wingUVs(meshes, P) {
   return true;
 }
 
-/** A hole in a download's skin (a spec's `holes`: z0, z1, y0, y1): the game's own hull, a little inside it. */
-function patchHoles(root, P) {
-  for (const [z0, z1, y0, y1] of P.holes || []) {
-    const mid = (z0 + z1) / 2;
-    const [s0, s1] = [P.hull.angleAt(mid, y1), P.hull.angleAt(mid, y0)];
+/**
+ * Holes in a download's skin (a spec's `holes`: boxes z0, z1, y0, y1): the Q400's cabin windows are
+ * cut right through it, and through each the far wall's white inside showed -- with the painted
+ * window row (not where the cut-outs are) the windows read as broken fragments. A liner 2 cm under
+ * the real skin, as wide as the skin is there (read off its own vertices), in the same paint: the
+ * holes vanish and the painted windows are whole. (A patch of the game's own hull 20 cm in, painted
+ * by angle, sat out of step with the paint round it and shifted against it as you moved.)
+ */
+const LINER = { dz: 0.3, dy: 0.08, inset: 0.02 };
+function patchHoles(root, P, skins) {
+  if (!P.holes || !P.holes.length) return;
+  for (const [z0, z1, y0, y1] of P.holes) {
+    const nz = Math.max(1, Math.ceil((z1 - z0) / LINER.dz));
+    const ny = Math.max(1, Math.ceil((y1 - y0) / LINER.dy));
     for (const side of [1, -1]) {
       const left = side < 0;
-      const g = skinPatch(P.hull, [[z0, s0], [z1, s0], [z1, s1], [z0, s1]], side, -0.2, 6, 4, (z, s) => {
-        const v = 1 - s / Math.PI;
-        return [P.along(z), left ? 0.5 + 0.5 * v : 0.5 * v];
-      });
+      // The skin's half-width at each grid point: where a line out from the axis meets its triangles
+      // (the outermost; seen side-on, in (z, y)). In a hole: the nearest station's at that height.
+      const wide = new Float32Array((nz + 1) * (ny + 1)).fill(-1);
+      const [sz, sy] = [(z1 - z0) / nz, (y1 - y0) / ny];
+      for (const [o] of skins) {
+        const q = o.geometry.attributes.position;
+        const idx = o.geometry.index;
+        const n = idx ? idx.count : q.count;
+        for (let t = 0; t + 2 < n; t += 3) {
+          const [i, j, k] = idx ? [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)] : [t, t + 1, t + 2];
+          const [xa, xb, xc] = [q.getX(i) * side, q.getX(j) * side, q.getX(k) * side];
+          if (xa <= 0 && xb <= 0 && xc <= 0) continue;
+          const [za, zb, zc, ya, yb, yc] = [q.getZ(i), q.getZ(j), q.getZ(k), q.getY(i), q.getY(j), q.getY(k)];
+          const d = (zb - za) * (yc - ya) - (zc - za) * (yb - ya);
+          if (Math.abs(d) < 1e-9) continue;
+          const [a0, a1] = [Math.max(0, Math.ceil((Math.min(za, zb, zc) - z0) / sz)), Math.min(nz, Math.floor((Math.max(za, zb, zc) - z0) / sz))];
+          const [b0, b1] = [Math.max(0, Math.ceil((Math.min(ya, yb, yc) - y0) / sy)), Math.min(ny, Math.floor((Math.max(ya, yb, yc) - y0) / sy))];
+          for (let ga = a0; ga <= a1; ga++) {
+            for (let gb = b0; gb <= b1; gb++) {
+              const [pz, py] = [z0 + ga * sz, y0 + gb * sy];
+              const u = ((pz - za) * (yc - ya) - (zc - za) * (py - ya)) / d;
+              const v = ((zb - za) * (py - ya) - (pz - za) * (yb - ya)) / d;
+              if (u < -1e-4 || v < -1e-4 || u + v > 1 + 1e-4) continue;
+              const x = xa + (xb - xa) * u + (xc - xa) * v;
+              const g = ga * (ny + 1) + gb;
+              if (x > wide[g]) wide[g] = x;
+            }
+          }
+        }
+      }
+      for (let gb = 0; gb <= ny; gb++) {
+        for (let ga = 0; ga <= nz; ga++) {
+          if (wide[ga * (ny + 1) + gb] > 0) continue;
+          for (let r = 1; r <= nz; r++) {
+            const near = [ga - r, ga + r].filter((c) => c >= 0 && c <= nz).map((c) => wide[c * (ny + 1) + gb]).filter((x) => x > 0);
+            if (near.length) {
+              wide[ga * (ny + 1) + gb] = -2 - Math.min(...near) + 0.01 * r; // (marked: a hole's, read below; the hull may taper)
+              break;
+            }
+          }
+        }
+      }
+      for (let g = 0; g < wide.length; g++) if (wide[g] < -1.5) wide[g] = -2 - wide[g];
+      // A point no vertex came near: the procedural hull there, for want of better.
+      const pos = [];
+      const uvs = [];
+      const uv2 = new Float32Array(2);
+      for (let a = 0; a <= nz; a++) {
+        const z = z0 + ((z1 - z0) * a) / nz;
+        for (let b = 0; b <= ny; b++) {
+          const y = y0 + ((y1 - y0) * b) / ny;
+          let x = wide[a * (ny + 1) + b];
+          if (!(x > 0)) x = Math.abs(P.hull.point(clamp(z, P.hull.zMin, P.hull.zMax), side * P.hull.angleAt(clamp(z, P.hull.zMin, P.hull.zMax), y)).x);
+          pos.push(side * Math.max(0, x - LINER.inset), y, z);
+          skinUV(P, uv2, 0, z, y, left);
+          uvs.push(uv2[0], uv2[1]);
+        }
+      }
+      const index = [];
+      for (let a = 0; a < nz; a++) {
+        for (let b = 0; b < ny; b++) {
+          const [p00, p01, p10, p11] = [a * (ny + 1) + b, a * (ny + 1) + b + 1, (a + 1) * (ny + 1) + b, (a + 1) * (ny + 1) + b + 1];
+          // Facing out: +z then +y is a right-handed turn about -x on the right side, +x on the left.
+          if (side > 0) index.push(p00, p01, p10, p10, p01, p11);
+          else index.push(p00, p10, p01, p10, p11, p01);
+        }
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+      g.setIndex(index);
+      g.computeVertexNormals();
       const m = new THREE.Mesh(g);
       m.name = left ? 'skin_l' : 'skin_r';
+      m.userData.liner = true;
       root.add(m);
     }
   }
@@ -312,13 +516,19 @@ export function realUVs(root, P) {
     if (role === 'skin_l' || role === 'skin_r') by.skin.push([o, role === 'skin_l']);
     else if (by[role]) by[role].push(o);
   });
+  for (const [o] of by.skin) {
+    const off = skinOffWing(o, P);
+    if (off) {
+      root.add(off);
+      by.wing.push(off);
+    }
+  }
   for (const [o, left] of by.skin) {
     const p = o.geometry.attributes.position;
     const uv = new Float32Array(p.count * 2);
     for (let i = 0; i < p.count; i++) skinUV(P, uv, i, p.getZ(i), p.getY(i), left);
     o.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   }
-  patchHoles(root, P);
   for (const o of by.cowl) {
     const stray = wingOffCowl(o, P);
     if (stray) {
@@ -330,7 +540,9 @@ export function realUVs(root, P) {
     const got = sortScraps(o, P);
     for (const m of [...got.skin, ...got.cowl]) root.add(m);
     by.cowl.push(...got.cowl);
+    by.skin.push(...got.skin.map((m) => [m, m.name === 'skin_l']));
   }
+  patchHoles(root, P, by.skin);
   return { fin: by.fin.length ? finUVs(by.fin, P) : false, cowl: cowlUVs(by.cowl, P), wing: wingUVs(by.wing, P) };
 }
 
@@ -342,6 +554,18 @@ export function realUVs(root, P) {
  * body, reading left to right from each side; v by height. Cached on the
  * template: `tpl.patches`. Null if the hull has nothing there.
  */
+/** A polygon of [x, y, z, ...] corners cut by a plane: what lies on side `s` of coordinate `k` = `lim`. */
+function cutTo(poly, k, lim, s) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const [a, b] = [poly[i], poly[(i + 1) % poly.length]];
+    const [da, db] = [(a[k] - lim) * s, (b[k] - lim) * s];
+    if (da >= 0) out.push(a);
+    if (da >= 0 !== db >= 0) out.push(a.map((v, j) => v + ((b[j] - v) * da) / (da - db)));
+  }
+  return out;
+}
+
 export function decalPatch(tpl, d) {
   const cache = (tpl.patches = tpl.patches || new Map());
   const key = [d.z, d.y, d.w, d.h].map((n) => n.toFixed(3)).join();
@@ -371,16 +595,24 @@ export function decalPatch(tpl, d) {
       // Wound outward whatever the file did: its faces are not all one way round.
       const nx = (y1 - y0) * (z2 - z0) - (z1 - z0) * (y2 - y0);
       if (nx * side < 0) [b, c] = [c, b];
-      for (const i of [a, b, c]) {
-        const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+      const tri = [a, b, c].map((i) => {
         const q = g.attributes.normal;
         const [ox, oy, oz] = q ? [q.getX(i), q.getY(i), q.getZ(i)] : [side, 0, 0];
         const flip = ox * side < 0 ? -1 : 1;
-        // Out along the skin's own normal: 5 cm, over a door's top frame where the name crosses one.
-        out.p.push(x + ox * flip * 0.05, y + oy * flip * 0.05, z + oz * flip * 0.05);
-        const u = (z - zA) / d.w;
-        out.uv.push(side > 0 ? 1 - u : u, (y - yA) / d.h);
-        out.n.push(ox * flip, oy * flip, oz * flip);
+        return [pos.getX(i), pos.getY(i), pos.getZ(i), ox * flip, oy * flip, oz * flip];
+      });
+      // Cut to the decal's own rectangle. A hull triangle that only overlaps it used to go in whole,
+      // its corners past the canvas's edge, and the edge texels smeared across it: a grey ghost of the
+      // letters above and below the name (worst on the long thin title of the President's 747).
+      const poly = cutTo(cutTo(cutTo(cutTo(tri, 2, zA, 1), 2, zB, -1), 1, yA, 1), 1, yB, -1);
+      for (let k = 1; k + 1 < poly.length; k++) {
+        for (const [x, y, z, ox, oy, oz] of [poly[0], poly[k], poly[k + 1]]) {
+          // Out along the skin's own normal: 5 cm, over a door's top frame where the name crosses one.
+          out.p.push(x + ox * 0.05, y + oy * 0.05, z + oz * 0.05);
+          const u = (z - zA) / d.w;
+          out.uv.push(side > 0 ? 1 - u : u, (y - yA) / d.h);
+          out.n.push(ox, oy, oz);
+        }
       }
     }
   });

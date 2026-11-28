@@ -802,7 +802,11 @@ for (const id of [...JETS, ...AIRLINERS, ...HELIS].filter((i) => !ONLY || ONLY.i
     const shell = ud.shell;
     const chin = shell.openings.find((o) => o.from === 'chinTop' || /chin/i.test(o.name || ''));
     const tandem = !!(ud.character && ud.character.tandem);
-    ok(`${id}: the room is cut from the machine's own hull`, ud.glazing.source === 'hull' && shell.openings.length >= (tandem ? 2 : 4), `${ud.glazing.source}, ${shell.openings.length} openings`);
+    // (The Black Hawk and the Chinook wear a real skin with a flat-panel flight deck: their room is that deck, heli.js deckGlazing.)
+    const deck = id === 'uh60' || id === 'ch47';
+    // (...and the Apache's back seat its own framed canopy round the eye, heli.js tandemGlazing: the hull's bubble curved away overhead.)
+    const want = deck ? 'deck' : id === 'ah64' ? 'canopy' : 'hull';
+    ok(`${id}: the room is cut from ${{ deck: 'a flat-panel deck round the eye', canopy: 'a framed canopy round the eye', hull: "the machine's own hull" }[want]}`, ud.glazing.source === want && shell.openings.length >= (tandem ? 2 : 4), `${ud.glazing.source}, ${shell.openings.length} openings`);
     ok(`${id}: ${tandem ? 'one seat a row (tandem)' : 'two seats side by side'}`, meshesOf(cockpit).filter((m) => /anti-torque pedal/.test(m.name)).length === (tandem ? 2 : 4) || meshesOf(cockpit).some((m) => m.isSkinnedMesh));
     // Straight ahead is the outside, and the screens are in sight: the
     // Apache's pilot once looked into the roof strip of his canopy, with his

@@ -431,6 +431,17 @@ function isPlain(m) {
  * on an aeroplane nobody measured by hand.
  */
 export function bakeModel(root) {
+  const b = bakeOf(root);
+  // The 747 (real-models.js `all`) is parked in its real skin: measured as ever, drawn from the skin.
+  const skin = root.userData && root.userData.realSkin;
+  if (skin && skin.visible && skin.userData.bakeReal) {
+    disposeBake(b);
+    b.parts = bakeOf(root, true).parts;
+  }
+  return b;
+}
+
+function bakeOf(root, real) {
   /*
    * In the model's frame but at its own scale. The factories build at unit
    * size and scale the root group by the type's `shape.scale`, so baking
@@ -456,6 +467,7 @@ export function bakeModel(root) {
   const inst = new THREE.Matrix4();
 
   const visible = (o) => {
+    if (real) return o.layers.isEnabled(0) && visibleUp(o);
     for (let p = o; p && p !== root; p = p.parent) {
       if (!p.visible) return false;
       // REAL MODELS (aircraft/real-models.js): a downloaded skin is left out. Its
@@ -465,6 +477,10 @@ export function bakeModel(root) {
       // what the doors and the stands are measured from, as before.
       if (p.userData && typeof p.userData.realModel === 'string') return false;
     }
+    return true;
+  };
+  const visibleUp = (p) => {
+    for (; p && p !== root; p = p.parent) if (!p.visible) return false;
     return true;
   };
   const push = (geo, matrix, material, start, count) => {
@@ -511,7 +527,7 @@ export function bakeModel(root) {
           if (mat && mat.visible !== false) push(o.geometry, tmp, mat, gr.start, gr.count);
         }
       } else if (mats[0] && mats[0].visible !== false) {
-        push(o.geometry, tmp, mats[0]);
+        push(o.geometry, tmp, (real && o.userData.bake) || mats[0]);
       }
     }
   });
@@ -585,12 +601,26 @@ export function bakeModel(root) {
    */
   let maxHW = 0;
   let yc = 0;
-  for (const s of sec) {
-    if (s.n && s.hw > maxHW) {
-      maxHW = s.hw;
-      yc = s.yc;
+  /*
+   * ...measured ahead of the wing. "A tenth of the span either side" (above)
+   * is 9 m on an A380, so at the wing's stations the widest vertex is wing,
+   * not body: the A380 measured 8.0 m half-width against a 3.55 m fuselage,
+   * and the jet bridge, the stairs and the catering truck all stopped that
+   * far off the skin. Between 5% and 22% of the length there is only body
+   * (a high-wing four-seater's leading edge is at 23%), and by 22% an
+   * airliner's nose has reached full width.
+   */
+  const widest = (lo, hi) => {
+    for (let i = Math.floor(bins * lo); i < Math.ceil(bins * hi); i++) {
+      const s = sec[i];
+      if (s.n && s.hw > maxHW) {
+        maxHW = s.hw;
+        yc = s.yc;
+      }
     }
-  }
+  };
+  widest(0.05, 0.22);
+  if (!maxHW) widest(0, 1);
   let first = -1;
   let last = -1;
   for (let i = 0; i < bins; i++) {

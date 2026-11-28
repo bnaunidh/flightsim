@@ -15,7 +15,7 @@
 import * as THREE from '../../vendor/three.module.js';
 import { Batch } from '../../world/airport-kit.js';
 import { DOOR, ENTRANCE_DOORS, ENTRANCES_U } from '../life/doors.js';
-import { UP, FLOOR, CEIL, CEIL_LOW, STAIR_LEN, rectLess, spans } from './plan.js';
+import { JET, UP, FLOOR, CEIL, CEIL_LOW, STAIR_LEN, rectLess, spans } from './plan.js';
 import { BRANDS, passengerAirlines } from './atlas.js';
 import { dressInside, dressOutside } from './dress.js';
 
@@ -235,7 +235,10 @@ function shell(R) {
   /* ---- the apron wall ---- */
   const gaps = (list) => list.map((d) => ({ a: d.u - d.hw - 0.2, b: d.u + d.hw + 0.2 }));
   const air = gaps(P.air);
-  for (const [a, c] of spans(cu0, cu1, air)) R.box(a, c, 0, 0.32, 0, UP + 0.4, WHITE_WALL);
+  // (The sill under the glass stops at each jet bridge's door: plan.js JET.)
+  const jet = P.jets.map((u) => ({ a: u - JET.hw, b: u + JET.hw }));
+  for (const [a, c] of spans(cu0, cu1, [...air, ...jet])) R.box(a, c, 0, 0.32, 0, UP + 0.4, WHITE_WALL);
+  for (const g of jet) R.box(g.a, g.b, 0, 0.32, 0, UP + 0.04, WHITE_WALL);
   for (const g of air) R.box(g.a, g.b, 0, 0.32, DOOR.air.h + 0.1, UP + 0.4, WHITE_WALL);
   const glass = (b, facing, y0) => {
     _c.set(0xa8cfe2);
@@ -256,7 +259,9 @@ function shell(R) {
   // Mullions every bay, a thinner one on the half-bay, a transom and a head.
   for (let u = cu0; u <= cu1; u += 1.5) {
     const heavy = Math.round((u - cu0) / 1.5) % 4 === 0;
-    R.box(u - (heavy ? 0.07 : 0.03), u + (heavy ? 0.07 : 0.03), 0.04, heavy ? 0.28 : 0.18, UP + 0.4, CEIL, heavy ? STEEL : 0xa3aab1);
+    // None stands in a jet bridge's doorway: it starts over the portal there.
+    const y0 = P.jets.some((c) => Math.abs(c - u) < JET.out) ? UP + JET.top : UP + 0.4;
+    R.box(u - (heavy ? 0.07 : 0.03), u + (heavy ? 0.07 : 0.03), 0.04, heavy ? 0.28 : 0.18, y0, CEIL, heavy ? STEEL : 0xa3aab1);
   }
   R.box(cu0, cu1, 0.04, 0.2, UP + 3.0, UP + 3.07, STEEL);
   R.box(cu0, cu1, 0.04, 0.34, CEIL - 0.3, CEIL, DARK);
@@ -363,18 +368,60 @@ function hall(R) {
   /* ---- security ---- */
   const S = P.sec;
   const c0 = (P.secGap.a + P.secGap.b) / 2;
+  /*
+   * Each lane: a roller table in, the X-ray machine through the wall, a
+   * roller table out, trays on both, and the walk-through arch beside it.
+   * (They were five white boxes: "make sure models arent shit".) Drawn inside
+   * the plan's solids for them, which have not moved.
+   */
+  const table = (c, b0, b1) => {
+    // Legs, a frame, the rollers between two rails.
+    for (const b of [b0 + 0.08, b1 - 0.14]) for (const s of [-1, 1]) R.box(c + s * 0.5 - 0.04, c + s * 0.5 + 0.04, b, b + 0.06, 0, 0.72, 0x6d747c);
+    R.box(c - 0.55, c + 0.55, b0, b1, 0.3, 0.34, 0x8c939b);
+    R.box(c - 0.55, c + 0.55, b0, b1, 0.72, 0.8, 0x9aa1a8);
+    R.box(c - 0.47, c + 0.47, b0, b1, 0.8, 0.85, 0x2b2f35, 1);
+    for (const s of [-1, 1]) R.box(c + s * 0.51 - 0.04, c + s * 0.51 + 0.04, b0, b1, 0.8, 0.9, 0xb9bfc5);
+  };
+  const tray = (c, b, hex = 0x7d8894) => {
+    R.box(c - 0.3, c + 0.3, b, b + 0.52, 0.85, 0.97, hex);
+    R.box(c - 0.26, c + 0.26, b + 0.04, b + 0.48, 0.97, 0.975, 0x4a525c, 1);
+  };
   for (const l of S.lanes) {
     const c = l.u;
-    R.box(c - 0.55, c + 0.55, B + 0.2, B + 2.4, 0, 0.82, 0xd7dadc);
-    R.box(c - 0.45, c + 0.45, B + 0.2, B + 2.4, 0.82, 0.88, 0x25282c);
-    R.box(c - 0.6, c + 0.6, B - 1.7, B + 0.2, 0, 1.75, 0xc7ccd0);
-    R.box(c - 0.45, c + 0.45, B - 1.72, B + 0.22, 0.75, 1.18, 0x101215);
-    R.box(c - 0.55, c + 0.55, B - 4.6, B - 1.7, 0, 0.82, 0xd7dadc);
-    R.box(c - 0.45, c + 0.45, B - 4.6, B - 1.7, 0.82, 0.88, 0x25282c);
-    // The walk-through frame.
-    R.box(c + 0.95, c + 1.1, B - 2.8, B - 2.2, 0, 2.3, 0xeceef0);
-    R.box(c + 2.85, c + 3.0, B - 2.8, B - 2.2, 0, 2.3, 0xeceef0);
-    R.box(c + 0.95, c + 3.0, B - 2.8, B - 2.2, 2.3, 2.5, 0xeceef0);
+    table(c, B + 0.2, B + 2.4);
+    table(c, B - 4.6, B - 1.7);
+    tray(c, B + 0.5 + (l.id % 2) * 0.5);
+    if (l.id % 2) tray(c, B + 1.7);
+    tray(c, B - 2.6 - (l.id % 3) * 0.5, l.id % 2 ? 0x7d8894 : 0x6a7786);
+    // Stacked trays at the far end, for the next lot.
+    for (let k = 0; k < 3; k++) R.box(c - 0.3, c + 0.3, B - 4.55, B - 4.03, 0.85 + k * 0.07, 0.9 + k * 0.07, k % 2 ? 0x6a7786 : 0x7d8894);
+    // The machine: a plinth, a blue-grey hood with a pale band, a dark mouth each end with its lead curtain.
+    R.box(c - 0.6, c + 0.6, B - 1.7, B + 0.2, 0, 0.72, 0x4b5562);
+    R.box(c - 0.64, c + 0.64, B - 1.72, B + 0.22, 0.72, 1.62, 0x5d6f84);
+    R.box(c - 0.66, c + 0.66, B - 1.74, B + 0.24, 1.5, 1.58, 0xe3e7ea, 1);
+    R.box(c - 0.66, c + 0.66, B - 1.74, B + 0.24, 0.72, 0.78, 0x2b2f35, 1);
+    for (const [b0, b1] of [[B + 0.22, B + 0.245], [B - 1.745, B - 1.72]]) {
+      R.box(c - 0.47, c + 0.47, b0, b1, 0.85, 1.3, 0x0f1114, 1);
+      for (let k = 0; k < 6; k++) R.box(c - 0.45 + k * 0.155, c - 0.45 + k * 0.155 + 0.13, b0 - 0.005, b1 + 0.005, 0.9, 1.3, k % 2 ? 0x23272c : 0x2c3137, 1);
+    }
+    // The screener's display on its side, and a small steady lamp on top: nothing here blinks.
+    R.box(c - 0.74, c - 0.64, B - 1.35, B - 0.65, 1.05, 1.5, 0x15181b);
+    R.box(c - 0.745, c - 0.74, B - 1.3, B - 0.7, 1.09, 1.46, 0x6fb7d6, 1);
+    R.box(c - 0.08, c + 0.08, B - 0.85, B - 0.69, 1.62, 1.7, 0x39c46a, 1);
+    // The walk-through arch: charcoal, a pale face inside each post, a lit bar across the head, a mat to stand on.
+    for (const u of [c + 0.95, c + 2.85]) {
+      R.box(u, u + 0.15, B - 2.8, B - 2.2, 0, 2.3, 0x3b4450);
+      R.box(u + (u < c + 2 ? 0.15 : -0.012), u + (u < c + 2 ? 0.162 : 0), B - 2.72, B - 2.28, 0.25, 2.15, 0xcfd6dc, 1);
+    }
+    R.box(c + 0.95, c + 3.0, B - 2.8, B - 2.2, 2.3, 2.52, 0x3b4450);
+    R.box(c + 1.5, c + 2.45, B - 2.19, B - 2.18, 2.36, 2.46, 0x39c46a, 1);
+    R.flat(c + 1.1, c + 2.85, B - 3.3, B - 1.7, FLOOR + 0.008, 0x3a3f46, 2.4, R.fit);
+    // The queue: a roped lane up to each arch.
+    for (const u of [c + 0.86, c + 3.09]) {
+      for (const k of [0, 1, 2]) R.box(u - 0.04, u + 0.04, B + 0.7 + k * 1.15 - 0.04, B + 0.7 + k * 1.15 + 0.04, 0, 0.98, STEEL);
+      for (const k of [0, 1, 2]) R.box(u - 0.14, u + 0.14, B + 0.7 + k * 1.15 - 0.14, B + 0.7 + k * 1.15 + 0.14, 0, 0.03, 0x3a3f46, 1);
+      R.box(u - 0.015, u + 0.015, B + 0.7, B + 3.0, 0.88, 0.94, 0x2d4f7f);
+    }
   }
   R.panel(c0, B + 0.17, 'b+', 7.2, 3.3, 4.2, A.rect('sign:security'));
   for (const p of P.passages) {
@@ -432,8 +479,31 @@ function gate(R, g) {
   R.box(g.desk.u - 1.2, g.desk.u + 1.2, 0.55, 1.45, y, y + 1.08, 0xdfe2e4);
   R.box(g.desk.u - 1.26, g.desk.u + 1.26, 0.5, 1.5, y + 1.08, y + 1.13, WOOD);
   R.box(g.desk.u - 0.3, g.desk.u + 0.3, 1.0, 1.06, y + 1.13, y + 1.45, 0x20252b);
-  // The way onto the bridge: a steel portal at the glass.
   const c = g.link;
+  if (g.jet) {
+    /*
+     * The door onto the jet bridge: a portal standing into the room (its
+     * leaves slide, interior.js), the gate's number over it, and the
+     * boarding-pass reader on a post beside it.
+     */
+    const top = y + JET.top - FLOOR;
+    for (const s of [-1, 1]) {
+      R.box(Math.min(c + s * JET.hw, c + s * JET.out), Math.max(c + s * JET.hw, c + s * JET.out), JET.b0 - 0.02, JET.b1, y, top, 0xe9ecee);
+      R.box(c + s * JET.hw - 0.05, c + s * JET.hw + 0.05, JET.b0 - 0.02, JET.b1 + 0.02, y, y + JET.h, STEEL);
+    }
+    R.box(c - JET.hw, c + JET.hw, JET.b0 - 0.02, JET.b1, y + JET.h - FLOOR, top, 0xe9ecee);
+    R.box(c - JET.out - 0.04, c + JET.out + 0.04, JET.b0 - 0.02, JET.b1 + 0.03, top, top + 0.1, STEEL);
+    R.box(c - JET.hw, c + JET.hw, JET.b0 - 0.02, JET.b1 + 0.02, y + JET.h - FLOOR - 0.06, y + JET.h - FLOOR, STEEL);
+    R.panel(c, JET.b1, 'b+', 1.5, y + 2.42, y + 2.94, A.rect(`gate:${g.number}`), 0xffffff, R.fit, 0.012);
+    // A steel threshold, and the reader: a slim post, a dark head, a green slot to show the pass to.
+    R.flat(c - JET.hw, c + JET.hw, 0, 0.5, y + 0.012, 0x8a9199, 2.4, R.fit, false, 0.9);
+    const ru = c - JET.out + 0.3;
+    R.box(ru - 0.07, ru + 0.07, 0.7, 0.84, y, y + 0.98, 0x555c64);
+    R.box(ru - 0.17, ru + 0.17, 0.62, 0.92, y + 0.98, y + 1.16, 0x20252b);
+    R.box(ru - 0.1, ru + 0.1, 0.68, 0.86, y + 1.16, y + 1.175, 0x39c46a, 1);
+    return;
+  }
+  // No bridge here: a steel portal at the glass, and the way down to the apron beside it.
   R.box(c - 1.5, c + 1.5, 0.05, 0.36, y + 2.5, y + 3.0, STEEL);
   for (const s of [-1, 1]) R.box(c + s * 1.5 - 0.1, c + s * 1.5 + 0.1, 0.05, 0.36, y, y + 2.5, STEEL);
   R.box(c - 1.4, c + 1.4, 0.2, 0.26, y, y + 2.5, 0x3a4652);

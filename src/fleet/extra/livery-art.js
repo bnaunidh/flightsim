@@ -377,7 +377,7 @@ const edge = (line, off, half) => line.map(([s, t]) => [s, t + off, half]);
  */
 /** Abyssinia's hillside: a ribbon out of the belly behind the wing, broadening up the aft body to the fin. */
 const HIGHLAND = [[0.4, 0.14, 0], [0.56, 0.2, 0.03], [0.72, 0.36, 0.07], [0.86, 0.68, 0.1], [0.98, 1.12, 0.12]];
-/** FlexShip's line between the white and the graphite: level to the wing, lifting behind it. */
+/** Swiftline's line between the white and the graphite: level to the wing, lifting behind it. */
 const FLEX_LINE = [[-0.02, 0.34], [0.3, 0.34], [0.6, 0.36], [0.8, 0.5], [0.92, 0.74], [1.02, 1.1]];
 
 export const LIVERY_ART = {
@@ -458,11 +458,11 @@ export const LIVERY_ART = {
   // White over a navy belly that lifts to the tail; the red stays on the fin, as the real one keeps it.
   riverdelta: {
     body: [
-      ['under', '#003a70', LINE.lift],
+      ['under', '#0b3566', LINE.lift],
     ],
     fin: {},
     regInk: '#1f272e',
-    winglet: '#c8102e',
+    winglet: '#c21f33',
   },
   // Almost nothing, as the grandest do: white, a thin gold line up to the fin, a very big serif name.
   desertpearl: {
@@ -471,7 +471,7 @@ export const LIVERY_ART = {
       ['rib', '#c8a24a', [[0.6, 0.23, 0], [0.76, 0.4, 0.007], [0.88, 0.68, 0.012], [0.95, 1.05, 0.014]]],
     ],
     fin: { ops: [['rib', '#c8a24a', [[-0.3, 0.0, 0.012], [0.5, 0.03, 0.012], [1.2, 0.2, 0.012]]]] },
-    winglet: '#d71920',
+    winglet: '#c4202b',
   },
   // A sand belly, and the fin's lattice breaking up as it runs forward along the aft body.
   sandline: {
@@ -507,47 +507,47 @@ export const LIVERY_ART = {
     regInk: '#f5f7f6',
     winglet: '#8fc31f',
   },
-  // Brown under, white over, and a gold band that widens all the way to the fin.
+  // Walnut under, white over, and an amber band that widens all the way to the fin.
   parcelbrown: {
     freighter: true,
     body: [
-      ['under', '#351c15', LINE.lift],
-      ['rib', '#ffb500', [[0.1, 0.44, 0], [0.4, 0.45, 0.012], [0.68, 0.48, 0.02], [0.84, 0.62, 0.036], [1, 0.9, 0.06]]],
+      ['under', '#4a2f22', LINE.lift],
+      ['rib', '#f0a626', [[0.1, 0.44, 0], [0.4, 0.45, 0.012], [0.68, 0.48, 0.02], [0.84, 0.62, 0.036], [1, 0.9, 0.06]]],
     ],
-    fin: { ops: [['rib', '#ffb500', [[-0.3, 0.0, 0.02], [0.5, 0.04, 0.03], [1.2, 0.14, 0.03]]]] },
-    winglet: '#351c15',
+    fin: { ops: [['rib', '#f0a626', [[-0.3, 0.0, 0.02], [0.5, 0.04, 0.03], [1.2, 0.14, 0.03]]]] },
+    winglet: '#4a2f22',
   },
   // Navy under, a red line along the root of the fin, and the wave alone in the middle of it.
   royalisles: {
     body: [
-      ['under', '#0d2f6b', LINE.lift],
-      ['rib', '#eb2226', edge(LINE.lift, 0.012, 0.009)],
+      ['under', '#13326a', LINE.lift],
+      ['rib', '#d62a31', edge(LINE.lift, 0.012, 0.009)],
     ],
     fin: { ops: [
-      ['rib', '#eb2226', [[-0.3, 0.02, 0.02], [0.4, 0.05, 0.026], [1.2, 0.2, 0.026]]],
+      ['rib', '#d62a31', [[-0.3, 0.02, 0.02], [0.4, 0.05, 0.026], [1.2, 0.2, 0.026]]],
     ], mark: { k: 0.9 } },
-    winglet: '#eb2226',
+    winglet: '#d62a31',
   },
   // White, and the red of the fin wrapped round the tail cone with one clean curve.
   bosphorus: {
     body: [
       ['under', '#b9bfc5', LINE.low],
-      ['over', '#c70a0c', [[0.67, 1.1], [0.72, 0.84], [0.8, 0.52], [0.9, 0.32], [1.02, 0.24]]],
+      ['over', '#be1622', [[0.67, 1.1], [0.72, 0.84], [0.8, 0.52], [0.9, 0.32], [1.02, 0.24]]],
       ['rib', '#1b1f5c', [[0.68, 1.06, 0.004], [0.725, 0.82, 0.007], [0.805, 0.505, 0.008], [0.905, 0.305, 0.008], [1.02, 0.225, 0.006]]],
     ],
     fin: {},
     regInk: '#f7f8fa',
-    winglet: '#c70a0c',
+    winglet: '#be1622',
   },
   // Pearl grey, the maroon of the fin running down the whole tail in a long S.
   pearlgulf: {
     body: [
       ['under', '#a9adb2', LINE.low],
-      ['over', '#5c0632', [[0.62, 1.1], [0.7, 0.86], [0.76, 0.56], [0.84, 0.32], [0.92, 0.14], [1.02, 0.04]]],
+      ['over', '#66123c', [[0.62, 1.1], [0.7, 0.86], [0.76, 0.56], [0.84, 0.32], [0.92, 0.14], [1.02, 0.04]]],
     ],
     fin: {},
     regInk: '#d4d6d9',
-    winglet: '#5c0632',
+    winglet: '#66123c',
   },
   // Plain white with a grey belly, every bit of red kept for the fin: the real one's whole idea.
   risingcrane: {
@@ -556,7 +556,7 @@ export const LIVERY_ART = {
     ],
     fin: {},
     regInk: '#1a1a1a',
-    winglet: '#b60005',
+    winglet: '#b3121c',
   },
   // Yellow all over, a shade deeper under the belly line, and the name as loud as it will go.
   spit: {

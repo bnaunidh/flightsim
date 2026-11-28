@@ -1255,6 +1255,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Sennen Cove Pad', x: -6020, z: 2270, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 420,
       coastTreeHeight: 9,
@@ -1368,6 +1369,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'The Skerries Pad', x: 4820, z: -3530, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 120,
       coastTreeHeight: 6,
@@ -1469,6 +1471,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Longbank Sands Pad', x: -470, z: -5330, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 260,
       coastTreeHeight: 7,
@@ -1595,6 +1598,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Cobb Rock Pad', x: -470, z: -150, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 800, coastTreeHeight: 11,
       hillTrees: 420, hillTreeHeight: 13,
@@ -1734,6 +1738,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Cape Vessel Pad', x: -420, z: -150, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 640, coastTreeHeight: 10,
       hillTrees: 520, hillTreeHeight: 14,
@@ -1845,6 +1850,7 @@ export const MAPS = [
       ],
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Cullen Sands Pad', x: -460, z: -150, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 560, coastTreeHeight: 10,
       hillTrees: 300, hillTreeHeight: 12,
@@ -2262,7 +2268,7 @@ export const MAPS = [
         { id: 'echo', name: 'Ironhead Echo', x: 3400, z: 3600, kind: 'deck', elev: 27, r: 12 },
         { id: 'foxtrot', name: 'Ironhead Foxtrot', x: -1400, z: 4400, kind: 'deck', elev: 19, r: 11 },
         { id: 'flotel', name: 'Deep Flotel', x: -5000, z: -1200, kind: 'deck', elev: 32, r: 13 },
-        { id: 'skerry', name: 'Sheer Skerry Light', x: -3502, z: 2622, kind: 'stack', r: 9 },
+        { id: 'skerry', name: 'Sheer Skerry Light', x: -3476, z: 2626, kind: 'stack', r: 9 },
         { id: 'field', name: 'Ironhead Shore Base', x: -520, z: -150, kind: 'ground', r: 11 },
       ],
     },
@@ -2398,6 +2404,7 @@ export const MAPS = [
       reef: { islands: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], colour: 3727554, width: 0.42, bright: 0.75 },
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Sable Archipelago Pad', x: 4256, z: -3539, kind: 'ground', r: 11 }],
       flora: 'tropical',
       coastTrees: 640,
       coastTreeHeight: 10,
@@ -2647,6 +2654,7 @@ export const MAPS = [
       nightSky: 10466516,
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Fenwick Pad', x: -249, z: 1913, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 500,
       coastTreeHeight: 10,
@@ -2805,6 +2813,7 @@ export const MAPS = [
     },
     features: { reef: { islands: [0], colour: 5230784, width: 0.18 } },
     scenery: {
+      pads: [{ id: 'field', name: 'Cormorant Coast Pad', x: -1148, z: 367, kind: 'ground', r: 11 }],
       flora: 'tropical',
       coastTrees: 650,
       coastTreeHeight: 10,
@@ -2939,6 +2948,7 @@ export const MAPS = [
     },
     features: { reef: { islands: [2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13, 14], colour: 7055496, width: 0.3, bright: 0.55 } },
     scenery: {
+      pads: [{ id: 'field', name: 'Brackwater Delta Pad', x: 1465, z: -2451, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 480,
       coastTreeHeight: 7,
@@ -3144,6 +3154,7 @@ export const MAPS = [
     },
     features: { reef: { islands: [0, 1], colour: 5753264, width: 0.3 } },
     scenery: {
+      pads: [{ id: 'field', name: 'Cutter Bay Pad', x: 2007, z: 3477, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 500,
       coastTreeHeight: 10,
@@ -3253,7 +3264,7 @@ export const MAPS = [
       boats: 0,
       pads: [
         { id: 'hospital', name: 'Corrie Rescue Station', x: 0, z: -5380, kind: 'ground', r: 12 },
-        { id: 'field', name: 'Sentinel Strip', x: -520, z: -150, kind: 'ground', r: 11 },
+        { id: 'field', name: 'Sentinel Strip', x: -520, z: -150, kind: 'stack', r: 11 },
         { id: 'ridge', name: 'Anvil Shelf', x: 1070, z: -4580, kind: 'ground', r: 9 },
       ],
     },
@@ -3397,6 +3408,7 @@ export const MAPS = [
     },
     features: { reef: { islands: [0, 1], colour: 5234888, width: 0.3, bright: 0.75 } },
     scenery: {
+      pads: [{ id: 'field', name: 'Coral Lagoon Pad', x: 2341, z: 2078, kind: 'ground', r: 11 }],
       flora: 'tropical',
       coastTrees: 480,
       coastTreeHeight: 9,
@@ -3462,7 +3474,7 @@ export const MAPS = [
     scenery: {
       flora: 'temperate',
       pads: [
-        { id: 'field', name: 'Meridian Field Pad', x: -520, z: -150, kind: 'ground', r: 11 },
+        { id: 'field', name: 'Meridian Field Pad', x: 359, z: -1291, kind: 'ground', r: 11 },
         { id: 'hospital', name: 'Meridian General', x: 900, z: 700, kind: 'roof', above: 24, r: 11 },
         { id: 'plaza', name: 'Founders Plaza', x: 1300, z: 950, kind: 'ground', r: 14 },
         { id: 'rowhouse', name: 'Lowtown Roof', x: 1550, z: 650, kind: 'roof', above: 13, r: 9 },
@@ -3477,7 +3489,7 @@ export const MAPS = [
           r: 11,
         },
         { id: 'tower', name: 'Meridian Spire', x: 1400, z: 1450, kind: 'roof', above: 150, r: 16 },
-        { id: 'signal', name: 'Signal Point', x: 4450, z: -2200, kind: 'stack', r: 9 },
+        { id: 'signal', name: 'Signal Point', x: 4424, z: -2206, kind: 'stack', r: 9 },
       ],
       coastTrees: 650,
       coastTreeHeight: 10,
@@ -3572,6 +3584,7 @@ export const MAPS = [
       nightSky: 10467544,
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Saddleback Pass Pad', x: 418, z: -310, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 500,
       coastTreeHeight: 10,
@@ -3645,6 +3658,7 @@ export const MAPS = [
       nightSky: 8164267,
     },
     scenery: {
+      pads: [{ id: 'field', name: 'Squall Head Pad', x: 100, z: -708, kind: 'ground', r: 11 }],
       flora: 'temperate',
       coastTrees: 480,
       coastTreeHeight: 8,

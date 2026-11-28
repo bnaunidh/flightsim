@@ -44,12 +44,66 @@
  * A building that fails is slid along the field until it passes, and dropped
  * — logged in `layout.dropped` — if nowhere does. Nothing is placed on trust.
  *
+ * INTERNATIONAL (owner, 2026-11-27: "intl airports should have lots of
+ * runways"). A hub that is named one — Gateway International, and the World
+ * Map's Haven, Cutter Bay and Gateway Internationals — gets, where the ground
+ * passes the same rules:
+ *   - a PARALLEL RUNWAY on the far side of the main one (PARALLEL.sep metres
+ *     off, the spacing of Los Angeles' south pair), so the main runway is
+ *     09L/27R and the new one 09R/27L (the other way round on a field whose
+ *     apron is to the south). The main runway does not move: same place,
+ *     same length, same objects. Regionals, strips and the air bases are
+ *     laid out exactly as before, and never get one.
+ *   - taxiway B between the two, links B1.. from the main runway to it in
+ *     line with the A connectors and C1.. from it on to the parallel, each
+ *     with a holding position and the runway's red sign;
+ *   - rapid exits E1.. off the main runway to taxiway A, at 30 degrees;
+ *   - a cargo apron with its shed, and a general-aviation apron.
+ * What does not fit is logged in `dropped`, never forced.
+ *
+ * NEW FIELDS (every layout has them; empty where there is nothing):
+ *   runwayList   every runway: [{ id: 'main' | 'r2' | 'p1', idents: ['09L',
+ *                '27R'], name: '09L/27R', cx, cz, length, halfWidth,
+ *                headingDeg, extra }]. `idents[0]` is the end named by
+ *                `headingDeg`. THE place a runway's name comes from: the
+ *                paint, the signs, the radio and the charts all read it
+ *                (runwayName() below for the main runway by direction).
+ *   suffix       ['L', 'R'] the main runway's letters, 09 end then 27 end;
+ *                ['', ''] at a field with no parallel.
+ *   extraRunways the runways this layout added: [{ id, cx, cz, length,
+ *                halfWidth, headingDeg: 90, elev, idents, name }]. Also in
+ *                `runways` (as rectangles carrying `ident`) and, once
+ *                airportLayout() has run, in terrain.js AIRPORT.runways,
+ *                which the landing zones, the traffic's priority rules and
+ *                the carrier's berth already read.
+ *   taxiways     every parallel taxiway, A first: [{ id, rect, u0, u1, w,
+ *                width }]. `taxiway` is still A.
+ *   links        the short taxiways joining runways and taxiway B:
+ *                [{ id: 'B2' | 'C1', u, rect, from, to, hold: { u, w },
+ *                toward: 'main' | 'p1' }]. In `pavement` too (kind 'link',
+ *                with `id`).
+ *   rapidExits   [{ id: 'E1', dir: +1 (off a 09 landing) | -1, ua, ub, w0,
+ *                w1, halfU, poly: [[x, z] x4], line: [[x, z], [x, z]] }]: a
+ *                slanted strip from the runway edge (centre u = ua at w0) to
+ *                taxiway A's edge (ub at w1), halfU wide each way along u.
+ *                NOT in `pavement` (those are rectangles); pavedIn() knows.
+ *   holds        the holding positions of everything above, in the shape
+ *                airport-markings.js gives the connectors': [{ x, z, ax, az,
+ *                nx, nz, half, runway: 'main' | 'p1' | 'r2', on: 'B2' }].
+ *   aprons       the other aprons: [{ id: 'cargo' | 'ga', name, rect, u0,
+ *                u1, w0, w1, stands: [{ id, size, x, z, noseX, noseZ,
+ *                headingDeg, depth, pitch, maxSpan, box }], shed: { rect, H }
+ *                | null }]. Their stands are not in `stands` or `slots`: the
+ *                terminal's stands, bridges and traffic are untouched.
+ *   omitted      the aprons above that found no room ('cargo apron', 'GA
+ *                apron'). A parallel runway that does not fit is in `dropped`.
+ *
  * PURE. No meshes, no THREE. The world builders, parkingSlots() and the node
  * test all read the same object, memoised per map, so what the traffic is told
  * is a stand is exactly what is drawn as one.
  */
 
-import { AIRPORT, MAP, heightAt, flatAt, withoutWorldFlat } from './terrain.js';
+import { AIRPORT, MAP, heightAt, flatAt, withoutWorldFlat, setPavedExtra, setOtherRunways } from './terrain.js';
 import { AIRCRAFT } from '../aircraft/types.js';
 
 /* ------------------------------------------------------------------ */
@@ -107,6 +161,45 @@ const GAP = 6;
  * and are never offered a big jet's gate or taxi start (world/spawns.js).
  */
 export const CODE_F = Object.freeze({ width: 44, objectClear: 51, signClear: 50, infoClear: 66, sweep: 60, turnR: 26, padHalf: 22, padLen: 140 });
+
+/**
+ * The parallel runway of an international field, and what goes with it.
+ *   sep      centreline to centreline. 240 m is a close pair (Los Angeles'
+ *            25L/25R, with its centre taxiway): all Gateway's level ground
+ *            takes, and the World Map's sites are levelled to it
+ *            (tools/worldmap/preview-layout.mjs, parallelSite()).
+ *   share    its length, as a share of the main runway's (to the 100 m)
+ *   twy      taxiway B's centreline, from the main runway's
+ *   exitDeg  a rapid exit's angle to the runway; exitWidth its paving;
+ *   exitIn   how far along the runway from a connector a rapid exit starts
+ *   exitRoll the least landing roll before one is any use
+ */
+export const PARALLEL = Object.freeze({ sep: 240, share: 0.84, minLen: 1500, shoulder: 14, twy: 120, exitDeg: 30, exitWidth: 30, exitIn: 190, exitRoll: 1000 });
+
+/** Is this hub an international airport? One that is named one (a World Map field by its own name). */
+export function isInternational(map = MAP, length = AIRPORT.runway.length) {
+  const d = map && map._departure;
+  return classFor(length) === 'hub' && /International/.test(String((d ? d.name : map && map.name) || ''));
+}
+
+/** How far past the main runway's centreline, on the side away from the apron, an international field needs level ground. */
+export function parallelSite(halfWidth) {
+  return PARALLEL.sep + halfWidth + PARALLEL.shoulder + 26;
+}
+
+/** "09" for 90 degrees, "36" for 0 or 360: the number painted on the runway. */
+export function designatorFor(headingDeg) {
+  const n = Math.round((((headingDeg % 360) + 360) % 360) / 10);
+  return String(n === 0 ? 36 : n).padStart(2, '0');
+}
+
+/** Is (x, z) on this rapid exit (a slanted strip, see the header), `m` metres of margin round it? */
+export function onRapidExit(e, F, x, z, m = 0) {
+  const w = (z - F.cz) * F.side;
+  if (w < e.w0 - m || w > e.w1 + m) return false;
+  const uc = e.ua + ((e.ub - e.ua) * (w - e.w0)) / (e.w1 - e.w0);
+  return Math.abs(x - F.cx - uc) <= e.halfU + m;
+}
 
 /*
  * How far the ground may stray from field elevation under made ground.
@@ -639,6 +732,30 @@ export function landsideLevel(lay) {
 }
 
 /**
+ * A terminal's massing along its length (owner, 2026-11-27: the hub's terminal
+ * was "a km-long plain glass box"). A terminal under LONG metres is one
+ * building. A longer one is a HEAD HOUSE in the middle at full height — the
+ * departures hall, the part that can be walked into (features/terminal/plan.js
+ * fits out HEAD_HALF - 6 m either side of the middle) — and a lower concourse
+ * wing either side, the gates along it, as at any linear terminal (Kansai,
+ * Munich 2). Pure: the home field (world/apron.js) and the World Map's other
+ * fields (worldmap/field-look.js) both draw from it.
+ *   [{ u0, u1, H, head }]  in order along u; `H` the eaves height.
+ */
+export const TERMINAL_LONG = 520;
+export const HEAD_HALF = 198;
+export function terminalParts(u0, u1, H) {
+  if (u1 - u0 < TERMINAL_LONG) return [{ u0, u1, H, head: true }];
+  const mid = (u0 + u1) / 2;
+  const wing = Math.round(H * 0.58);
+  return [
+    { u0, u1: mid - HEAD_HALF, H: wing, head: false },
+    { u0: mid - HEAD_HALF, u1: mid + HEAD_HALF, H, head: true },
+    { u0: mid + HEAD_HALF, u1, H: wing, head: false },
+  ];
+}
+
+/**
  * How often airportLayout() fell through to the slow path. For the node
  * check, which used to time 100,000 calls against 40 ms of wall clock and so
  * failed whenever the machine was busy (148 ms at load average 300, 3 ms idle).
@@ -659,6 +776,13 @@ export function airportLayout() {
     layoutMemoStats.built++;
     memo = withoutWorldFlat(buildLayout);
     memoKey = k;
+    /*
+     * The runways this layout added, where the map's other readers look for
+     * more runways than two (game/landing-zone.js, traffic/priority.js,
+     * world/carrier-berth.js): AIRPORT.runways. Only on a field that has any,
+     * so every other map's airport object is as its map wrote it.
+     */
+    if (memo.extraRunways.length) AIRPORT.runways = memo.extraRunways;
   }
   remember();
   return memo;
@@ -1186,6 +1310,227 @@ function buildLayout() {
     } else dropped.push('fuel farm');
   }
 
+  /* ---- international: the parallel runway, taxiway B, the links, the rapid exits, the other aprons ---- */
+  /*
+   * See the header. Everything here is ADDED: the far side of the main runway
+   * (w < 0) has nothing else on it but the turn pads at the two ends, and the
+   * aprons go where no building, stand or pavement already is. `runways` (what
+   * every building above was kept off) is not touched until the end.
+   */
+  const extraRunways = [];
+  const taxiways = [taxiway];
+  const links = [];
+  const rapidExits = [];
+  const holds = [];
+  const aprons = [];
+  // The aprons an international field would like and has no room for: not `dropped`, which is for what a field cannot do without.
+  const omitted = [];
+  let suffix = ['', ''];
+  const intl = shape === 'hub' && !military && isInternational(MAP, L);
+  // The crosswind runway where it lies across the field, in u.
+  const r2Span = r2 && runways[1] && runways[1].z1 - runways[1].z0 > runways[1].x1 - runways[1].x0 ? [runways[1].x0 - R.cx, runways[1].x1 - R.cx] : null;
+  const offR2 = (ua, ub, m) => !r2Span || ub < r2Span[0] - m || ua > r2Span[1] + m;
+  const r2Reaches = (wa, wb) => !!r2Span && (() => {
+    const a = (runways[1].z0 - R.cz) * side;
+    const b = (runways[1].z1 - R.cz) * side;
+    return Math.min(a, b) < wb && Math.max(a, b) > wa;
+  })();
+  if (intl) {
+    const P = PARALLEL;
+    const th = twyHalf;
+    const hd = T.holdDist;
+    /* the runway: full share first, then shorter, then slid along */
+    let par = null;
+    for (const share of [P.share, 0.7, 0.6]) {
+      const Lp = Math.max(P.minLen, Math.round((L * share) / 100) * 100);
+      for (const du of [0, 200, -200, 400, -400]) {
+        if (par) break;
+        const a = du - Lp / 2;
+        const b = du + Lp / 2;
+        if (a < -L / 2 || b > L / 2) continue;
+        // The runway, its shoulders, and everything between it and the main runway.
+        const strip = F.rect(a - 20, b + 20, -(P.sep + hw + P.shoulder), -(hw + 2));
+        if (!groundOk(strip, PAVE_UP, PAVE_DOWN, 12) || keepOutHit(strip, true)) continue;
+        if (buildings.some((bd) => overlaps(strip, bd.clear || bd.rect, 40))) continue;
+        par = { u0: a, u1: b, len: Lp, du };
+      }
+      if (par) break;
+    }
+    if (!par) dropped.push('parallel runway');
+    else {
+      // Flying 090 the left-hand runway is the northern one: the main runway, where the apron is to the north.
+      const mainL = side < 0 ? 'L' : 'R';
+      const otherL = side < 0 ? 'R' : 'L';
+      suffix = [mainL, otherL];
+      const idents = [`09${otherL}`, `27${mainL}`];
+      const pr = {
+        id: 'p1', cx: F.x(par.du), cz: F.z(-P.sep), length: par.len, halfWidth: hw, headingDeg: 90, elev,
+        idents, name: idents.join('/'), ident: idents.join('/'),
+      };
+      extraRunways.push(pr);
+
+      /* taxiway B, between the two */
+      const bRect = F.rect(par.u0, par.u1, -(P.twy + th), -(P.twy - th));
+      const B = { id: 'B', rect: bRect, u0: par.u0, u1: par.u1, w: -P.twy, width: T.twy.width };
+      taxiways.push(B);
+      pavement.push({ kind: 'taxiway', id: 'B', ...bRect });
+      // Where B crosses the crosswind runway: a hold each side, as on A.
+      if (r2Span && r2Reaches(-(P.twy + th), -(P.twy - th)) && r2Span[1] > par.u0 && r2Span[0] < par.u1) {
+        B.crossing = { id: 'R2', u0: r2Span[0], u1: r2Span[1] };
+        for (const [u, dir] of [[r2Span[0] - hd, 1], [r2Span[1] + hd, -1]]) {
+          if (u > par.u0 + 4 && u < par.u1 - 4) holds.push({ x: F.x(u), z: F.z(-P.twy), ax: 0, az: 1, nx: dir, nz: 0, half: th - 0.5, runway: 'r2', on: 'B', u, w: -P.twy });
+        }
+      }
+
+      /* the links: B1.. main runway to B, in line with A's connectors; C1.. B to the parallel */
+      const linkAt = (id, u, wa, wb, from, to, holdW, toward) => {
+        const rct = F.rect(u - th, u + th, wa, wb);
+        const lk = { id, u, rect: rct, from, to, hold: { u, w: holdW }, toward };
+        links.push(lk);
+        pavement.push({ kind: 'link', id, ...rct });
+        // (nx, nz) points at the runway it guards: +w is F.side in z.
+        holds.push({ x: F.x(u), z: F.z(holdW), ax: 1, az: 0, nx: 0, nz: toward === 'main' ? F.side : -F.side, half: th - 0.5, runway: toward, on: id, u, w: holdW });
+      };
+      const us = [];
+      for (const c of connectors) {
+        if (c.onRunway || c.u < par.u0 + th + 4 || c.u > par.u1 - th - 4) continue;
+        if (!offR2(c.u - th, c.u + th, hd)) continue;
+        us.push(c.u);
+        linkAt(`B${c.id.replace(/\D/g, '')}`, c.u, -(P.twy - th), -(hw - 0.5), 'main', 'B', -(hw + hd), 'main');
+      }
+      // On to the parallel: at its two ends, so a departure has all of it, and straight on from each B link.
+      const cs = [par.u0 + th + 8, ...us.filter((u) => u > par.u0 + 3 * th + 40 && u < par.u1 - 3 * th - 40), par.u1 - th - 8];
+      let cn2 = 0;
+      for (const u of cs) {
+        if (!offR2(u - th, u + th, hd)) continue;
+        linkAt(`C${++cn2}`, u, -(P.sep - hw + 0.5), -(P.twy + th), 'B', 'p1', -(P.sep - hw - hd), 'p1');
+      }
+    }
+
+    /* rapid exits off the main runway to taxiway A */
+    {
+      const slope = 1 / Math.tan((P.exitDeg * Math.PI) / 180);
+      const w0 = hw - 0.5;
+      const w1 = twyW - th;
+      const run = (w1 - w0) * slope;
+      const halfU = P.exitWidth / 2 / Math.sin((P.exitDeg * Math.PI) / 180);
+      const cu = connectors.filter((c) => !c.onRunway).map((c) => c.u).sort((a, b) => a - b);
+      const made = [];
+      const tryExit = (dir, ua) => {
+        const ub = ua + dir * run;
+        const lo = Math.min(ua, ub) - halfU;
+        const hi = Math.max(ua, ub) + halfU;
+        // Far enough down the runway to be an exit at all, clear of the connectors and of the crosswind runway.
+        if ((dir > 0 ? ua + L / 2 : L / 2 - ua) < P.exitRoll) return false;
+        if (cu.some((c) => c + th + 40 > lo && c - th - 40 < hi)) return false;
+        if (lo < tu0 + 4 || hi > tu1 - 4 || !offR2(lo, hi, hd)) return false;
+        if (made.some((e) => Math.min(e.ua, e.ub) - halfU - 40 < hi && Math.max(e.ua, e.ub) + halfU + 40 > lo)) return false;
+        const box = F.rect(lo, hi, w0, w1);
+        if (!groundOk(box, PAVE_UP, PAVE_DOWN, 10) || keepOutHit(box, false)) return false;
+        if (pavement.some((p) => p.kind !== 'taxiway' && overlaps(box, p, 2))) return false;
+        made.push({ dir, ua, ub, w0, w1, halfU });
+        return true;
+      };
+      for (let i = 1; i < cu.length; i++) {
+        const a = cu[i - 1];
+        const b = cu[i];
+        const east = tryExit(1, a + P.exitIn);
+        const west = tryExit(-1, b - P.exitIn);
+        // A bay too short for both keeps the one a landing reaches later.
+        if (!east && !west && (a + b) / 2 < 0) tryExit(-1, b - P.exitIn);
+      }
+      made.sort((p, q) => p.ua - q.ua);
+      made.forEach((e, i) => {
+        const pts = [[e.ua - e.halfU, e.w0], [e.ua + e.halfU, e.w0], [e.ub + e.halfU, e.w1], [e.ub - e.halfU, e.w1]];
+        // Its centreline, from the runway's edge to taxiway A's own.
+        const line = [[e.ua + e.dir * slope * 1.5, e.w0 + 1.5], [e.ub + e.dir * slope * th, twyW]];
+        rapidExits.push({ id: `E${i + 1}`, ...e, poly: pts.map(([u, w]) => [F.x(u), F.z(w)]), line: line.map(([u, w]) => [F.x(u), F.z(w)]) });
+        // Its holding position, square across it, the runway's hold distance out.
+        const hwv = hw + hd;
+        const hu = e.ua + (e.ub - e.ua) * ((hwv - e.w0) / (e.w1 - e.w0));
+        const len = Math.hypot(slope, 1);
+        // Along the exit, away from the runway: (dir * slope, 1) in (u, w).
+        const tx = (e.dir * slope) / len;
+        const tzw = 1 / len;
+        holds.push({ x: F.x(hu), z: F.z(hwv), ax: tzw, az: -tx * F.side, nx: -tx, nz: -tzw * F.side, half: P.exitWidth / 2 - 0.5, runway: 'main', on: `E${i + 1}`, u: hu, w: hwv });
+      });
+    }
+
+    /* the other aprons: cargo, with its shed, and general aviation */
+    {
+      const place = (wid, dep, behind, uPref) => {
+        for (let k = 0; k <= 80; k++) {
+          for (const sgn of k ? [1, -1] : [1]) {
+            const u = uPref + sgn * k * 20;
+            if (u - wid / 2 < tu0 + 4 || u + wid / 2 > tu1 - 4) continue;
+            const ap = F.rect(u - wid / 2, u + wid / 2, block.apW0, block.apW0 + dep);
+            const all = F.rect(u - wid / 2 - GAP, u + wid / 2 + GAP, block.apW0, block.apW0 + dep + behind);
+            if (runwayHit(all, 40) || keepOutHit(all, true)) continue;
+            // Not opening off the taxiway at a hold short of the crosswind runway.
+            if (!offR2(u - wid / 2, u + wid / 2, T.holdDist + 40)) continue;
+            if (pavement.some((p) => p !== pavement[0] && overlaps(all, p, 3))) continue;
+            if (buildings.some((b) => overlaps(all, b.clear || b.rect, GAP))) continue;
+            if (rapidExits.length && connectors.some((c) => Math.abs(c.u - u) < wid / 2 + th + 30)) continue;
+            if (!groundOk(ap, PAVE_UP, PAVE_DOWN, 10)) continue;
+            if (behind && !groundOk(F.rect(u - wid / 2, u + wid / 2, block.apW0 + dep, block.apW0 + dep + behind))) continue;
+            return { u, rect: ap };
+          }
+        }
+        return null;
+      };
+      const standsOn = (id, u0, u1, size, noseW, n) => {
+        const S = STAND_SIZES[size];
+        const out = [];
+        const depth = Math.min(S.depth, noseW - block.apW0 - 2);
+        const room = u1 - u0;
+        const count = Math.min(n, Math.floor(room / S.pitch));
+        const start = u0 + (room - count * S.pitch) / 2;
+        for (let i = 0; i < count; i++) {
+          const u = start + (i + 0.5) * S.pitch;
+          out.push({
+            id: `${id}-${i + 1}`, number: i + 1, size, u, noseW, depth, pitch: S.pitch, maxSpan: S.span,
+            x: F.x(u), z: F.z(noseW - depth / 2), noseX: F.x(u), noseZ: F.z(noseW), headingDeg: F.awayDeg,
+            box: F.rect(u - S.pitch / 2, u + S.pitch / 2, noseW - depth, noseW),
+          });
+        }
+        return out;
+      };
+      const dep = block.apW1 - block.apW0;
+      // Cargo: west of the hangars (or of the apron), a shed behind it where the terminal's line is. Narrower if that is all there is room for.
+      const westmost = hangars.reduce((m, h) => Math.min(m, h.u - h.width * 0.75), block.apU0);
+      let cg = null;
+      let cw = 0;
+      for (const wid of [420, 300]) {
+        if (cg) break;
+        cw = wid;
+        cg = place(wid, dep, 60, westmost - GAP - wid / 2 - 10);
+      }
+      if (cg) {
+        const u0 = cg.u - cw / 2;
+        const u1 = cg.u + cw / 2;
+        const shed = { rect: F.rect(u0 + 40, u1 - 40, block.apW0 + dep + 4, block.apW0 + dep + 54), H: 16, u0: u0 + 40, u1: u1 - 40, w0: block.apW0 + dep + 4, depth: 50 };
+        pavement.push({ kind: 'apron', id: 'cargo', ...cg.rect });
+        buildings.push({ kind: 'cargo', rect: shed.rect });
+        aprons.push({ id: 'cargo', name: 'Cargo apron', rect: cg.rect, u0, u1, w0: block.apW0, w1: block.apW0 + dep, stands: standsOn('cargo', u0 + 8, u1 - 8, 'heavy', block.apW0 + dep - 12, 4), shed });
+      } else omitted.push('cargo apron');
+      // General aviation: by the smallest hangar, a row of light stands.
+      const small = hangars.reduce((m, h) => (!m || h.width < m.width ? h : m), null);
+      let ga = null;
+      let gw = 0;
+      for (const wid of [130, 90]) {
+        if (ga) break;
+        gw = wid;
+        ga = place(wid, 90, 0, small ? small.u + small.width * 0.75 + GAP + wid / 2 + 5 : block.apU1 + 400);
+      }
+      if (ga) {
+        const u0 = ga.u - gw / 2;
+        const u1 = ga.u + gw / 2;
+        pavement.push({ kind: 'apron', id: 'ga', ...ga.rect });
+        aprons.push({ id: 'ga', name: 'General aviation', rect: ga.rect, u0, u1, w0: block.apW0, w1: block.apW0 + 90, stands: standsOn('ga', u0 + 4, u1 - 4, 'light', block.apW0 + 84, 5), shed: null });
+      } else omitted.push('GA apron');
+    }
+  }
+
   /* ---- floodlight masts along the back of the apron ---- */
   const floods = [];
   {
@@ -1201,12 +1546,15 @@ function buildLayout() {
       last = u;
       floods.push({ x: F.x(u), z: F.z(back), H, facing: F.towardDeg });
     }
+    // And one at each back corner of the other aprons.
+    for (const a of aprons) for (const u of [a.u0 + 3, a.u1 - 3]) floods.push({ x: F.x(u), z: F.z(a.w1 - 2), H, facing: F.towardDeg });
   }
 
   /* ---- signs ---- */
   const signs = [];
   {
-    const rwName = '09-27';
+    // The main runway by its own name: 09L-27R where it has a parallel.
+    const rwName = `09${suffix[0]}-27${suffix[1]}`;
     const small = shape === 'strip';
     // How far beside the paving a sign stands: 7 m, or on a Code F field out of every wing (CODE_F.signClear).
     const sOff = (d) => (codeF ? Math.max(d, CODE_F.signClear - twyHalf) : d);
@@ -1248,6 +1596,24 @@ function buildLayout() {
           signs.push({ kind: 'mandatory', text: x.name, x: F.x(h.u - h.dir * 2), z: F.z(twyW + e * (twyHalf + sOff(6))), facingDeg: h.dir > 0 ? 90 : 270, small, hold: x.id });
         }
       }
+    }
+    /*
+     * The red signs of the international field's own holds: on the pilot's
+     * left at each link's holding position, the runway it guards by name; and
+     * both sides of B where it crosses the crosswind runway.
+     */
+    for (const h of holds) {
+      if (h.on[0] === 'E') continue;
+      if (h.runway === 'r2') {
+        const x2 = crossings[0];
+        for (const e of [-1, 1]) signs.push({ kind: 'mandatory', text: x2 ? x2.name : '18-36', x: F.x(h.u - h.nx * 2), z: F.z(h.w + e * (twyHalf + sOff(6))), facingDeg: h.nx > 0 ? 90 : 270, small, hold: 'B' });
+        continue;
+      }
+      // +1: the pilot at this hold is heading +w (towards the main runway from the far side).
+      const up = h.runway === 'main' ? 1 : -1;
+      const text = h.runway === 'main' ? rwName : extraRunways[0].idents.join('-');
+      const at = (e, d) => ({ x: F.x(h.u + e * up * side * (twyHalf + sOff(d))), z: F.z(h.w - up * 2) });
+      signs.push({ kind: 'mandatory', text, ...at(1, 7), facingDeg: up > 0 ? F.awayDeg : F.towardDeg, small, entry: h.on, alts: [at(-1, 7), at(1, 4), at(-1, 4)] });
     }
     // Direction boards on the parallel taxiway at the apron's two corners.
     // `facingDeg` is the heading of the pilot who reads it.
@@ -1324,6 +1690,8 @@ function buildLayout() {
       const ew = s.facingDeg === 90 || s.facingDeg === 270;
       const badAt = (x, z) => {
         const r = ew ? rect(x - 1, x + 1, z - half, z + half) : rect(x - half, x + half, z - 1, z + 1);
+        if (rapidExits.some((e) => onRapidExit(e, F, x, z, half + 4))) return true;
+        if (extraRunways.some((q) => Math.abs(z - q.cz) < q.halfWidth + 3 + half && Math.abs(x - q.cx) < q.length / 2 + 3 + half)) return true;
         return runwayHit(r, 3) || pavement.some((p) => overlaps(r, p, 0.5)) || buildings.some((b) => overlaps(r, b.rect, 1)) || !groundOk(r, 1.2, 1.2, 2);
       };
       if (!badAt(s.x, s.z)) {
@@ -1366,6 +1734,20 @@ function buildLayout() {
   for (const st of stands) if (!st.occupant) slots.push(standSlot(st, elev));
   for (const h of hangars) if (!h.occupant) slots.push({ ...h.slot, y: elev });
 
+  /* ---- every runway by name ---- */
+  const runwayList = [{ id: 'main', cx: R.cx, cz: R.cz, length: L, halfWidth: hw, headingDeg: 90, idents: [`09${suffix[0]}`, `27${suffix[1]}`], extra: false }];
+  if (r2) {
+    const h2 = r2.headingDeg ?? 180;
+    runwayList.push({ id: 'r2', cx: r2.cx, cz: r2.cz, length: r2.length, halfWidth: r2.halfWidth, headingDeg: h2, idents: [designatorFor(h2), designatorFor(h2 + 180)], extra: false });
+  }
+  for (const q of extraRunways) {
+    runwayList.push({ id: q.id, cx: q.cx, cz: q.cz, length: q.length, halfWidth: q.halfWidth, headingDeg: 90, idents: q.idents, extra: true });
+    // As a rectangle among the layout's runways, named, after the map's own.
+    runways.push({ ...rect(q.cx - q.length / 2, q.cx + q.length / 2, q.cz - q.halfWidth, q.cz + q.halfWidth), ident: q.name, headingDeg: 90 });
+  }
+  for (const q of runwayList) q.name = q.idents.join('/');
+  if (extraRunways.length) runways[0].ident = runwayList[0].name;
+
   let paveBox = null;
   for (const p of pavement) {
     if (!paveBox) paveBox = { x0: p.x0, x1: p.x1, z0: p.z0, z1: p.z1 };
@@ -1375,6 +1757,14 @@ function buildLayout() {
       paveBox.z0 = Math.min(paveBox.z0, p.z0);
       paveBox.z1 = Math.max(paveBox.z1, p.z1);
     }
+  }
+
+  // The box pavedIn() rejects on takes in the added runways (their rectangles are not in `pavement`).
+  for (const q of extraRunways) {
+    paveBox.x0 = Math.min(paveBox.x0, q.cx - q.length / 2 - 2);
+    paveBox.x1 = Math.max(paveBox.x1, q.cx + q.length / 2 + 2);
+    paveBox.z0 = Math.min(paveBox.z0, q.cz - q.halfWidth - 2);
+    paveBox.z1 = Math.max(paveBox.z1, q.cz + q.halfWidth + 2);
   }
 
   return {
@@ -1394,6 +1784,16 @@ function buildLayout() {
     holdDist: T.holdDist,
     runway: { cx: R.cx, cz: R.cz, length: L, halfWidth: hw },
     runways,
+    // The international field's own (see the header): empty everywhere else.
+    runwayList,
+    suffix,
+    extraRunways,
+    taxiways,
+    links,
+    rapidExits,
+    holds,
+    aprons,
+    omitted,
     taxiway,
     connectors,
     crossings,
@@ -1451,7 +1851,9 @@ function emptyLayout(cls, military, elev, R, dropped) {
     bridges: false, holdDist: 20,
     frame: new Frame(R.cx, R.cz, -1),
     runway: { cx: R.cx, cz: R.cz, length: R.length, halfWidth: R.halfWidth },
-    runways: [], taxiway: null, connectors: [], crossings: [], apron: null, pavement: [], terminal: null, tower: null,
+    runways: [], runwayList: [{ id: 'main', cx: R.cx, cz: R.cz, length: R.length, halfWidth: R.halfWidth, headingDeg: 90, idents: ['09', '27'], name: '09/27', extra: false }],
+    suffix: ['', ''], extraRunways: [], taxiways: [], links: [], rapidExits: [], holds: [], aprons: [], omitted: [],
+    taxiway: null, connectors: [], crossings: [], apron: null, pavement: [], terminal: null, tower: null,
     stands: [], hangars: [], fire: null, fuel: null, carPark: null, parking: hasParking(MAP), floods: [], signs: [], windsock: null, edgeStep: 30,
     buildings: [], slots: [], undrawn: new Set(), padDepth: 0, dropped, shift: 0, shrink: 0,
   };
@@ -1471,12 +1873,128 @@ export function onAirportPavement(x, z) {
   return pavedIn(airportLayout(), x, z);
 }
 
+/**
+ * A world has been built round this layout (airport.js, first thing): hand
+ * the wheels its made ground, and the landing checks its extra runways.
+ *
+ * terrain.js isPaved() knows Kestrel's taxiway by its coordinates, so without
+ * this the taxiways and aprons of every other map roll like grass. A closure
+ * over the layout, so the wheel test never asks airportLayout() anything.
+ * The extra runways go where another field's runways go on the World Map
+ * (terrain.js setOtherRunways: isOnAnyRunway, the landing grade, the
+ * centreline error); features/world-preview.js sets the list again with the
+ * other fields' in it.
+ */
+export function fieldBuilt(lay) {
+  setPavedExtra((x, z) => pavedIn(lay, x, z));
+  setOtherRunways(lay.extraRunways);
+}
+
+/* ------------------------------------------------------------------ */
+/* Runway names                                                        */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The main runway's name for a direction: dir +1 the end you land on flying
+ * east ("09", or "09L" at a field with a parallel), -1 the other ("27R").
+ * `spoken`: "zero nine left". With `z` (where the aeroplane is), the name of
+ * the parallel instead when that is the runway it is nearer. Everything that
+ * names the loaded field's runway asks this.
+ */
+export function runwayName(dir = 1, spoken = false, z = null, lay = airportLayout()) {
+  const i = dir > 0 ? 0 : 1;
+  let sfx = (lay && lay.suffix && lay.suffix[i]) || '';
+  const q = sfx && lay.extraRunways[0];
+  if (q && z != null && Math.abs(z - q.cz) < Math.abs(z - lay.runway.cz)) sfx = sfx === 'L' ? 'R' : 'L';
+  if (!spoken) return (i ? '27' : '09') + sfx;
+  return (i ? 'two seven' : 'zero nine') + (sfx === 'L' ? ' left' : sfx === 'R' ? ' right' : '');
+}
+
+/**
+ * A runway somebody else has already put into words — a mission's radio
+ * script says "zero nine" on every map — as this field calls it: with its
+ * letter where the main runway has a parallel, untouched everywhere else.
+ */
+export function spokenRunway(words, z = null) {
+  const w = String(words || '');
+  const dir = /^zero nine$/i.test(w) ? 1 : /^two seven$/i.test(w) ? -1 : 0;
+  return dir && airportLayout().suffix[0] ? runwayName(dir, true, z) : words;
+}
+
+/**
+ * A line of text that names the main runway the way the whole game does —
+ * "Take off from runway 09", "RWY 27" — as this field calls it: "runway 09L"
+ * where the runway has a parallel, the same string everywhere else. For the
+ * places that show a mission's, the tutorial's or the menu's words.
+ */
+export function runwayText(text) {
+  const sfx = airportLayout().suffix;
+  if (!sfx[0] || typeof text !== 'string') return text;
+  return text.replace(/\b(runway|rwy)(\s?)(09|27)\b(?![LRC/-])/gi, (m, a, sp, n) => `${a}${sp}${n}${n === '09' ? sfx[0] : sfx[1]}`);
+}
+
+/**
+ * The runway numbers on this map: one per runway end, where it is painted,
+ * which way it is read, and how big it is.
+ *
+ *   [{ text, x, z, headingDeg, len, wid, letter? }]
+ *
+ * `headingDeg` is the heading of an aeroplane LANDING over that number, and
+ * the top of the digits points that way — so they read the right way up from
+ * the approach, the only place anybody reads them from. The digits are the
+ * real size (18 m long, 6 m wide each, the ICAO/FAA marking), laid just past
+ * the threshold bars, and smaller only on a strip too short to fit them in
+ * front of its aiming blocks.
+ *
+ * A runway with a parallel carries its letter under its number, nearer the
+ * threshold, as a quad of its own (`letter: true`, text 'L' or 'R'); the
+ * number moves in to make room. The numbers come first in the list, in the
+ * order they always did (the main runway's two, the crosswind's two), then
+ * the extra runways' numbers, then every letter.
+ */
+export function runwayDesignators() {
+  const out = [];
+  const letters = [];
+  const add = (cx, cz, length, halfWidth, headingDeg, sfx) => {
+    const fx = Math.sin((headingDeg * Math.PI) / 180);
+    const fz = -Math.cos((headingDeg * Math.PI) / 180);
+    // The runway texture's threshold bars end 6.3% of the length in from each
+    // end and its aiming blocks start at 11.5%.
+    const len = Math.max(9, Math.min(18, 0.052 * length - 6));
+    const wid = Math.min(len * 0.83, halfWidth * 2 * 0.6);
+    [[1, headingDeg], [-1, (headingDeg + 180) % 360]].forEach(([dir, hdg], i) => {
+      // From the threshold you land over, in along the runway.
+      // The letter is a quad the size of the number's, so its one glyph comes out the size of a digit.
+      const letter = sfx && sfx[i];
+      const s0 = length / 2 - (0.063 * length + 4);
+      const s = s0 - (letter ? len + 5 : 0) - len / 2;
+      out.push({ text: designatorFor(hdg), x: cx - dir * fx * s, z: cz - dir * fz * s, headingDeg: hdg, len, wid });
+      if (letter) letters.push({ text: letter, x: cx - dir * fx * (s0 - len / 2), z: cz - dir * fz * (s0 - len / 2), headingDeg: hdg, len, wid, letter: true });
+    });
+  };
+  const lay = airportLayout();
+  const sfx = lay.suffix[0] ? lay.suffix : null;
+  const r = AIRPORT.runway;
+  add(r.cx, r.cz, r.length, r.halfWidth, AIRPORT.headingDeg ?? 90, sfx);
+  if (AIRPORT.runway2) {
+    const r2 = AIRPORT.runway2;
+    add(r2.cx, r2.cz, r2.length, r2.halfWidth, r2.headingDeg ?? 180, null);
+  }
+  for (const q of lay.extraRunways) add(q.cx, q.cz, q.length, q.halfWidth, 90, [q.idents[0].slice(2), q.idents[1].slice(2)]);
+  return out.concat(letters);
+}
+
 /** The same, against a layout you already hold. */
 export function pavedIn(lay, x, z) {
   const b = lay && lay.paveBox;
   if (!b || x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) return false;
   const p = lay.pavement;
   for (let i = 0; i < p.length; i++) if (inside(p[i], x, z)) return true;
+  const e = lay.rapidExits;
+  for (let i = 0; i < e.length; i++) if (onRapidExit(e[i], lay.frame, x, z)) return true;
+  // The runways this layout added are its made ground too (terrain.js isPaved knows only the map's own two).
+  const q = lay.extraRunways;
+  for (let i = 0; i < q.length; i++) if (Math.abs(z - q[i].cz) <= q[i].halfWidth + 2 && Math.abs(x - q[i].cx) <= q[i].length / 2 + 2) return true;
   return false;
 }
 

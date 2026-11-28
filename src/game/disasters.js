@@ -20,6 +20,9 @@ export function severityForMap(map) {
   return 0.6 + d * 0.34; // 0.94 on the gentlest, 2.3 on Ember
 }
 
+/** The pause card's storm dial (features/atc-disasters.js): 1 at the middle, as it always was. */
+const stormK = (sim) => [0.55, 0.78, 1, 1.25, 1.5][((sim.disasterDials && sim.disasterDials.storm) || 3) - 1] || 1;
+
 export const NATURAL_EVENTS = [
   {
     id: 'microburst',
@@ -72,7 +75,7 @@ export const NATURAL_EVENTS = [
       // Not a gust: a sustained blow that changes what flying is like for
       // minutes, which is the difference between a squall and a typhoon.
       sim.weather.temporaryCondition('stormy', 330);
-      sim.weather.gustFront({ speedMultiplier: 3.4, turnDeg: 40, seconds: 330 });
+      sim.weather.gustFront({ speedMultiplier: 1 + 2.4 * stormK(sim), turnDeg: 40, seconds: 330 });
     },
   },
   {
@@ -95,6 +98,9 @@ export const NATURAL_EVENTS = [
     duration: 270,
     apply(sim) {
       sim.weather.temporaryCondition('stormy', 270);
+      // Turned up or down: a gust front with it.
+      const k = stormK(sim);
+      if (k !== 1) sim.weather.gustFront({ speedMultiplier: 1 + 0.9 * k, turnDeg: 25, seconds: 200 });
     },
   },
   {

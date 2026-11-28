@@ -459,7 +459,9 @@ async function run_(sim, r, say) {
         return off !== null && s > off + 1;
       });
       r.ok('deplaning: parked at a gate after a flight, the bridge docks, the crew comes, and they get off — some down the stairs to the terminal',
-        seen && off !== null && PAX.aboard === 0 && off < 50 && down > 5,
+        // 60 s, was 50: the stair truck now drives right up to the skin (it used to stop 3 m short, off the
+        // measured half-width), and on the way in it waits ~7 s for the crew walking across its path. Measured 56 s.
+        seen && off !== null && PAX.aboard === 0 && off < 60 && down > 5,
         `${seen || 'no counter'}; everyone off ${off === null ? 'never' : 'after ' + off.toFixed(0) + ' s'} (${PAX.stage}); ${down} walking at most`);
     } else r.ok('deplaning: the airport can park you on a gate', false, 'no dev action');
   }

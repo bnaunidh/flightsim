@@ -442,6 +442,8 @@ export function extraRunways() {
 export function setExtraRunways(list) {
   EXTRA_RUNWAYS = Array.isArray(list) ? list.map((r) => ({ cx: r.cx, cz: r.cz, length: r.length })) : [];
 }
+/** Those, and the loaded airport's own beyond its two (AIRPORT.runways: an international field's parallel). */
+const moreRunways = () => (AIRPORT.runways ? EXTRA_RUNWAYS.concat(AIRPORT.runways) : EXTRA_RUNWAYS);
 
 /*
  * The clearance wanted over a piece of ground: the full floor out in the
@@ -1778,12 +1780,13 @@ export class Minimap {
    */
   drawFlight(g) {
     const { ctx, k, mx, my } = g;
+    const more = moreRunways();
     for (let pass = 0; pass < 2; pass++) {
       ctx.lineCap = 'butt';
       ctx.beginPath();
-      for (let i = 0; i < 2 + EXTRA_RUNWAYS.length; i++) {
-        // The loaded airport's two, then other fields' (09/27) on a map that has them (setExtraRunways).
-        const R = i === 0 ? AIRPORT.runway : i === 1 ? AIRPORT.runway2 : EXTRA_RUNWAYS[i - 2];
+      for (let i = 0; i < 2 + more.length; i++) {
+        // The loaded airport's two, then its parallels and other fields' (09/27) where there are any (setExtraRunways).
+        const R = i === 0 ? AIRPORT.runway : i === 1 ? AIRPORT.runway2 : more[i - 2];
         if (!R) continue;
         const alongX = i !== 1 || Math.abs(((R.headingDeg ?? 180) % 180) - 90) < 45;
         const h = R.length / 2;
@@ -1823,8 +1826,9 @@ export class Minimap {
     ctx.setLineDash([dash, dash * 0.8]);
     ctx.beginPath();
     const ticks = [];
-    for (let i = 0; i < 2 + EXTRA_RUNWAYS.length; i++) {
-      const R = i === 0 ? AIRPORT.runway : i === 1 ? AIRPORT.runway2 : EXTRA_RUNWAYS[i - 2];
+    const more = moreRunways();
+    for (let i = 0; i < 2 + more.length; i++) {
+      const R = i === 0 ? AIRPORT.runway : i === 1 ? AIRPORT.runway2 : more[i - 2];
       if (!R) continue;
       const alongX = i !== 1 || Math.abs(((R.headingDeg ?? 180) % 180) - 90) < 45;
       const h = R.length / 2;

@@ -425,11 +425,14 @@ function dressHeli(cp, low) {
   if (ud.printed && ud.printed.top && reprint(ud.printed.top, 256 * scale, 384 * scale, (g, w, h) => paintOverhead(g, w, h, { ...styleOf('light'), square: false }, 4, 8))) ud.printed.dressed = { top: [384 / 256, false, 4, 8] };
   if (L.tandem) return 0;
   const { E, cx, halfW, panelZ, yFloor, trim } = L;
+  // A door that is glass to the knee has no card.
+  if ((L.doorTop ?? 9) < yFloor + 0.52) return 0;
   const mat = canvasMaterial(512, 256, (g, w, h) => paintDoorCard(g, w, h, trim.low, trim.floor));
   const door = surface(mat, (u, v, P, side) => {
-    const y = lerp(yFloor + 0.32, E.y - 0.26, v);
+    // Under the door's glass and a finger off the wall: it stood 6 cm into the cabin and up across the window.
+    const y = lerp(yFloor + 0.32, Math.min(E.y - 0.26, L.doorTop ?? 9), v);
     const z = lerp(panelZ + 0.42, E.z + 0.42, u);
-    P.set(cx + side * (halfW(z, y) - 0.06), y, z);
+    P.set(cx + side * (halfW(z, y) - 0.022), y, z);
   }, 10, 4, [-1, 1]);
   door.name = 'door card';
   cp.add(door);

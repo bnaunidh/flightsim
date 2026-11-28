@@ -40,5 +40,33 @@ const G = await import('../../src/features/onfoot-grass.js');
 let lo = 0, hi = 0;
 for (let x = -2000; x < 2000; x += 7) for (let z = -2000; z < 2000; z += 7) { const m = G.meadowAt(x, z); if (m > 0.8) hi++; else if (m < 0.05) lo++; }
 ok('long grass: meadows of it, and plenty of short grass between', hi > 1000 && lo > hi, `${hi} meadow samples, ${lo} short`);
+/*
+ * Grass growing through the tarmac (owner, 2026-11-27): no clump on made ground, on every map — the
+ * runways and their shoulders, every taxiway/apron/lead-in/turn pad, each building's footprint (the
+ * terminal's floor is walked on) and the car park — and still grass on the open field beside them.
+ */
+{
+  const Terrain = await import('../../src/world/terrain.js');
+  const { MAPS } = await import('../../src/world/maps.js');
+  const L = await import('../../src/world/airport-layout.js');
+  const bad = [];
+  let open = 0;
+  for (const mp of MAPS) {
+    Terrain.applyMap(mp.id);
+    const lay = L.airportLayout();
+    const R = Terrain.AIRPORT.runway;
+    const pts = [[R.cx, R.cz, 'runway'], [R.cx + R.length / 2 - 5, R.cz + R.halfWidth - 1, 'runway end'], [R.cx, R.cz + R.halfWidth + 4, 'shoulder']];
+    for (const r of lay.pavement) pts.push([(r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2, r.kind], [r.x0 + 0.5, r.z0 + 0.5, r.kind + ' corner']);
+    for (const b of lay.buildings || []) if (b.rect) pts.push([(b.rect.x0 + b.rect.x1) / 2, (b.rect.z0 + b.rect.z1) / 2, b.kind]);
+    for (const [x, z, what] of pts) if (!G.madeGround(x, z, lay)) bad.push(`${mp.id} ${what}`);
+    // Well clear of the field, on the side away from the buildings: grass.
+    if (!G.madeGround(R.cx + 37, R.cz - lay.side * (R.halfWidth + 40), lay)) open++;
+  }
+  ok('grass: none on any runway, taxiway, apron, building floor or car park, on all the maps', bad.length === 0, bad.slice(0, 6).join(', '));
+  ok('grass: still grows on the open field beside the runway', open >= MAPS.length - 3, `${open} of ${MAPS.length} maps`);
+  const src = readFileSync(new URL('../../src/features/onfoot-grass.js', import.meta.url), 'utf8');
+  ok('grass: the layout asks madeGround for every clump', /groundKind\(\) !== 0 \|\| y < 0\.4 \|\| madeGround\(x, z, lay\)/.test(src));
+  Terrain.applyMap('kestrel');
+}
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

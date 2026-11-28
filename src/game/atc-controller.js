@@ -206,7 +206,16 @@ export class AtcController {
   }
 
   /** A line from the controller. Unsolicited ones wait while the frequency is busy (busy()). */
-  line(text, { unit = this.st.unit, urgency = 0, instr = null, fx = null } = {}) {
+  line(text, { unit = this.st.unit, urgency = 0, instr = null, fx = null, key = null, slots = null } = {}) {
+    // One of its twenty-odd ways (game/atc-phrases.js, set by features/atc-plus.js); the sentence above without it.
+    const s = this.snap;
+    if (key && typeof this.vary === 'function' && s && s.field) {
+      try {
+        text = this.vary(key, text, { cs: s.cs, un: unitName(unit, s), field: s.field.name, rw: s.field.rw, ...(slots || {}) }) || text;
+      } catch (e) {
+        void e;
+      }
+    }
     this.st.busy = this.st.t + 3 + text.length * 0.035;
     return { text, voice: this.voice(unit), urgency, instr, fx };
   }
@@ -288,6 +297,7 @@ export class AtcController {
   /* ---------------- requests ---------------- */
 
   request(id, s) {
+    this.snap = s;
     const st = this.st;
     const cs = s.cs;
     if (st.unit == null) st.unit = this.unitFor(s);
@@ -300,7 +310,7 @@ export class AtcController {
     let you = '';
     if (id === 'readback') return this.readback(s);
     if (!s.onGround && id === 'clearance') {
-      say(`${cs}, ${un}, you are airborne. Say again?`);
+      say(`${cs}, ${un}, you are airborne. Say again?`, { key: 'c.airborneClearance' });
       return { you: `${un}, ${cs}, request clearance`, events: ev };
     }
     switch (id) {
@@ -320,11 +330,11 @@ export class AtcController {
         if (ifr) {
           const i = this.issue('clearance', `Cleared to ${dest}, climb ${altWords(init)}, squawk ${sq}`,
             `Cleared to ${dest}, ${s.field.name} One departure, runway ${rw}, climb ${altWords(init)}, squawk ${sq}`);
-          say(`${cs}, ${s.field.name} Delivery, cleared to ${dest} via the ${s.field.name} One departure, runway ${rw}. Climb and maintain ${altWords(init)}, expect ${altWords(exp)} after departure. Departure frequency ${fq.departure}, squawk ${sqw}.`, { unit: 'delivery', instr: i });
+          say(`${cs}, ${s.field.name} Delivery, cleared to ${dest} via the ${s.field.name} One departure, runway ${rw}. Climb and maintain ${altWords(init)}, expect ${altWords(exp)} after departure. Departure frequency ${fq.departure}, squawk ${sqw}.`, { unit: 'delivery', instr: i, key: 'c.ifr', slots: { dest, init: altWords(init), exp: altWords(exp), fqd: fq.departure, sqw } });
         } else {
           const i = this.issue('clearance', `VFR, at or below ${altWords(vfrTop)}, squawk ${sq}`,
             `VFR departure runway ${rw}, at or below ${altWords(vfrTop)}, squawk ${sq}`);
-          say(`${cs}, ${s.field.name} Delivery, VFR departure approved, runway ${rw}. Maintain at or below ${altWords(vfrTop)} until clear of the zone. Departure frequency ${fq.departure}, squawk ${sqw}.`, { unit: 'delivery', instr: i });
+          say(`${cs}, ${s.field.name} Delivery, VFR departure approved, runway ${rw}. Maintain at or below ${altWords(vfrTop)} until clear of the zone. Departure frequency ${fq.departure}, squawk ${sqw}.`, { unit: 'delivery', instr: i, key: 'c.vfr', slots: { top: altWords(vfrTop), fqd: fq.departure, sqw } });
         }
         break;
       }
@@ -334,13 +344,13 @@ export class AtcController {
         const v = id === 'climb' ? a.up : a.down;
         you = `${un}, ${cs}, request ${id === 'climb' ? 'climb' : 'descent'}${v ? ` to ${altWords(v)}` : ''}`;
         if (s.onGround || !v) {
-          say(`${cs}, ${un}, unable. Maintain present altitude.`);
+          say(`${cs}, ${un}, unable. Maintain present altitude.`, { key: 'c.altUnable' });
           break;
         }
         const w = `${id === 'climb' ? 'Climb' : 'Descend'} and maintain ${altWords(v)}`;
         const i = this.issue('alt', w, w, { alt: v });
         this.setAlt(v, s, i);
-        say(`${cs}, ${un}, ${w.toLowerCase()}.`, { instr: i });
+        say(`${cs}, ${un}, ${w.toLowerCase()}.`, { instr: i, key: 'c.alt', slots: { altw: w.toLowerCase() } });
         break;
       }
       case 'direct': {
@@ -348,7 +358,7 @@ export class AtcController {
         const name = to ? to.name : s.field.name;
         you = `${un}, ${cs}, request direct ${name}`;
         if (s.onGround) {
-          say(`${cs}, ${un}, call me when airborne.`);
+          say(`${cs}, ${un}, call me when airborne.`, { key: 'c.directGround' });
           break;
         }
         const tx = to ? to.x : s.field.x;
@@ -357,7 +367,7 @@ export class AtcController {
         const i = this.issue('direct', `Direct ${name}, heading ${hdgWords(h)}`, `Direct ${name}`, { hdg: h });
         st.tg.hdg = null;
         st.tg.direct = { name, x: tx, z: tz, t0: st.t, off: 0, i };
-        say(`${cs}, ${un}, proceed direct ${name}, heading ${hdgWords(h)}.`, { instr: i });
+        say(`${cs}, ${un}, proceed direct ${name}, heading ${hdgWords(h)}.`, { instr: i, key: 'c.direct', slots: { name, hdg: hdgWords(h) } });
         break;
       }
       case 'following': {
@@ -366,7 +376,7 @@ export class AtcController {
         st.squawk = sq;
         st.radarOff = false;
         const i = this.issue('squawk', `Squawk ${sq}`, `Squawk ${sq}`);
-        say(`${cs}, ${un}, squawk ${sq.split('').map((d) => DIG[+d]).join(' ')}. Radar contact, ${fromField(s)} of ${s.field.name}. Traffic advisories available, maintain VFR.`, { instr: i });
+        say(`${cs}, ${un}, squawk ${sq.split('').map((d) => DIG[+d]).join(' ')}. Radar contact, ${fromField(s)} of ${s.field.name}. Traffic advisories available, maintain VFR.`, { instr: i, key: 'c.following', slots: { sqw: sq.split('').map((d) => DIG[+d]).join(' '), pos: fromField(s) } });
         break;
       }
       case 'ils':
@@ -387,18 +397,18 @@ export class AtcController {
         this.setHdg(s.field.crs, i);
         st.approach = null;
         st.seq = null;
-        say(`${cs}, ${un}, roger, ${w.toLowerCase()}.`, { instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] } });
+        say(`${cs}, ${un}, roger, ${w.toLowerCase()}.`, { instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] }, key: 'c.goaround', slots: { gaw: w.toLowerCase() } });
         break;
       }
       case 'freq': {
         you = `${un}, ${cs}, request frequency change`;
         const contact = this.pending().find((p) => p.kind === 'contact');
-        if (contact) say(`${cs}, ${contact.words.toLowerCase()}.`);
-        else if (st.unit === 'tower' || st.unit === 'ground') say(`${cs}, ${un}, remain this frequency.`);
+        if (contact) say(`${cs}, ${contact.words.toLowerCase()}.`, { key: 'c.freqContact', slots: { contact: contact.words.toLowerCase() } });
+        else if (st.unit === 'tower' || st.unit === 'ground') say(`${cs}, ${un}, remain this frequency.`, { key: 'c.freqRemain' });
         else {
           st.radarOff = true;
           st.squawk = '7000';
-          say(`${cs}, radar service terminated, squawk VFR, frequency change approved. Good day.`);
+          say(`${cs}, radar service terminated, squawk VFR, frequency change approved. Good day.`, { key: 'c.freqTerminate' });
         }
         break;
       }
@@ -406,7 +416,7 @@ export class AtcController {
         const lvl = s.vsFpm > 300 ? ', climbing' : s.vsFpm < -300 ? ', descending' : '';
         you = `${un}, ${cs}, ${fromField(s)} of ${s.field.name}, ${altWords(Math.round(s.altFt / 100) * 100)} feet${lvl}`;
         const tg = st.tg.alt ? `, maintain ${altWords(st.tg.alt.v)}` : st.approach ? ', continue the approach' : ', report the field in sight';
-        say(`${cs}, ${un}, roger, radar contact${tg}.`);
+        say(`${cs}, ${un}, roger, radar contact${tg}.`, { key: 'c.position', slots: { tg, pos: fromField(s) } });
         break;
       }
       case 'mayday':
@@ -414,7 +424,7 @@ export class AtcController {
         const m = id === 'mayday';
         you = `${m ? 'MAYDAY MAYDAY MAYDAY' : 'PAN-PAN PAN-PAN PAN-PAN'}, ${un}, ${cs}, ${fromField(s)} of ${s.field.name}, ${altWords(Math.round(s.altFt / 100) * 100)} feet, request ${m ? 'immediate landing' : 'priority'}`;
         if (s.onGround) {
-          say(`${cs}, ${un}, roger, emergency services are on their way to you. Stop where you are.`, { urgency: 1, fx: { emergency: id, scene: 'raise' } });
+          say(`${cs}, ${un}, roger, emergency services are on their way to you. Stop where you are.`, { urgency: 1, fx: { emergency: id, scene: 'raise' }, key: 'c.emgGround' });
           st.emergency = id;
           break;
         }
@@ -427,22 +437,22 @@ export class AtcController {
         if (m) {
           const i = this.issue('emergency', `Priority, cleared to land runway ${rw}`, `Cleared to land runway ${rw}`);
           say(`MAYDAY acknowledged. ${cs}, ${un}, you have priority. All traffic is holding and the runway is yours. Emergency services are standing by. Runway ${rw}${wind}, cleared to land.`,
-            { urgency: 1, instr: i, fx: { emergency: id, scene: 'raise', block: ['final', 'continue'] } });
+            { urgency: 1, instr: i, fx: { emergency: id, scene: 'raise', block: ['final', 'continue'] }, key: 'c.mayday', slots: { windc: wind } });
         } else {
           const i = this.issue('emergency', `Priority, direct ${s.field.name}, runway ${rw}`, `Priority, direct ${s.field.name}, runway ${rw}`);
           say(`PAN-PAN acknowledged. ${cs}, ${un}, you have priority. Proceed direct ${s.field.name}, runway ${rw}, emergency services have been alerted. Report on final.`,
-            { urgency: 1, instr: i, fx: { emergency: id, scene: 'raise' } });
+            { urgency: 1, instr: i, fx: { emergency: id, scene: 'raise' }, key: 'c.panpan' });
         }
         break;
       }
       case 'cancel':
         you = `${un}, ${cs}, cancel the emergency`;
         if (!st.emergency) {
-          say(`${cs}, ${un}, no emergency is declared.`);
+          say(`${cs}, ${un}, no emergency is declared.`, { key: 'c.cancelNone' });
           break;
         }
         st.emergency = null;
-        say(`${cs}, ${un}, roger, emergency cancelled. Normal operations resume.`, { fx: { emergency: null, scene: 'clear' } });
+        say(`${cs}, ${un}, roger, emergency cancelled. Normal operations resume.`, { fx: { emergency: null, scene: 'clear' }, key: 'c.cancel' });
         break;
       default:
         return null;
@@ -461,7 +471,8 @@ export class AtcController {
     }
     const you = `${p.map((i) => i.rb).join(', ')}, ${s.cs}`;
     // Most readbacks get no answer; a clearance's is checked.
-    if (p.some((i) => i.kind === 'clearance')) ev.push(this.line(`${s.cs}, readback correct. Call for taxi when ready.`, { unit: 'delivery' }));
+    this.snap = s;
+    if (p.some((i) => i.kind === 'clearance')) ev.push(this.line(`${s.cs}, readback correct. Call for taxi when ready.`, { unit: 'delivery', key: 'c.rbCorrect' }));
     return { you, events: ev, count: p.length };
   }
 
@@ -525,7 +536,7 @@ export class AtcController {
       const i = this.issue('approach', w, w, { alt: A.icpt });
       this.clearTargets();
       this.setAlt(A.icpt, s, i);
-      ev.push(this.line(`${s.cs}, ${un}, ${fromField(s)} from ${s.field.name}, maintain ${altWords(A.icpt)} until established on the localiser, cleared ILS approach runway ${s.field.rw}.`, { instr: i }));
+      ev.push(this.line(`${s.cs}, ${un}, ${fromField(s)} from ${s.field.name}, maintain ${altWords(A.icpt)} until established on the localiser, cleared ILS approach runway ${s.field.rw}.`, { instr: i, key: 'c.ilsCleared', slots: { pos: fromField(s), alt: altWords(A.icpt) } }));
       return;
     }
     const side = Math.sign(fr.cross) || 1;
@@ -538,7 +549,7 @@ export class AtcController {
     this.clearTargets();
     this.setHdg(Math.round(h / 10) * 10, i);
     this.setAlt(A.vec, s, i);
-    ev.push(this.line(`${s.cs}, ${un}, fly heading ${hdgWords(h)}, ${verb} ${altWords(A.vec)}, vectors ILS approach runway ${s.field.rw}.`, { instr: i }));
+    ev.push(this.line(`${s.cs}, ${un}, fly heading ${hdgWords(h)}, ${verb} ${altWords(A.vec)}, vectors ILS approach runway ${s.field.rw}.`, { instr: i, key: 'c.ilsVectors', slots: { hdg: hdgWords(h), verb, alt: altWords(A.vec) } }));
   }
 
   startVisual(s, ev) {
@@ -558,7 +569,7 @@ export class AtcController {
     const i = this.issue('direct', w, `Direct ${s.field.name}, descend ${altWords(A.vec)}`, { hdg: h, alt: A.vec });
     st.tg.direct = { name: s.field.name, x: s.field.x, z: s.field.z, t0: st.t, off: 0, i };
     if (s.altFt > A.vec + 200) this.setAlt(A.vec, s, i);
-    ev.push(this.line(`${s.cs}, ${un}, proceed direct ${s.field.name}, heading ${hdgWords(h)}, descend and maintain ${altWords(A.vec)}. Report the field in sight.`, { instr: i }));
+    ev.push(this.line(`${s.cs}, ${un}, proceed direct ${s.field.name}, heading ${hdgWords(h)}, descend and maintain ${altWords(A.vec)}. Report the field in sight.`, { instr: i, key: 'c.ilsDirect', slots: { hdg: hdgWords(h), alt: altWords(A.vec) } }));
   }
 
   visualCleared(s, ev, un) {
@@ -569,7 +580,7 @@ export class AtcController {
     const w = `Cleared visual approach runway ${s.field.rw}${hand ? `, contact Tower ${fq.tower}` : ''}`;
     const i = this.issue(hand ? 'contact' : 'approach', w, `Cleared visual runway ${s.field.rw}${hand ? `, Tower ${fq.tower}` : ''}`);
     this.clearTargets();
-    ev.push(this.line(`${s.cs}, ${un}, ${where}. Cleared visual approach runway ${s.field.rw}${hand ? `, contact ${s.field.name} Tower, ${fq.tower}` : ''}.`, { instr: i }));
+    ev.push(this.line(`${s.cs}, ${un}, ${where}. Cleared visual approach runway ${s.field.rw}${hand ? `, contact ${s.field.name} Tower, ${fq.tower}` : ''}.`, { instr: i, key: 'c.visualCleared', slots: { where, where2: where.replace(`${s.field.name} is at your `, 'at your '), handc: hand ? `, contact ${s.field.name} Tower, ${fq.tower}` : '' } }));
     if (hand) st.unit = 'tower';
   }
 
@@ -601,7 +612,7 @@ export class AtcController {
         const i = this.issue('vector', w, w, { hdg: H, alt: A.icpt });
         this.setHdg(H, i);
         this.setAlt(A.icpt, s, i);
-        ev.push(this.line(`${s.cs}, turn ${lr} heading ${hdgWords(H)}, maintain ${altWords(A.icpt)} until established on the localiser, cleared ILS approach runway ${s.field.rw}.`, { instr: i }));
+        ev.push(this.line(`${s.cs}, turn ${lr} heading ${hdgWords(H)}, maintain ${altWords(A.icpt)} until established on the localiser, cleared ILS approach runway ${s.field.rw}.`, { instr: i, key: 'c.intercept', slots: { lr, hdg: hdgWords(H), alt: altWords(A.icpt) } }));
         return;
       }
       const brg = Math.round(bearing(s.x, s.z, B.x, B.z) / 10) * 10;
@@ -610,7 +621,7 @@ export class AtcController {
         const lr = angDiff(brg, s.hdg) >= 0 ? 'right' : 'left';
         const i = this.issue('vector', `Heading ${hdgWords(brg)}`, `Heading ${hdgWords(brg)}`, { hdg: brg });
         this.setHdg(brg, i);
-        ev.push(this.line(`${s.cs}, turn ${lr} heading ${hdgWords(brg)}, vectors ILS runway ${s.field.rw}.`, { instr: i }));
+        ev.push(this.line(`${s.cs}, turn ${lr} heading ${hdgWords(brg)}, vectors ILS runway ${s.field.rw}.`, { instr: i, key: 'c.vector', slots: { lr, hdg: hdgWords(brg) } }));
       }
       return;
     }
@@ -621,7 +632,7 @@ export class AtcController {
         if (st.unit !== 'tower') {
           const fq = freqsFor(s.field.name, s.zone && s.zone.freq);
           const i = this.issue('contact', `Contact ${s.field.name} Tower ${fq.tower}`, `${s.field.name} Tower, ${fq.tower}`);
-          ev.push(this.line(`${s.cs}, established on the localiser. Contact ${s.field.name} Tower, ${fq.tower}.`, { instr: i }));
+          ev.push(this.line(`${s.cs}, established on the localiser. Contact ${s.field.name} Tower, ${fq.tower}.`, { instr: i, key: 'c.established', slots: { fqt: fq.tower } }));
           st.unit = 'tower';
         }
         return;
@@ -633,7 +644,7 @@ export class AtcController {
         const lr = angDiff(H, s.hdg) >= 0 ? 'right' : 'left';
         const i = this.issue('vector', `Heading ${hdgWords(H)}, re-intercept`, `Heading ${hdgWords(H)}`, { hdg: H });
         this.setHdg(H, i);
-        ev.push(this.line(`${s.cs}, you have gone through the localiser. Turn ${lr} heading ${hdgWords(H)} to re-intercept.`, { instr: i }));
+        ev.push(this.line(`${s.cs}, you have gone through the localiser. Turn ${lr} heading ${hdgWords(H)} to re-intercept.`, { instr: i, key: 'c.reintercept', slots: { lr, hdg: hdgWords(H) } }));
         return;
       }
       if (fr.along < 2500 && st.t - ap.t > 20) {
@@ -645,7 +656,7 @@ export class AtcController {
         const i = this.issue('vector', `Heading ${hdgWords(h)}, ${altWords(A.vec)}`, `Heading ${hdgWords(h)}, ${altWords(A.vec)}`, { hdg: h, alt: A.vec });
         this.setHdg(h, i);
         this.setAlt(A.vec, s, i);
-        ev.push(this.line(`${s.cs}, too close for the approach. Fly heading ${hdgWords(h)}, climb and maintain ${altWords(A.vec)}, vectors for another go.`, { instr: i }));
+        ev.push(this.line(`${s.cs}, too close for the approach. Fly heading ${hdgWords(h)}, climb and maintain ${altWords(A.vec)}, vectors for another go.`, { instr: i, key: 'c.tooClose', slots: { hdg: hdgWords(h), alt: altWords(A.vec) } }));
       }
     }
   }
@@ -684,6 +695,7 @@ export class AtcController {
   /* ---------------- the frame ---------------- */
 
   step(dt, s) {
+    this.snap = s;
     const st = this.st;
     st.t += dt;
     const ev = [];
@@ -720,7 +732,7 @@ export class AtcController {
       else if (age > READBACK_DUE && !i.chased && !this.busy() && st.t >= st.chaseNext && !ev.length) {
         i.chased = true;
         st.chaseNext = st.t + 20;
-        ev.push(this.line(`${s.cs}, please read back.`));
+        ev.push(this.line(`${s.cs}, please read back.`, { key: 'c.readback' }));
       }
     }
 
@@ -740,7 +752,7 @@ export class AtcController {
       st.still = s.gs < 3 ? st.still + dt : 0;
       if (st.emergency && st.still > 5) {
         st.emergency = null;
-        ev.push(this.line(`${s.cs}, emergency services are with you. Well done, you are down safely.`, { fx: { emergency: null, scene: 'clearLater' } }));
+        ev.push(this.line(`${s.cs}, emergency services are with you. Well done, you are down safely.`, { fx: { emergency: null, scene: 'clearLater' }, key: 'c.emgDown' }));
         return;
       }
       if (!st.scoreShown && st.still > 3 && this.instr.length) {
@@ -760,7 +772,7 @@ export class AtcController {
           this.reminders++;
           const h = this.instr.slice().reverse().find((i) => i.kind === 'holdShort');
           if (h) h.warned = true;
-          ev.push(this.line(`${s.cs}, stop, hold position. You were told to hold short of runway ${rw}, traffic on final.`, { unit: 'tower', urgency: 1 }));
+          ev.push(this.line(`${s.cs}, stop, hold position. You were told to hold short of runway ${rw}, traffic on final.`, { unit: 'tower', urgency: 1, key: 'c.stopHold' }));
         }
         return;
       }
@@ -770,14 +782,14 @@ export class AtcController {
             st.conflictSaid = true;
             const who = c.o ? `, traffic on final, ${c.o.cs}, a ${c.o.type}` : ', traffic on the runway';
             const i = this.issue('holdShort', `Hold short runway ${rw}`, `Holding short runway ${rw}`);
-            ev.push(this.line(`${s.cs}, ${s.field.name} Tower, hold short runway ${rw}${who}.`, { unit: 'tower', instr: i }));
+            ev.push(this.line(`${s.cs}, ${s.field.name} Tower, hold short runway ${rw}${who}.`, { unit: 'tower', instr: i, key: 'c.holdShort', slots: { who } }));
           }
           return;
         }
         st.holdShort = false;
         st.lineup = { t: st.t };
         const i = this.issue('lineup', `Line up and wait runway ${rw}`, `Line up and wait runway ${rw}`);
-        ev.push(this.line(`${s.cs}, ${s.field.name} Tower, runway ${rw}, line up and wait.`, { unit: 'tower', instr: i, fx: { block: ['clearance'] } }));
+        ev.push(this.line(`${s.cs}, ${s.field.name} Tower, runway ${rw}, line up and wait.`, { unit: 'tower', instr: i, fx: { block: ['clearance'] }, key: 'c.lineup' }));
       }
       return;
     }
@@ -785,7 +797,7 @@ export class AtcController {
     if (st.lineup && s.lined && s.gs < 4 && st.t - st.lineup.t > 6 && !this.busy() && !c) {
       st.lineup = null;
       const i = this.issue('takeoff', `Cleared for take-off runway ${rw}`, `Cleared for take-off runway ${rw}`);
-      ev.push(this.line(`${s.cs}, ${s.field.name} Tower${s.wind ? `, ${s.wind}` : ''}, runway ${rw}, cleared for take-off.`, { unit: 'tower', instr: i, fx: { block: ['clearance'] } }));
+      ev.push(this.line(`${s.cs}, ${s.field.name} Tower${s.wind ? `, ${s.wind}` : ''}, runway ${rw}, cleared for take-off.`, { unit: 'tower', instr: i, fx: { block: ['clearance'] }, key: 'c.takeoff', slots: { windc: s.wind ? `, ${s.wind}` : '' } }));
     } else if (st.lineup && st.t - st.lineup.t > 90) {
       st.lineup = null;
       ev.push({ text: '', fx: { unblock: ['clearance'] } });
@@ -803,7 +815,7 @@ export class AtcController {
         const to = s.zone ? 'departure' : 'centre';
         const nm = unitName(to, s);
         const i = this.issue('contact', `Contact ${nm} ${fq[to]}`, `${nm}, ${fq[to]}`);
-        ev.push(this.line(`${s.cs}, contact ${nm}, ${fq[to]}. Good day.`, { unit: 'tower', instr: i }));
+        ev.push(this.line(`${s.cs}, contact ${nm}, ${fq[to]}. Good day.`, { unit: 'tower', instr: i, key: 'c.handoff', slots: { nm, fq: fq[to] } }));
         st.unit = to;
         st.depCallAt = st.t + 7;
         return;
@@ -817,7 +829,7 @@ export class AtcController {
           i = this.issue('alt', w, w, { alt: st.clearance.exp });
           this.setAlt(st.clearance.exp, s, i);
         }
-        ev.push(this.line(`${s.cs}, ${unitName(st.unit, s)}, radar contact${ifr ? `, climb and maintain ${altWords(st.clearance.exp)}` : ''}. Report your intentions.`, { instr: i, fx: { hint: 'intentions' } }));
+        ev.push(this.line(`${s.cs}, ${unitName(st.unit, s)}, radar contact${ifr ? `, climb and maintain ${altWords(st.clearance.exp)}` : ''}. Report your intentions.`, { instr: i, fx: { hint: 'intentions' }, key: 'c.departure', slots: { climbc: ifr ? `, climb and maintain ${altWords(st.clearance.exp)}` : '' } }));
         return;
       }
       if (d > 20000 || st.t - st.departT > 300 || s.altFt > 9000) st.departing = false;
@@ -829,13 +841,13 @@ export class AtcController {
         if (st.unit === 'tower') {
           const nm = unitName(want, s);
           const i = this.issue('contact', `Contact ${nm} ${fq[want]}`, `${nm}, ${fq[want]}`);
-          ev.push(this.line(`${s.cs}, contact ${nm}, ${fq[want]}. Good day.`, { unit: 'tower', instr: i }));
+          ev.push(this.line(`${s.cs}, contact ${nm}, ${fq[want]}. Good day.`, { unit: 'tower', instr: i, key: 'c.handoff', slots: { nm, fq: fq[want] } }));
           st.unit = want;
           return;
         }
         if (want === 'tower' && !(st.approach && st.approach.kind === 'ils' && st.approach.stage !== 'established')) {
           const i = this.issue('contact', `Contact ${s.field.name} Tower ${fq.tower}`, `${s.field.name} Tower, ${fq.tower}`);
-          ev.push(this.line(`${s.cs}, contact ${s.field.name} Tower, ${fq.tower}.`, { instr: i }));
+          ev.push(this.line(`${s.cs}, contact ${s.field.name} Tower, ${fq.tower}.`, { instr: i, key: 'c.towerContact', slots: { fqt: fq.tower } }));
           st.unit = 'tower';
           return;
         }
@@ -886,7 +898,7 @@ export class AtcController {
     if (!st.seq || st.seq.id !== lead.id) {
       st.seq = { id: lead.id, n, t: st.t };
       const i = this.issue('sequence', `Number ${n}, follow the ${lead.type}`, `Number ${DIG[n] || n}, traffic in sight`);
-      ev.push(this.line(`${s.cs}, number ${DIG[n] || n}, follow the ${lead.type} on final, ${lead.cs}. Continue approach.`, { instr: i, fx: { block: ['final', 'continue'] } }));
+      ev.push(this.line(`${s.cs}, number ${DIG[n] || n}, follow the ${lead.type} on final, ${lead.cs}. Continue approach.`, { instr: i, fx: { block: ['final', 'continue'] }, key: 'c.sequence', slots: { n: DIG[n] || n, type: lead.type, lcs: lead.cs } }));
       return;
     }
     const dl = Math.hypot(s.x - lead.x, s.z - lead.z);
@@ -895,7 +907,7 @@ export class AtcController {
       const w = `Reduce speed to ${v} knots`;
       const i = this.issue('speed', w, w, { kts: v });
       this.setKts(v, i);
-      ev.push(this.line(`${s.cs}, reduce speed to ${v} knots, traffic ahead.`, { instr: i }));
+      ev.push(this.line(`${s.cs}, reduce speed to ${v} knots, traffic ahead.`, { instr: i, key: 'c.speed', slots: { v } }));
     }
   }
 
@@ -913,7 +925,7 @@ export class AtcController {
     this.setHdg(s.field.crs, i);
     st.approach = null;
     st.seq = null;
-    ev.push(this.line(`${s.cs}, go around, traffic on the runway. Fly runway heading, climb and maintain ${altWords(alt)}.`, { unit: 'tower', urgency: 1, instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] } }));
+    ev.push(this.line(`${s.cs}, go around, traffic on the runway. Fly runway heading, climb and maintain ${altWords(alt)}.`, { unit: 'tower', urgency: 1, instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] }, key: 'c.goaroundTower', slots: { alt: altWords(alt) } }));
   }
 
   /** "Traffic, two o'clock, 3 miles, Kanal 47, a Meridian 220, 1,000 feet below, descending." */
@@ -944,7 +956,7 @@ export class AtcController {
     const mi = Math.max(1, Math.round(bd / NM));
     // Information, not an instruction: nothing to read back, nothing on the score.
     st.lastTraffic = { words: `Traffic ${clk} o'clock, ${mi} mi, ${best.type}`, t: st.t };
-    ev.push(this.line(`${s.cs}, traffic, ${clk} o'clock, ${mi} ${mi === 1 ? 'mile' : 'miles'}, ${best.cs}, a ${best.type}, ${rel}${trend}.`));
+    ev.push(this.line(`${s.cs}, traffic, ${clk} o'clock, ${mi} ${mi === 1 ? 'mile' : 'miles'}, ${best.cs}, a ${best.type}, ${rel}${trend}.`, { key: 'c.traffic', slots: { clk, mi, miles: mi === 1 ? 'mile' : 'miles', tcs: best.cs, type: best.type, rel, trend } }));
   }
 
   /** The gentle check: off what you were told for a while, after a grace period, one word. */
@@ -995,7 +1007,7 @@ export class AtcController {
     st.lastRemind = st.t;
     this.reminders++;
     if (what.t.i) what.t.i.warned = true;
-    ev.push(this.line(`${s.cs}, ${what.text}.`));
+    ev.push(this.line(`${s.cs}, ${what.text}.`, { key: 'c.check', slots: { what: what.text } }));
   }
 
   /* ---------------- the score ---------------- */

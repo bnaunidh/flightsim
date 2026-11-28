@@ -533,7 +533,7 @@ const localOf = (c, p) => {
 
 /* 7. the first load ------------------------------------------------------ */
 {
-  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
   const seen = new Set();
   const walk = (url) => {
     if (seen.has(url.href)) return;
@@ -545,7 +545,8 @@ const localOf = (c, p) => {
       return;
     }
     let m;
-    while ((m = IMPORT_RE.exec(text))) if (m[1].startsWith('.')) walk(new URL(m[1], url));
+    const re = new RegExp(IMPORT_RE.source, 'g'); // per file: a shared /g regex skipped imports after each child
+    while ((m = re.exec(text))) if (m[1].startsWith('.')) walk(new URL(m[1], url));
   };
   walk(new URL('src/main.js', root));
   const mine = [...seen].filter((k) => /\/(sea-state|carrier-underway)\.js$/.test(k));

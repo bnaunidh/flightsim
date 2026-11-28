@@ -288,6 +288,7 @@ export function pendingCount() {
 export function request(sim, id) {
   if (!inCockpit(sim) || !sim.atc) return null;
   const s = snapOf(sim);
+  P.ctl.vary = sim.atcVary || null;
   const r = P.ctl.request(id, s);
   if (!r) return null;
   if (r.you) notify(sim, `You: "${r.you}."`, id === 'mayday' || id === 'panpan' ? 'warn' : 'info', REPLY + 1.6);
@@ -301,6 +302,7 @@ export function request(sim, id) {
 /** Read back everything waiting. */
 export function readback(sim) {
   if (!inCockpit(sim)) return null;
+  P.ctl.vary = sim.atcVary || null;
   const r = P.ctl.readback(snapOf(sim));
   if (!r) return null;
   notify(sim, `You: "${r.you}."`, 'good', 3.4);
@@ -337,6 +339,7 @@ export function update(sim, dt) {
   if (P.acc >= 0.25) {
     const s = snapOf(sim);
     P.snap = s;
+    P.ctl.vary = sim.atcVary || null;
     const ev = live(sim) ? P.ctl.step(P.acc, s) : [];
     P.acc = 0;
     handle(sim, ev);

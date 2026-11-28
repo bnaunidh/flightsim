@@ -66,8 +66,14 @@ import { rampOf, rampHeight, bodyPoint, holdGateOpen, setSiteLights, siteGroup }
 import { C17_RAMP } from '../aircraft/extra/c17.js';
 import { pressRamp } from './cargo-ramp.js';
 import { debriefPayRow } from '../game/progression.js';
+import { provide } from '../core/late.js';
+import * as self from './scp-escape.js';
+// The mission (game/extra/scp-escape.js) reads this module through core/late.js: it is not in the first load.
+provide('scp-escape', self);
 
-export const ID = 'last-flight';
+// In its own tiny module, so the mission list (game/extra/scp-escape.js) has it without this file.
+import { ID } from './scp-escape-id.js';
+export { ID };
 
 /* ------------------------------------------------------------------ */
 /* The numbers                                                         */

@@ -610,7 +610,10 @@ export function buildFlightDeck(ctx) {
     // A side-stick stays at the pilot's hand, so an Airbus console stops there.
     const toWall = wallX(E.z, conTop) - conHalf - 0.01;
     const conX = cx + out * (C.stick === 'side' ? Math.min(Math.abs(x - cx) + 0.42, toWall) : Math.max(Math.abs(x - cx) + 0.32, toWall));
-    part(group, roundedBox(conHalf * 2, conTop - yFloor, 0.95, 0.02), M.trim, conX, (conTop + yFloor) / 2, E.z - 0.2, 'side console');
+    // A dark top on a set-back plinth: as one box to the floor its inboard face was a blank grey board a
+    // metre long, leaning on the wall beside the seat (the 787, the 777).
+    part(group, roundedBox(conHalf * 2, 0.07, 0.95, 0.02), M.panel, conX, conTop - 0.035, E.z - 0.2, 'side console');
+    part(group, new THREE.BoxGeometry(conHalf, conTop - 0.07 - yFloor, 0.8), M.rubber, conX + out * conHalf * 0.5, (conTop - 0.07 + yFloor) / 2, E.z - 0.2, 'side console plinth');
     part(group, new THREE.CylinderGeometry(0.05, 0.05, 0.02, 20), M.darkMetal, conX, conTop + 0.012, E.z - 0.42, 'tiller');
     if (C.stick === 'side') {
       const st = sideStick(M, { airbus: true });
@@ -621,9 +624,12 @@ export function buildFlightDeck(ctx) {
       // The pull-out table in front of the pilot.
       part(group, roundedBox(0.4, 0.02, 0.22, 0.02), M.panel, x, yBot - 0.08, zPanel + 0.2, 'table');
     } else if (C.stick === 'centre') {
-      // A fighter's stick between the knees, from the floor (C-17, B-1B).
+      // A fighter's stick between the knees, on a column from the floor (C-17, B-1B). Its grip where a
+      // fighter's is (cockpit/jet.js): from the floor, half a metre ahead, it was out of reach and the
+      // arm came away from the shoulder -- a short sleeve in mid-view, the hand far off on a small stick.
       const st = centreStick(M);
-      st.position.set(x, yFloor + 0.02, E.z - 0.5);
+      st.position.set(x, E.y - 0.8, E.z - 0.4);
+      part(group, new THREE.CylinderGeometry(0.045, 0.06, E.y - 0.8 - yFloor, 12), M.darkMetal, x, (E.y - 0.8 + yFloor) / 2, E.z - 0.4, 'stick column');
       st.userData.dynamic = true;
       group.add(st);
       sticks.push(st);
@@ -736,15 +742,8 @@ export function buildFlightDeck(ctx) {
       part(group, loft([v(s * hw, yA, zOh0), v(s * hw, yM, zMidOh), v(s * hw, yB, zOh1)], [v(s * hw, yA + 0.06, zOh0), v(s * hw, yM + 0.06, zMidOh), v(s * hw, yB + 0.06, zOh1)], s > 0), M.panel, 0, 0, 0, 'overhead side');
     }
   }
-  // Sun visors stowed at the top of the side windows, by each pilot.
-  for (const x of [pilotX, copilotX]) {
-    const out = Math.sign(x - cx) || -1;
-    const vx = x + out * 0.28;
-    const vy = E.y + 0.28;
-    const visor = part(group, roundedBox(0.36, 0.008, 0.16, 0.01), new THREE.MeshStandardMaterial({ color: 0x2b3a2e, roughness: 0.3, transparent: true, opacity: 0.55 }), vx, vy, E.z - 0.35, 'sun visor');
-    visor.rotation.z = out * 0.5;
-    visor.castShadow = false;
-  }
+  // (No loose sun visors: hung at a fixed offset from each seat they floated in front of the side glass on the
+  // wide decks — a grey panel in the sky from the other seat — and above the roof on the Concorde's.)
 
   /* ---- The exterior from inside ----
    * The 747's main deck runs on under its upper-deck flight deck, its top

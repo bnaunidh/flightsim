@@ -262,7 +262,14 @@ for (const id of IDS) {
     const worn = A.createAircraftModel({ type, livery: scheme });
     const a = tris(K.bakeModel(worn));
     const b = tris(K.bakeModel(bare));
-    ok(`${id}: a bake of it is the procedural airframe alone (not both shells)`, !!worn.userData.realSkin && a === b, `${a} triangles worn, ${b} bare`);
+    if (def.all) {
+      // ...but a type whose every aeroplane wears its real model (the 747) is parked in it: the skin and
+      // the game's gear, never the procedural airframe under it as well.
+      let hid = 0;
+      worn.traverse((o) => { if (o.isMesh && !o.layers.isEnabled(0) && o.geometry.attributes.position) hid += (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3; });
+      const tplTris = (await R.loadRealModel(id)).triangles;
+      ok(`${id}: a bake of it is its real skin and the game's gear (not both shells)`, !!worn.userData.realSkin && a >= tplTris && a < tplTris + b - hid * 0.5, `${a} triangles worn (the skin ${tplTris}), ${b} bare, ${hid} under the skin`);
+    } else ok(`${id}: a bake of it is the procedural airframe alone (not both shells)`, !!worn.userData.realSkin && a === b, `${a} triangles worn, ${b} bare`);
   }
   const layerOf = (o) => o.layers.mask;
   let hiddenSkin = 0;
@@ -391,6 +398,11 @@ for (const id of IDS.filter((k) => R.REAL_MODELS[k].heli)) {
   ok(`${id}: the main hub over the game's (fore and aft)`, extras.hubs && Math.abs(extras.hubs.main[2] - G.hubZ) < 0.05);
   await R.loadRealModel(id);
   const rm = m.userData.realModel;
+  // A download held back (REAL_MODELS off: Marine One's, a Merlin in another air force's lettering) is not worn.
+  if (def.off) {
+    ok(`${id}: held back: the civil model is drawn, no skin`, !rm && !m.userData.realSkin);
+    continue;
+  }
   ok(`${id}: the skin goes on over the civil model`, !!(rm && rm.on && rm.skin && rm.skin.parent === m && m.userData.realSkin === rm.skin));
   if (!rm || !rm.skin) continue;
   const rotors = m.userData.parts.rotors;

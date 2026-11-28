@@ -62,6 +62,9 @@ const T = await imp('src/world/terrain.js');
 const AP = await imp('src/world/airport.js');
 T.applyMap('kestrel');
 AP.refreshRunways();
+// In before any flight in the game (features/index.js); the seats read them through core/late.js (v81.8).
+await imp('src/features/explosions.js');
+await imp('src/features/events/afo-combat.js');
 const CAST = await imp('src/game/roles/cast.js');
 const Lead = await imp('src/game/roles/afo-lead.js');
 const Afo = await imp('src/features/events/afo.js');

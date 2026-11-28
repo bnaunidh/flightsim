@@ -43,8 +43,9 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { heightAt, MAP } from '../../world/terrain.js';
-import { setupFire, fireStatus, fireGuide, fireGuideLabel, fillPoint } from '../../features/wildfire.js';
-import { findWater } from '../../features/wildfire/scenario.js';
+// The fire itself (features/wildfire.js) arrives with the features, before any flight: core/late.js.
+import { lateModule, hasArrived } from '../../core/late.js';
+const WF = lateModule('wildfire');
 
 /* ------------------------------------------------------------------ *
  * Helpers
@@ -98,7 +99,7 @@ function laneSpawn(ln, back = 2700, height = 180) {
   return airSpawn(Math.round(ln.x - ux * d), Math.round(ln.z - uz * d), ln.headingDeg, height, 60);
 }
 
-const heli = (ctx) => fireStatus(ctx.sim).kind === 'bucket';
+const heli = (ctx) => WF.fireStatus(ctx.sim).kind === 'bucket';
 
 /** Read every frame by the runner's arrow; one vector, not one a frame. */
 const _fillTarget = new THREE.Vector3();
@@ -117,9 +118,9 @@ function fillStep(extra = {}) {
     hint: 'The arrow points at the water. The panel on the right says what to change.',
     atc: extra.atc,
     targetLabel: 'Water',
-    target: () => fillPoint(_fillTarget),
+    target: () => WF.fillPoint(_fillTarget),
     check: (ctx) => {
-      const s = fireStatus(ctx.sim);
+      const s = WF.fireStatus(ctx.sim);
       return s.filledOnce || s.fraction > 0.85 || s.drops > 0;
     },
   };
@@ -135,11 +136,11 @@ function dropStep(extra = {}) {
     // that misses empties the tank too, and an arrow still pointing at the
     // flames would send you round again with nothing to drop.
     get targetLabel() {
-      return fireGuideLabel();
+      return hasArrived('wildfire') ? WF.fireGuideLabel() : 'Fire';
     },
-    target: (ctx) => fireGuide(ctx.sim),
+    target: (ctx) => WF.fireGuide(ctx.sim),
     check: (ctx) => {
-      const s = fireStatus(ctx.sim);
+      const s = WF.fireStatus(ctx.sim);
       return s.hits > 0 || s.out;
     },
   };
@@ -152,20 +153,20 @@ function fightStep({ id = 'fight', text, hint, atc }) {
     hint: hint || 'Empty? Back to the water. Full? Hit the edge the arrow points at.',
     atc,
     get targetLabel() {
-      return fireGuideLabel();
+      return hasArrived('wildfire') ? WF.fireGuideLabel() : 'Fire';
     },
-    target: (ctx) => fireGuide(ctx.sim),
+    target: (ctx) => WF.fireGuide(ctx.sim),
     // Out, and out because of you: failIf below catches a fire that burnt
     // itself out before any water reached it.
     check: (ctx) => {
-      const s = fireStatus(ctx.sim);
+      const s = WF.fireStatus(ctx.sim);
       return s.out && s.hits > 0;
     },
   };
 }
 
 function score(ctx) {
-  const s = fireStatus(ctx.sim);
+  const s = WF.fireStatus(ctx.sim);
   const acc = s.drops ? s.hits / s.drops : 0;
   const par = (ctx.runner && ctx.runner.def && ctx.runner.def.parTime) || 400;
   const quick = Math.max(0, 1 - ctx.elapsed / (par * 2));
@@ -176,7 +177,7 @@ function start(scenario) {
   return (ctx) => {
     // Whatever the last flight left hanging off this airframe is not ours.
     ctx.ac.extraMass = 0;
-    setupFire(ctx, typeof scenario === 'function' ? scenario(ctx) : scenario);
+    WF.setupFire(ctx, typeof scenario === 'function' ? scenario(ctx) : scenario);
   };
 }
 
@@ -206,7 +207,7 @@ function withMachineText(step) {
  */
 function lostIf(reachedText, { giveUp = 0 } = {}) {
   return (ctx) => {
-    const s = fireStatus(ctx.sim);
+    const s = WF.fireStatus(ctx.sim);
     if (s.reached && reachedText) return reachedText;
     if (s.live && s.out && !s.hits) {
       return 'The fire burnt itself out before any water reached it. Try again — straight to the water, then straight to the fire!';
@@ -416,7 +417,7 @@ function lineOne() {
    * bucket fills in any open sea.
    */
   const mid = { x: 250, z: -700 };
-  const near = findWater(mid.x, mid.z, 'bucket');
+  const near = WF.findWater(mid.x, mid.z, 'bucket');
   const useNear = near && Math.hypot(near.x - mid.x, near.z - mid.z) < 0.6 * Math.hypot(dip.x - mid.x, dip.z - mid.z);
   return {
     centre: { x: 300, z: -800 },

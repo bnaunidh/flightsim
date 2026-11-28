@@ -262,7 +262,8 @@ function keyName(sim, action) {
 function runwayNumber() {
   const deg = (AIRPORT && AIRPORT.headingDeg) || 90;
   const n = Math.round((((deg % 360) + 360) % 360) / 10) || 36;
-  return String(n).padStart(2, '0');
+  // With its letter where the runway has a parallel (airport-layout.js): "09L".
+  return String(n).padStart(2, '0') + (airportLayout().suffix[0] || '');
 }
 
 /** A stand or a hangar is a parking place: engines off, as the airport parks its own. */
@@ -293,7 +294,7 @@ function words(r, sim) {
     case 'water':
       return 'You are at the harbour, pointing at the mouth. Flaps one notch, full power, stick back as she climbs on to the step, and she lifts off at about 60 knots, out past the breakwater. Hold 70 and climb.';
     case 'hover':
-      return 'You are airborne offshore, lined up for runway 09. Land when you like, or go exploring.';
+      return `You are airborne offshore, lined up for runway ${rw}. Land when you like, or go exploring.`;
     case 'apron':
       return `You are on the open apron. Taxi to runway ${rw} when you are ready.`;
     default:

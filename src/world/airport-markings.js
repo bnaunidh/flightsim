@@ -253,7 +253,8 @@ export function taxiMarkings(lay) {
   };
   const inner = tw - th + 0.6;
   const outer = tw + th - 0.6;
-  const innerGaps = lay.connectors.map((c) => [c.u - th - 0.5, c.u + th + 0.5]).concat(rwGaps);
+  // ...and where a rapid exit joins it (airport-layout.js rapidExits).
+  const innerGaps = lay.connectors.map((c) => [c.u - th - 0.5, c.u + th + 0.5]).concat(rwGaps, (lay.rapidExits || []).map((e) => [e.ub - e.halfU - 0.5, e.ub + e.halfU + 0.5]));
   const outerGaps = rwGaps.slice();
   for (const p of pave.map(toFrame)) {
     if (p.kind === 'taxiway' || p.kind === 'connector') continue;

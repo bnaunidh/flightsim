@@ -156,6 +156,10 @@ import { Remotes } from './multiplayer/remotes.js';
 import { GameEvents } from './multiplayer/events.js';
 import { injectStyle, buildScreen, buildHud, CROWN_SVG } from './multiplayer/ui.js';
 import { buildLobbyScreen } from './multiplayer/lobbyui.js';
+import { provide } from '../core/late.js';
+import * as self from './multiplayer.js';
+// Read through core/late.js by world/carrier-underway.js, which no longer fetches this at boot (v81.8).
+provide('multiplayer', self);
 
 /*
  * Which Multiplayer the main menu's card opens: the five public lobbies (true),

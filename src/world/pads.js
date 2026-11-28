@@ -18,10 +18,10 @@
  *   { id, name, x, z, kind, r, elev?, above?, role? }
  *
  * `kind` decides what is drawn under the H and nothing else:
- *   ground   a circle of concrete sitting on the terrain. No platform is
- *            registered — the ground is already the landing surface — unless
- *            the ground turns out to be dead level, in which case one is,
- *            so the deck reads as paved and the touchdown is exactly flat.
+ *   ground   a circle of concrete on the terrain, registered as a platform
+ *            so the touchdown is exactly flat and reads as paved. Where the
+ *            ground is not level it is a plinth, cast level with its uphill
+ *            corner.
  *   roof     a raised deck on four legs over a building block. Legs are cut
  *            individually to the ground under each one, so a roof pad stands
  *            up straight on any slope at all. That is not a detail: on most
@@ -43,13 +43,20 @@
  * rock — or buried in it — is the sort of thing nobody notices until a child
  * lands on thin air.
  *
+ * The paint (H, TLOF circle and edge line, the hospital's red H on a white
+ * cross), the green edge lights, the windsocks, the deck slabs and their
+ * safety nets are pads-dress.js, fetched once the pads stand: none of it is
+ * needed to land on one, and this file is in the first load.
+ *
  * WHAT THIS COSTS TO DRAW: a fixed handful of draw calls, whatever the pad
  * count — the discs (one per marking), the legs, the rigs' plant modules,
- * the lights, and for roof pads the buildings (walls + roofs, per facade)
- * and the hospital signs. Eight rigs on Ironhead Deep cost the same number
- * of draw calls as one. Measured by building them in node, 2026-09-26:
- * Kestrel 7 draws / 734 triangles, Meridian 9 / 1,726 (a hospital and two
- * office roofs), Ironhead Deep 8 / 2,358.
+ * and for roof pads the buildings (walls + roofs, per facade) and the
+ * hospital signs; pads-dress.js adds four by day and one more at night
+ * (its header). Eight rigs on Ironhead Deep cost the same number of draw
+ * calls as one. Measured by building them in node, 2026-11-27, dressed:
+ * Kestrel 9 draws / 3,926 triangles, Meridian 10 / 9,410 (a hospital and
+ * four office roofs), Ironhead Deep 10 / 20,082 (seven rigs with their
+ * jackets, cranes and flare booms).
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -94,75 +101,6 @@ export function nearestPad(x, z, role = null) {
     }
   }
   return best;
-}
-
-/* ------------------------------------------------------------------ */
-/* Markings                                                            */
-/* ------------------------------------------------------------------ */
-
-/**
- * The painted top of a pad, drawn once per world build.
- *
- * Deliberately NOT cached in a module-level variable, which is the obvious
- * thing to do and is wrong here: `disposeWorld()` in main.js walks every
- * material in the world and disposes the textures hanging off it, so a
- * module-scope texture is destroyed the first time you switch map and every
- * pad after that is drawn with a dead one. Two hundred microseconds of canvas
- * per world build is the correct price for not having that bug.
- */
-function padTexture(role) {
-  const S = 256;
-  const c = document.createElement('canvas');
-  c.width = c.height = S;
-  const g = c.getContext('2d');
-  const mid = S / 2;
-
-  // The deck itself: concrete, with a darker rim so the edge reads from above.
-  g.clearRect(0, 0, S, S);
-  g.fillStyle = role === 'hospital' ? '#8e9296' : '#6f7468';
-  g.beginPath();
-  g.arc(mid, mid, mid - 2, 0, Math.PI * 2);
-  g.fill();
-
-  // Grime, so it is a used pad rather than a clean disc of grey.
-  for (let i = 0; i < 900; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = Math.sqrt(Math.random()) * (mid - 4);
-    g.fillStyle = `rgba(20, 24, 22, ${0.02 + Math.random() * 0.05})`;
-    g.fillRect(mid + Math.cos(a) * r, mid + Math.sin(a) * r, 3, 3);
-  }
-
-  // The painted circle. A real helipad's ring is the touchdown limit, and it
-  // is the thing a pilot actually aims the aircraft inside.
-  g.strokeStyle = role === 'hospital' ? '#f4f7f9' : '#ffd23f';
-  g.lineWidth = 9;
-  g.beginPath();
-  g.arc(mid, mid, mid * 0.72, 0, Math.PI * 2);
-  g.stroke();
-
-  // And the H. A hospital pad gets the H inside a cross, which is the one
-  // marking a ten-year-old can pick out of a town from half a mile up.
-  if (role === 'hospital') {
-    g.fillStyle = '#c8241c';
-    const arm = mid * 0.52;
-    const th = mid * 0.20;
-    g.fillRect(mid - arm, mid - th, arm * 2, th * 2);
-    g.fillRect(mid - th, mid - arm, th * 2, arm * 2);
-    g.fillStyle = '#f4f7f9';
-  } else {
-    g.fillStyle = '#f4f7f9';
-  }
-  const hw = mid * 0.30; // half the H's width
-  const hh = mid * 0.34; // half its height
-  const bar = mid * 0.095;
-  g.fillRect(mid - hw, mid - hh, bar * 2, hh * 2);
-  g.fillRect(mid + hw - bar * 2, mid - hh, bar * 2, hh * 2);
-  g.fillRect(mid - hw, mid - bar, hw * 2, bar * 2);
-
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  t.anisotropy = 4;
-  return t;
 }
 
 /* ------------------------------------------------------------------ */
@@ -387,15 +325,15 @@ const _m = new THREE.Object3D();
  * How far above the pad's own height its painted disc is drawn.
  *
  * A pad on the ground lies over terrain the mesh draws a little off
- * heightAt, so its disc is lifted clear of it. A deck — roof, rig, sea stack
- * — has nothing under it but its platform, which is exactly where the
+ * heightAt, so its disc is lifted clear of it. A deck — roof, rig, sea stack,
+ * a plinth on a slope — has nothing under it but its platform, which is exactly where the
  * helicopter's skids rest; lifted 14 cm there too, the disc swallowed the
  * skids whole on every roof pad (the Skyhook's first pad at Kestrel is one),
  * and the walker's shoes with them. There it is the deck itself: nothing else
  * is drawn at that height for it to fight with.
  */
 export function padDiscLift(p) {
-  return p && p.kind && p.kind !== 'ground' ? 0 : 0.14;
+  return p && p.kind && (p.kind !== 'ground' || p.pos.y > p.ground) ? 0 : 0.14;
 }
 
 export function buildPads(parent) {
@@ -411,7 +349,6 @@ export function buildPads(parent) {
     const kind = def.kind || 'ground';
     const ground = heightAt(def.x, def.z);
     let y;
-    let platform = true;
 
     if (kind === 'roof') {
       y = def.elev != null ? def.elev : ground + (def.above != null ? def.above : 30);
@@ -460,14 +397,17 @@ export function buildPads(parent) {
         legs.push({ x: def.x + ox, z: def.z + oz, y0: heightAt(def.x + ox, def.z + oz) - 1.5, y1: y, r: 0.7 });
       }
     } else {
-      // Ground. The terrain is the landing surface, so no platform — UNLESS
-      // the ground is genuinely level, in which case registering one costs
-      // nothing and buys a dead-flat touchdown that counts as paved.
-      y = ground;
-      platform = groundMax(def.x, def.z, r) - groundMin(def.x, def.z, r) < 0.6;
+      /*
+       * Ground. Level ground is the landing surface, and a platform over it
+       * costs nothing and buys a dead-flat touchdown that counts as paved. A
+       * slope gets what a real pad on one gets: a plinth, cast level with its
+       * uphill corner (pads-dress.js draws it). Pads lay half buried in their
+       * hillsides; Range Control's fell 2.9 m across its own width.
+       */
+      y = groundMax(def.x, def.z, r) - groundMin(def.x, def.z, r) < 0.6 ? ground : groundMax(def.x, def.z, r * 1.25) + 0.15;
     }
 
-    if (platform) addPlatform(def.x, def.z, r * 2, r * 2, y, def.name);
+    addPlatform(def.x, def.z, r * 2, r * 2, y, def.name);
 
     PADS.push({
       id: def.id,
@@ -494,7 +434,7 @@ export function buildPads(parent) {
     const list = byRole[role];
     if (!list.length) continue;
     const mat = new THREE.MeshStandardMaterial({
-      map: padTexture(role),
+      color: 0x74786f, // painted by pads-dress.js
       roughness: 0.94,
       metalness: 0.02,
       transparent: true,
@@ -525,7 +465,8 @@ export function buildPads(parent) {
     const inst = new THREE.InstancedMesh(legGeo, steel, legs.length);
     inst.castShadow = true;
     legs.forEach((l, i) => {
-      const h = Math.max(1, l.y1 - l.y0);
+      // To the underside of the deck (pads-dress.js lays a slab on them).
+      const h = Math.max(1, l.y1 - l.y0 - 0.4);
       _m.position.set(l.x, l.y0 + h / 2, l.z);
       _m.rotation.set(0, 0, 0);
       _m.scale.set(l.r, h, l.r);
@@ -609,46 +550,24 @@ export function buildPads(parent) {
     group.add(inst);
   }
 
-  /*
-   * Perimeter lights.
-   *
-   * Eight per pad, and one shared material for all of them, so "turn the pads
-   * on at night" is one number rather than a walk of the scene graph. The rig
-   * mission is flown in the dark on purpose and this is what carries you in.
-   */
-  const lampMat = new THREE.MeshStandardMaterial({
-    color: 0xcfd6b8,
-    emissive: 0x9fb0d8,
-    emissiveIntensity: 0.25,
-    roughness: 0.5,
-  });
-  const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(0.7, 0.45, 0.7), lampMat, PADS.length * 8);
-  let n = 0;
-  for (const p of PADS) {
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * Math.PI * 2;
-      // Standing on the disc (0.45 m tall), not hovering over it.
-      _m.position.set(p.pos.x + Math.cos(a) * p.r * 0.97, p.pos.y + padDiscLift(p) + 0.225, p.pos.z + Math.sin(a) * p.r * 0.97);
-      _m.rotation.set(0, 0, 0);
-      _m.scale.set(1, 1, 1);
-      _m.updateMatrix();
-      lamps.setMatrixAt(n++, _m.matrix);
-    }
-  }
-  lamps.instanceMatrix.needsUpdate = true;
-  group.add(lamps);
+  // One material for every pad's edge lights (pads-dress.js draws them), so
+  // night is one number and the deck-lights-fail mission one colour.
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2c7a4b, emissive: 0x2dff6e, emissiveIntensity: 0.2, roughness: 0.5 });
 
   parent.add(group);
-  return { group, marks, lampMat, facadeMats, lit: -1 };
+  const built = { group, marks, lampMat, facadeMats, lit: -1, pads: PADS.slice() };
+  import('./pads-dress.js').then((m) => m.dressPads(built)).catch(() => {});
+  return built;
 }
 
 /**
- * Pad lights come up at dusk and pulse very slightly, which is what makes a
- * lit pad findable from four miles out without being a beacon.
+ * Pad lights come up at dusk and stay STEADY: edge lights are fixed lights,
+ * and nothing on a pad may flash (render/flash-safety.js).
  */
 export function updatePads(built, t, isNight) {
   if (!built || !built.lampMat) return;
-  built.lampMat.emissiveIntensity = isNight ? 1.8 + Math.sin(t * 2.2) * 0.35 : 0.2;
+  built.lampMat.emissiveIntensity = isNight ? 2 : 0.2;
+  if (built.dress) built.dress(t, isNight);
   // The buildings' windows: written only when day turns to night or back.
   const want = isNight ? 0.85 : 0;
   if (built.facadeMats && want !== built.lit) {

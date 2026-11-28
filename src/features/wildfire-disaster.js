@@ -24,22 +24,22 @@
 import { registerExtension } from '../game/extensions.js';
 import { registerNaturalEvent } from '../game/disasters.js';
 import { takeSummonPoint } from '../game/happenings.js';
-import { startDevFire, setupFire, fireStatus, wildfireDebug } from './wildfire.js';
+import { startDevFire, setupFire, fireStatus, wildfireDebug, fireStartK } from './wildfire.js';
 
 /** A fire at a given spot — how a fire someone else lit arrives here. */
 export function startWildfireAt(sim, p) {
   const W = wildfireDebug();
   const g = W && W.grid;
   if (W && W.live && g && g.burning && g.inside(p.x, p.z) && Math.hypot(p.x - g.cx, p.z - g.cz) < 2600) {
-    g.ignite(p.x, p.z, 45);
+    g.ignite(p.x, p.z, 45 * fireStartK(sim));
     W.flameDirty = true;
     return true;
   }
   // The same fire the Dev button and the pause-menu button light.
   return setupFire(sim, {
     centre: p,
-    ignite: [{ x: p.x, z: p.z, r: 45 }],
-    preburn: 15,
+    ignite: [{ x: p.x, z: p.z, r: 45 * fireStartK(sim) }],
+    preburn: 15 * fireStartK(sim),
     protect: 'town',
     mopUp: 0.85,
     dev: true,

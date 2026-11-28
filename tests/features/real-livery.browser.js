@@ -141,6 +141,8 @@ export async function check(sim, r, say = () => {}) {
   for (const id of R.realModelIds()) {
     const type = T.getAircraft(id);
     if (!type || type.id !== id) continue;
+    // (A file kept but not worn -- Marine One's, models-360: a Merlin in another air force's lettering -- has nothing to paint.)
+    if (R.REAL_MODELS[id].off) continue;
     try {
       await R.loadRealModel(id);
     } catch (e) {
@@ -268,6 +270,7 @@ export async function check(sim, r, say = () => {}) {
     const lin = (c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
     const lum = (d, p) => 0.2126 * lin(d[p] / 255) + 0.7152 * lin(d[p + 1] / 255) + 0.0722 * lin(d[p + 2] / 255);
     const inkOf = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const WMK = await import('../../src/fleet/extra/wordmarks.js');
     const worst = [];
     const thin = [];
     let n = 0;
@@ -280,7 +283,8 @@ export async function check(sim, r, say = () => {}) {
         const d = rp.decals.find((x) => x.texture.userData.text === l.titling);
         const cv = rp.texture.image;
         const px = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data;
-        const ink = lum(inkOf(l.style.titleInk || '#1f272e'), 0);
+        // (the ink the name is PAINTED in: fleet/extra/wordmarks.js, the first of its inks)
+        const ink = lum(inkOf(WMK.WORDMARKS[l.id].inks[0]), 0);
         const list = [];
         for (let i = 0; i <= 20; i++) {
           for (let j = 2; j <= 8; j++) {

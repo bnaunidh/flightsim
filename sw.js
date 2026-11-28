@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v81.6';
+const CACHE_VERSION = 'island-flight-v81.8';
 
 const PRECACHE = [
   './',
@@ -27,6 +27,7 @@ const PRECACHE = [
   'src/main.js',
   'src/core/noise.js',
   'src/core/storage.js',
+  'src/core/late.js',
   'src/render/textures.js',
 
   'src/world/weather.js',
@@ -296,6 +297,8 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/features/bump.js',
   'src/features/mpplay/shared.js',
+  'src/features/bump-math.js',
+  'src/features/mpplay/toon.js',
   'src/features/mpplay/sights.js',
   'src/features/mpworld.js',
   'src/features/mplook.js',
@@ -372,6 +375,9 @@ const PRECACHE = [
   'src/world/spawns.js',
   // Added by tools/sync-precache.mjs.
   'src/features/heatseek-disaster.js',
+  'src/features/atc-disasters.js',
+  'src/game/atc-phrases.js',
+  'src/world/tornado-damage.js',
   'src/features/heatseek.js',
   'src/features/heatseek/fly.js',
   'src/features/heatseek/hud.js',
@@ -540,6 +546,7 @@ const PRECACHE = [
   'src/render/weak-device.js',
   // Added by tools/sync-precache.mjs.
   'src/features/scp-escape.js',
+  'src/features/scp-escape-id.js',
   'src/game/extra/scp-escape.js',
   // The Nov 4 demo pass (frame budget, load reliability, touch wording).
   'src/ui/frame-budget.js',
@@ -709,7 +716,23 @@ const PRECACHE = [
   'src/features/studio/studio-ui.js',
   'src/features/studio/studio.js',
   'src/aircraft/real-fit.js',
+  'src/aircraft/real-gear.js',
   'src/aircraft/real-light.js',
+  // Added by tools/sync-precache.mjs.
+  'src/features/airport-chart.js',
+  'src/features/airport-chart/draw.js',
+  'src/features/airport-chart/model.js',
+  'src/features/airport-chart/panel.js',
+  'src/features/airport-chart/sources.js',
+  'src/features/airport-real.js',
+  'src/features/jetway-walk.js',
+  'src/features/jetway/board.js',
+  'src/features/jetway/shape.js',
+  'src/features/jetway/walk.js',
+  'src/world/airport-dress.js',
+  'src/world/airport-runways.js',
+  'src/world/pads-dress.js',
+  'src/world/worldmap/field-site.js',
   'src/vendor/three.module.js',
   'src/vendor/three.LICENSE',
 

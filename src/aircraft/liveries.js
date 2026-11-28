@@ -1,18 +1,15 @@
 /**
  * Airline liveries.
  *
- * A named paint scheme: base colour, the cheatline that runs along the body,
- * the tail colour, and a registration. The class asked for Ethiopian, United,
- * American, Air France and Air India by name; these are originals styled after
- * that kind of airline instead, because the real ones are those companies'
- * trademarks and this game is published on a public site. Renaming them is a
- * one-line change per entry if that is ever wanted.
+ * A named paint scheme: base colour, cheatline, tail colour, registration. The
+ * class asked for real airlines by name; these are originals styled after that
+ * kind of airline, because the real ones are trademarks and this is a public site.
  *
- * The names are parody and must stay clearly different from any real airline's
- * name or callsign: never the real name, never a retired one (Continental was
- * a real airline — its scheme is "Ununited" now), never its logo. Colours are
- * fine on their own. tests/features/parody-names.mjs holds the list of real
- * names none of these may match; the credits screen says they are parody.
+ * The names are parody, in the manner of "Kanal Royal Dutch Air": each sounds
+ * like a real carrier and nods at one, and is never its name, a retired name
+ * (Continental was a real airline), its callsign or its logo; a colour is
+ * near the real one's, never its exact brand value. tests/features/
+ * parody-names.mjs holds the real names none may match or contain.
  */
 
 /** Every scheme. `base`/`accent` feed the shared texture; `tail` is its own. */
@@ -31,12 +28,12 @@ export const LIVERIES = [
     accent: '#b4462b',
     cheatline: 'rgba(224,164,88,0.9)',
     tail: 0x262c66,
+    callsign: 'Abyssinia',
     reg: 'ET-ABY',
     titling: 'Abyssinia Air',
     emblem: 'acacia',
     fleet: ['b737', 'b787', 'a350', 'b777', 'q400', 'meridian'],
-    // The highlands at dusk: a terracotta earth rising towards an indigo fin, an
-    // ochre sun on it behind a flat-topped acacia. Nothing here is anybody's flag.
+    // The highlands at dusk: terracotta rising to an indigo fin, an ochre sun behind an acacia.
     style: {
       layout: 'cheatline',
       bands: ['#262c66', '#b4462b', '#e0a458'],
@@ -44,32 +41,27 @@ export const LIVERIES = [
       cowl: '#262c66',
       cowlBand: '#e0a458',
       emblemInks: ['#e0a458'],
-      // Ethiopian-style: a warm, slightly flared bold sans.
+      // A warm, slightly flared bold sans.
       titleFont: { family: 'Kanit', weight: 600, style: 'normal' },
-      // The fin's green, not the cheatline's gold: gold on a white body was
-      // the one title in the fleet you could not read from the apron.
-      titleInk: '#262c66',
     },
   },
   {
-    // The id stays 'continental' (it is in saved hangars and multiplayer
-    // keys); the NAME was "Continental States", and Continental was a real
-    // airline whose marks United still owns, so it is now the United parody
-    // from the owner's safe-companies table. Same two blues, same grey belly.
+    // The id stays 'continental' (saved hangars and multiplayer keys hold it);
+    // the name was "Continental States", then "Ununited", whose hull read as
+    // the real name from any distance. United-style: two blues and gold.
     id: 'continental',
-    name: 'Ununited',
-    blurb: 'Two blues and a grey belly',
+    name: 'Unison Airways',
+    callsign: 'Unison',
+    blurb: 'Two blues and a gold line',
     base: '#dfe4ea',
     accent: '#1a4f8a',
     cheatline: 'rgba(13,47,86,0.92)',
     tail: 0x0d2f56,
     reg: 'N480UU',
-    titling: 'UNUNITED',
+    titling: 'UNISON',
     emblem: 'compass',
     fleet: ['b737', 'b777', 'b787', 'a320', 'a321', 'meridian'],
-    // White over a deep-blue belly that rises to a gold pinstripe, navy fin
-    // and cowls: the two-blues-and-gold look, with a compass for a mark (the
-    // owner's table: "globe swapped for a compass").
+    // White over a deep-blue belly, a gold pinstripe, a compass where that one wears a globe.
     style: {
       layout: 'two-tone',
       belly: '#1a4f8a',
@@ -82,24 +74,24 @@ export const LIVERIES = [
   },
   {
     id: 'liberty',
-    name: 'Liberty Air',
+    name: 'Liberty National Airways',
+    callsign: 'Liberty',
     blurb: 'Bare metal, red and blue',
     base: '#d6dadf',
     accent: '#c8102e',
     cheatline: 'rgba(20,52,120,0.9)',
     tail: 0x143478,
     reg: 'N711LB',
-    titling: 'LIBERTY AIR',
+    titling: 'LIBERTY',
     emblem: 'star',
     fleet: ['b737', 'a320', 'a321', 'b787', 'b777', 'meridian'],
-    // Bare polished metal with a thin red-over-blue cheatline, a navy fin
-    // with one big star, and bare-metal cowls: the classic American-style
-    // "silver bird". Metal is metal here (airliner-kit airlinerMaterials).
+    // Bare polished metal, a thin red-over-blue cheatline, a navy fin with one big star.
     style: {
       layout: 'metal',
       metal: true,
       bands: ['#c8102e', '#143478'],
       cowl: '#c9ced3',
+      cowlBand: '#143478',
       emblemInks: ['#f4f6f8'],
       // American-style: a humanist sans of medium weight (owner-approved face, 2026-11-09).
       titleFont: { family: 'Nunito Sans', weight: 600, style: 'normal' },
@@ -109,6 +101,7 @@ export const LIVERIES = [
   {
     id: 'bleuciel',
     name: 'Bleu Ciel',
+    callsign: 'Bleu Ciel',
     blurb: 'White, navy capitals, a pale fin with a navy-and-red sweep',
     base: '#f7f8fa',
     accent: '#12306b',
@@ -124,27 +117,26 @@ export const LIVERIES = [
       layout: 'eurowhite',
       belly: '#b4bcc4',
       cowl: null,
+      cowlBand: '#12306b',
       emblemInks: ['#12306b', '#c8142a'],
       // Air France-style: a Parisian geometric, Futura's cousin.
       titleFont: { family: 'Jost', weight: 700, style: 'normal' },
-      titleInk: '#12306b',
     },
   },
   {
     id: 'bharat',
-    name: 'Bharat Air',
+    name: 'Surya Bharat Airways',
+    callsign: 'Surya',
     blurb: 'Saffron and green',
     base: '#fbf7f0',
     accent: '#e8721f',
     cheatline: 'rgba(31,122,68,0.9)',
     tail: 0xe8721f,
     reg: 'VT-BHA',
-    titling: 'Bharat Air',
+    titling: 'Surya Bharat',
     emblem: 'sun',
     fleet: ['a320', 'a321', 'b787', 'b777', 'a350', 'b747', 'meridian'],
-    // A warm white body, a saffron band above the windows with a thin red
-    // line under it, saffron fin carrying the sun in deep red, red cowls with
-    // a saffron ring.
+    // Warm white, a saffron sweep edged in red swelling to the tail, a red sun (surya) on the saffron fin.
     style: {
       layout: 'cheatline',
       bands: ['#e8721f', '#b3121b'],
@@ -161,6 +153,7 @@ export const LIVERIES = [
   {
     id: 'nightfreight',
     name: 'Night Freight',
+    callsign: 'Night Freight',
     blurb: 'Charcoal, for the small hours',
     base: '#3a4046',
     accent: '#e8a33c',
@@ -170,8 +163,6 @@ export const LIVERIES = [
     titling: 'NIGHT FREIGHT',
     emblem: 'moon',
     fleet: ['b747', 'b777', 'q400', 'meridian'],
-    // Charcoal all over with an amber billboard name, black belly, amber
-    // ring on charcoal cowls; the soot shows on a dark freighter.
     style: {
       layout: 'billboard',
       belly: '#1f2327',
@@ -184,14 +175,11 @@ export const LIVERIES = [
     },
   },
   /*
-   * The owner's safe-parody table (briefs/next-week.md, "SAFE PARODY
-   * COMPANIES", 2026-10-22): the real airline's colours, which colour alone
-   * does not own, under a new name, with the game's own mark where the real
-   * one puts its logo — the fin, and the name along the body — and nowhere
-   * else (no engine, belly or winglet marks: ours have none either). Each
-   * flies only the roster types the airline it is styled after really flies
-   * (`fleet`), and the freight ones only the freighters. `callsign` is the
-   * brand the radio reads (traffic.js): never a real callsign.
+   * The owner's safe-parody table (2026-10-22), renamed 2026-11-27 ("fix
+   * airline names, make them more realistic"): colours near the real
+   * airline's under a new name, the game's own mark on the fin. Each flies
+   * only the types the airline it is styled after really flies (`fleet`).
+   * `callsign` is the brand the radio reads: never a real callsign.
    */
   {
     // KLM-style: sky blue over white, a tulip for the crown.
@@ -221,28 +209,27 @@ export const LIVERIES = [
     },
   },
   {
-    // Delta-style: white over a navy belly, a red fin, a river's flowing lines on it.
+    // Delta-style: white over a navy belly, a red fin, a river's flowing lines on it. (Was "Riverdelta": the real name sat in it.)
     id: 'riverdelta',
-    name: 'Riverdelta Air',
-    callsign: 'Riverdelta',
+    name: 'Bayou Air Lines',
+    callsign: 'Bayou',
     blurb: 'White over navy, a red tail',
     base: '#f6f7f9',
-    accent: '#003a70',
-    cheatline: 'rgba(0,58,112,0.9)',
-    tail: 0xc8102e,
-    reg: 'N917RD',
-    titling: 'RIVERDELTA',
+    accent: '#0b3566',
+    cheatline: 'rgba(11,53,102,0.9)',
+    tail: 0xc21f33,
+    reg: 'N917BY',
+    titling: 'BAYOU',
     emblem: 'riverlines',
     fleet: ['b737', 'a320', 'a321', 'a350', 'meridian'],
     style: {
       layout: 'two-tone',
-      belly: '#003a70',
-      pinstripe: '#c8102e',
-      cowl: '#003a70',
+      belly: '#0b3566',
+      pinstripe: '#c21f33',
+      cowl: '#0b3566',
       emblemInks: ['#f6f7f9'],
       // Delta-style: a heavy, square-shouldered sans.
       titleFont: { family: 'Montserrat', weight: 800, style: 'normal' },
-      titleInk: '#003a70',
     },
   },
   {
@@ -254,7 +241,7 @@ export const LIVERIES = [
     base: '#f8f8f6',
     accent: '#c8a24a',
     cheatline: 'rgba(200,162,74,0.9)',
-    tail: 0xd71920,
+    tail: 0xc4202b,
     reg: 'A6-DPL',
     titling: 'Desert Pearl',
     emblem: 'falcon',
@@ -263,6 +250,7 @@ export const LIVERIES = [
       layout: 'eurowhite',
       belly: '#c9ced3',
       cowl: null,
+      cowlBand: '#c8a24a',
       emblemInks: ['#c8a24a', '#f8f8f6'],
       // Emirates-style: a soft old-style serif, one line, painted taller than most (owner-approved face, 2026-11-09).
       titleFont: { family: 'Cormorant Garamond', weight: 700, style: 'normal' },
@@ -317,21 +305,20 @@ export const LIVERIES = [
       emblemInks: ['#ff6b4a', '#f5f7fb'],
       // A fast, heavy italic.
       titleFont: { family: 'Exo 2', weight: 700, style: 'italic' },
-      titleInk: '#f5f7fb',
     },
   },
   {
-    // White over graphite, a lime line where they meet, and two links of a chain on the fin.
+    // White over graphite, a lime line where they meet, and two links of a chain on the fin. (Was "FlexShip".)
     id: 'flexship',
-    name: 'FlexShip Express',
-    callsign: 'FlexShip',
+    name: 'Swiftline Express',
+    callsign: 'Swiftline',
     blurb: 'White over graphite, a lime line, two chain links on the fin — a freighter',
     base: '#f5f7f6',
     accent: '#8fc31f',
     cheatline: 'rgba(143,195,31,0.9)',
     tail: 0x2b3138,
-    reg: 'N77FS',
-    titling: 'FlexShip',
+    reg: 'N77SX',
+    titling: 'Swiftline',
     emblem: 'links',
     fleet: ['b777', 'q400', 'meridian'],
     style: {
@@ -342,36 +329,33 @@ export const LIVERIES = [
       emblemInks: ['#8fc31f', '#f5f7f6'],
       // A round geometric face, open and well spaced.
       titleFont: { family: 'Montserrat', weight: 700, style: 'normal' },
-      titleInk: '#2b3138',
     },
   },
   {
-    // UPS-style freighter: white over brown, a gold pinstripe, two parcels on the fin.
-    // The table said "shield with a box"; the real mark IS a shield, so ours has
-    // no badge at all — the brown is a registered colour mark for delivery, so
-    // the shapes carry the difference (brief, 2026-10-22).
+    // UPS-style freighter: white over a dark belly, an amber stripe, two parcels on the fin and
+    // no badge round them (the real mark IS a shield). "Brown" is that carrier's own word and
+    // its brown a registered colour for delivery: ours is "Allied Parcel", in walnut.
     id: 'parcelbrown',
-    name: 'Parcel Brown Express',
-    callsign: 'Parcel Brown',
-    blurb: 'White over brown, a gold stripe — a freighter',
+    name: 'Allied Parcel Express',
+    callsign: 'Allied Parcel',
+    blurb: 'White over walnut, an amber stripe — a freighter',
     base: '#f6f4f0',
-    accent: '#351c15',
-    cheatline: 'rgba(53,28,21,0.9)',
-    tail: 0x351c15,
-    reg: 'N58PB',
-    titling: 'PARCEL BROWN',
+    accent: '#4a2f22',
+    cheatline: 'rgba(74,47,34,0.9)',
+    tail: 0x4a2f22,
+    reg: 'N58AP',
+    titling: 'ALLIED PARCEL',
     emblem: 'parcel',
     fleet: ['b747', 'meridian'],
     style: {
       layout: 'two-tone',
-      belly: '#351c15',
-      pinstripe: '#ffb500',
-      cowl: '#351c15',
-      cowlBand: '#ffb500',
-      emblemInks: ['#ffb500', '#351c15'],
+      belly: '#4a2f22',
+      pinstripe: '#f0a626',
+      cowl: '#4a2f22',
+      cowlBand: '#f0a626',
+      emblemInks: ['#f0a626', '#4a2f22'],
       // UPS-style: a sturdy condensed sans.
       titleFont: { family: 'Barlow Condensed', weight: 700, style: 'normal' },
-      titleInk: '#351c15',
     },
   },
   {
@@ -381,22 +365,21 @@ export const LIVERIES = [
     callsign: 'Royal Isles',
     blurb: 'White over navy, a red-and-white wave on the tail',
     base: '#f7f8fa',
-    accent: '#075aaa',
-    cheatline: 'rgba(7,90,170,0.9)',
-    tail: 0x0d2f6b,
+    accent: '#0c5a9e',
+    cheatline: 'rgba(12,90,158,0.9)',
+    tail: 0x13326a,
     reg: 'G-RIAW',
     titling: 'ROYAL ISLES',
     emblem: 'seawave',
     fleet: ['a320', 'a321', 'a350', 'a380', 'b777', 'b787', 'concorde', 'meridian'],
     style: {
       layout: 'two-tone',
-      belly: '#0d2f6b',
-      pinstripe: '#eb2226',
-      cowl: '#0d2f6b',
-      emblemInks: ['#eb2226', '#f7f8fa'],
+      belly: '#13326a',
+      pinstripe: '#d62a31',
+      cowl: '#13326a',
+      emblemInks: ['#d62a31', '#f7f8fa'],
       // British Airways-style: a crisp, upright geometric.
       titleFont: { family: 'Jost', weight: 700, style: 'normal' },
-      titleInk: '#0d2f6b',
     },
   },
   {
@@ -406,9 +389,9 @@ export const LIVERIES = [
     callsign: 'Bosphorus',
     blurb: 'White with a red fin and a crane',
     base: '#f7f8fa',
-    accent: '#c70a0c',
-    cheatline: 'rgba(199,10,12,0.9)',
-    tail: 0xc70a0c,
+    accent: '#be1622',
+    cheatline: 'rgba(190,22,34,0.9)',
+    tail: 0xbe1622,
     reg: 'TC-BOS',
     titling: 'BOSPHORUS',
     emblem: 'crane',
@@ -417,10 +400,10 @@ export const LIVERIES = [
       layout: 'eurowhite',
       belly: '#b9bfc5',
       cowl: null,
+      cowlBand: '#be1622',
       emblemInks: ['#f7f8fa'],
       // Turkish-style: bold, even geometric capitals, spaced out.
       titleFont: { family: 'League Spartan', weight: 700, style: 'normal' },
-      titleInk: '#1b1f5c',
     },
   },
   {
@@ -430,59 +413,60 @@ export const LIVERIES = [
     callsign: 'Pearl Gulf',
     blurb: 'Pearl grey with a maroon fin',
     base: '#d4d6d9',
-    accent: '#5c0632',
-    cheatline: 'rgba(92,6,50,0.9)',
-    tail: 0x5c0632,
+    accent: '#66123c',
+    cheatline: 'rgba(102,18,60,0.9)',
+    tail: 0x66123c,
     reg: 'A7-PGA',
-    titling: 'Pearl Gulf',
+    titling: 'PEARL GULF',
     emblem: 'pearlshell',
     fleet: ['a320', 'a350', 'a380', 'b777', 'b787', 'meridian'],
     style: {
       layout: 'eurowhite',
       belly: '#a9adb2',
-      cowl: '#5c0632',
+      cowl: '#66123c',
+      cowlBand: '#d4d6d9',
       emblemInks: ['#d4d6d9', '#ffffff'],
       // Qatar-style: a refined serif, widely spaced.
       titleFont: { family: 'Playfair Display', weight: 700, style: 'normal' },
-      titleInk: '#5c0632',
     },
   },
   {
-    // Japan Airlines-style: white, a red fin, black titles; a rising sun with a crane in flight.
+    // Japan Airlines-style: white, a red fin, black titles. A cherry blossom, not a crane in a
+    // sun disc: that is the real one's mark. (Was "Rising Crane"; the id stays.)
     id: 'risingcrane',
-    name: 'Rising Crane Air',
-    callsign: 'Rising Crane',
-    blurb: 'White with a red fin and a rising sun',
+    name: 'Sakura Pacific Airlines',
+    callsign: 'Sakura',
+    blurb: 'White with a red fin and a cherry blossom',
     base: '#f8f8f8',
-    accent: '#b60005',
-    cheatline: 'rgba(182,0,5,0.9)',
-    tail: 0xb60005,
-    reg: 'JA801C',
-    titling: 'RISING CRANE',
-    emblem: 'suncrane',
+    accent: '#b3121c',
+    cheatline: 'rgba(179,18,28,0.9)',
+    tail: 0xb3121c,
+    reg: 'JA801S',
+    titling: 'SAKURA PACIFIC',
+    emblem: 'blossom',
     fleet: ['b737', 'b777', 'b787', 'a350', 'meridian'],
     style: {
       layout: 'eurowhite',
       belly: '#bfc3c7',
       cowl: null,
-      emblemInks: ['#f8f8f8', '#ffd166'],
+      cowlBand: '#b3121c',
+      emblemInks: ['#f8f8f8'],
       // JAL-style: a firm sans with an Asian warmth.
       titleFont: { family: 'Kanit', weight: 600, style: 'normal' },
-      titleInk: '#1a1a1a',
     },
   },
   {
-    // Spirit-style: a lighter yellow all over, black lettering, an exclamation mark.
+    // Spirit-style: yellow all over, black lettering, an exclamation mark. (Was "Spit Air": an insult, not a name.)
     id: 'spit',
-    name: 'Spit Air',
-    callsign: 'Spit',
+    name: 'Verve Air',
+    callsign: 'Verve',
     blurb: 'Bright yellow all over, black lowercase lettering, black engines',
     base: '#ffe73a',
     accent: '#1a1a1a',
     cheatline: 'rgba(26,26,26,0.9)',
     tail: 0xffe73a,
-    reg: 'N52SP',
-    titling: 'spit air',
+    reg: 'N52VV',
+    titling: 'verve',
     emblem: 'bang',
     fleet: ['a320', 'a321', 'meridian'],
     // Yellow to the belly, black cowls, a tall lowercase name.
@@ -494,7 +478,6 @@ export const LIVERIES = [
       emblemInks: ['#1a1a1a'],
       // Spirit-style: black, loud, low-cost: a rounded geometric at its heaviest (owner-approved face, 2026-11-09).
       titleFont: { family: 'Rubik', weight: 900, style: 'normal' },
-      titleInk: '#1a1a1a',
       titleCap: 0.38,
     },
   },
@@ -526,13 +509,9 @@ export const LIVERIES = [
     },
   },
   /*
-   * "Air Force One" (src/game/extra/afo.js). A VC-25-style scheme — white
-   * over a light-blue belly, the title the real one wears, a dark blue tail
-   * — but an invented tail code, never one of the two real aircraft's: this
-   * game names no real person or craft. `title` is new (see render/textures.js
-   * airframeTexture()): a big line of text along the body, which no airline
-   * scheme here has ever needed — a cheatline reads as an airline from a
-   * distance, but this one has always carried words, not just colour.
+   * "Air Force One" (src/game/extra/afo.js). A VC-25-style scheme with an
+   * invented tail code: this game names no real person or craft. `title` is a
+   * line of words along the body (the light aeroplanes paint it too).
    */
   {
     id: 'potus',
@@ -544,8 +523,7 @@ export const LIVERIES = [
     tail: 0x1c365e,
     reg: 'SAM 42',
     title: 'UNITED STATES OF AMERICA',
-    // White over a light-blue belly that rises to the navy cheatline; light
-    // blue cowls. Inspired by the VC-25's two-tone, our own art, no seal.
+    // White over a light-blue belly; our own art, no seal.
     style: {
       layout: 'two-tone',
       belly: '#7fa9d6',
@@ -553,26 +531,19 @@ export const LIVERIES = [
       cowl: '#7fa9d6',
       // the VC-25's Caslon-style serif.
       titleFont: { family: 'Playfair Display', weight: 700, style: 'normal' },
-      titleInk: '#1c365e',
     },
-    // Story-only: the hangar offers it (the player may fly it), but nothing
-    // draws it at random. A random pick put the President's paint on the
-    // second parked A380 and one ambient airliner in seven, and a callsign of
-    // "Air Force One 47" on the radio.
+    // Story-only: the hangar offers it, nothing draws it at random ("Air Force One 47" on the radio).
     special: true,
   },
 ];
 
-/**
- * The schemes a stand or a sky may hand out at random: real airlines only.
- * Not the house colours, which are no scheme, and not a `special` one.
- */
+/** The schemes a stand or a sky may hand out at random: not the house colours, not a `special` one. */
 export const AIRLINE_LIVERIES = Object.freeze(LIVERIES.filter((l) => !l.house && !l.special));
 
-/** Every fin mark the airliner models can draw (fleet/extra/airliners.js emblemTexture). */
+/** Every fin mark the airliner models can draw (fleet/extra/emblems.js; `globe` is an old name for the compass). */
 export const EMBLEMS = Object.freeze([
   'acacia', 'compass', 'star', 'wave', 'sun', 'moon',
-  'tulip', 'riverlines', 'falcon', 'lattice', 'comet', 'links', 'parcel', 'seawave', 'crane', 'pearlshell', 'suncrane', 'bang', 'horizon',
+  'tulip', 'riverlines', 'falcon', 'lattice', 'comet', 'links', 'parcel', 'seawave', 'crane', 'pearlshell', 'blossom', 'bang', 'horizon', 'spire', 'globe',
 ]);
 
 /** The paint layouts liveryTexture knows. */
@@ -586,45 +557,50 @@ export function radioBrand(livery) {
 }
 
 /**
- * The airlines a type may be painted for when the world paints it for
- * itself (an apron, the traffic): each scheme's `fleet` is the types the
- * airline it is styled after really flies (2026-10-23 brief: "parody-airline
- * fleets only on types those real airlines fly"), so a Night Freight 787 or
- * an Abyssinia A380 never appears. A light aeroplane (a trainer, a tourer,
- * which wear airline paint as a flying-school or feeder would) may wear any
- * of them. An airliner no airline lists — the giants: a Beluga, an An-225 —
- * gets an empty list, and its caller keeps the house colours.
+ * One aeroplane's own number: the airline's with its last two digits (or last two letters)
+ * taken from `seed`, in the country's own format. No seed: the airline's.
+ */
+export function regFor(livery, seed) {
+  const reg = livery && livery.reg;
+  if (!reg || !Number.isFinite(seed) || /\s/.test(reg)) return reg || null;
+  const n = Math.abs(Math.floor(seed)) % 676;
+  const two = /\d\d/.test(reg);
+  const put = two ? String(10 + (n % 90)) : String.fromCharCode(65 + ((n / 26) | 0), 65 + (n % 26));
+  return two ? reg.replace(/\d\d(?=\D*$)/, put) : reg.slice(0, -2) + put;
+}
+
+/** An airline's scheme for ONE of its aeroplanes (the traffic's): the same paint under its own number. */
+export const oneOf = (l, seed) => (l && l.reg && !l.house && !l.special ? { ...l, reg: regFor(l, seed) } : l);
+
+/**
+ * The airlines a type may be painted for when the world paints it for itself
+ * (an apron, the traffic): each scheme's `fleet` is the types the airline it is
+ * styled after really flies, so a Night Freight 787 never appears. A light
+ * aeroplane may wear any. An airliner no airline lists (a Beluga) gets an
+ * empty list, and its caller keeps the house colours.
  *
- * Also what a scheme carries besides its colours, read by the airliner
- * models (src/fleet/extra/airliners.js dress()) and nothing else:
- *   titling   the airline's name along the forward fuselage, above the
- *             windows, as every real one wears it (`title` is Air Force
- *             One's, which the light aeroplanes paint too; this is not)
- *   callsign  the brand the radio reads for an ambient aeroplane ("Kanal
- *             four two"); the name with a trailing Air/States dropped if unset
+ * What a scheme carries besides its colours (fleet/extra/airliners.js dress()):
+ *   titling   the name along the forward fuselage, over the windows (`title` is
+ *             Air Force One's, which the light aeroplanes paint too)
+ *   callsign  the brand the radio reads ("Kanal four two")
  *   emblem    the mark on the fin, one of EMBLEMS: the game's own, never a real logo
- *   style     how the paint is coloured and, for a scheme with no drawing of
- *             its own in fleet/extra/livery-art.js, laid out (airliner-kit.js
- *             liveryTexture, airlinerMaterials; all optional, all data):
- *     layout      one of LAYOUTS (airliner-kit.js says what each lays down)
+ *   style     how the paint is coloured and, with no drawing of its own in
+ *             fleet/extra/livery-art.js, laid out (airliner-kit.js; all optional):
+ *     layout      one of LAYOUTS
  *     crown       the upper body's colour (crown layout); the accent if not set
- *     bands       the cheatline as a list of colours, top to bottom, instead
- *                 of one accent band and a line
- *     bandWeights the bands' relative heights (equal if not set)
- *     belly       the belly colour (css); a greyer shade of the body if not set
- *     pinstripe   a thin line where the belly colour meets the body (two-tone)
- *     metal       true for bare metal: the material is metal, the skin brushed
- *     cowl        the engine fan cowls' colour (css); the body colour if null
+ *     bands       the cheatline as colours, top to bottom; bandWeights their heights
+ *     belly       the belly colour; a greyer shade of the body if not set
+ *     pinstripe   a thin line where the belly colour meets the body
+ *     metal       true for bare metal
+ *     cowl        the fan cowls' colour; the body colour if null
  *     cowlBand    a ring round the front of each cowl
- *     emblemInks  the mark's colours (one, or one per part of it); the body
- *                 colour if not set
- *     titleInk    the name's main colour
- *     titleCap    the tallest the name may be, in body heights (0.28 if not set; a
- *                 low-cost or a Gulf carrier paints its name much taller than most)
- *     titleFont   the name's typeface, { family, weight, style }: one of the
- *                 bundled OFL faces (render/airline-fonts.js), the nearest free
- *                 cousin of the lettering the real airline wears — never its own.
- *                 The name itself is drawn in fleet/extra/wordmarks.js.
+ *     emblemInks  the mark's colours; the body colour if not set
+ * *     titleInk    an ink of the name's that is none of the scheme's other colours (the name's inks are
+ *                 fleet/extra/wordmarks.js `inks`: a test holds the two together)
+ *     titleCap    the tallest the name may be, in body heights (0.28 if not set)
+ *     titleFont   the name's typeface, { family, weight, style }: a bundled OFL face
+ *                 (render/airline-fonts.js), never the real airline's own. The name
+ *                 itself is drawn in fleet/extra/wordmarks.js.
  */
 export function airlinesFor(type) {
   if (!type) return AIRLINE_LIVERIES;
@@ -634,11 +610,9 @@ export function airlinesFor(type) {
 }
 
 /**
- * Does this type wear an airline's colours when the world paints it for
- * itself (an apron, a taxiing queue)? Airliners and the civil light aeroplanes
- * do; a fighter, a carrier jet, a racer or a novelty model keeps its own
- * paint. The apron used to hand every stand occupant an airline scheme, so
- * a parked F-22 stood there in Night Freight charcoal.
+ * Does this type wear an airline's colours when the world paints it for itself?
+ * Airliners and the civil light aeroplanes do; a fighter or a racer keeps its own
+ * (a parked F-22 once stood in Night Freight charcoal).
  */
 export function wearsAirlinePaint(type) {
   if (!type) return false;
@@ -677,11 +651,8 @@ const HOUSE_REGS = {
 /*
  * Schemes that belong to ONE type and are never offered to any other: the
  * presidential Sea King's white top over dark green (aircraft/extra/helis.js
- * 'vh3d', `fixedLivery`). Like the Air Force One paint above it is the
- * game's own art — the colours and the title the real one wears, a gold
- * star roundel of our own on the door, no seal, no real serial — and, like
- * it, nothing ever draws it at random: it is not in LIVERIES, so neither an
- * apron nor the traffic nor the Settings list can hand it out.
+ * 'vh3d', `fixedLivery`). The game's own art, no seal, no real serial; not in
+ * LIVERIES, so nothing can hand it out at random.
  */
 export const TYPE_SCHEMES = Object.freeze([
   {
@@ -715,13 +686,7 @@ export function liveriesFor(type) {
   return LIVERIES;
 }
 
-/**
- * Resolve a scheme for one aircraft.
- *
- * The "house colours" entry is not a scheme of its own — it means "whatever
- * this type declares", which is what keeps every aeroplane looking like itself
- * by default and stops the picker overwriting the fleet's own identity.
- */
+/** Resolve a scheme for one aircraft. "House colours" is no scheme of its own: it means whatever the type declares. */
 export function schemeFor(type, liveryId) {
   // A type with a scheme of its own (Marine One) wears it whatever is picked,
   // the way the President's 747 is only ever in the Air Force One paint.
@@ -732,9 +697,7 @@ export function schemeFor(type, liveryId) {
   const l = findLivery(liveryId);
   // A scheme that belongs to one type is never worn by another.
   if (l.house || !type || TYPE_SCHEMES.includes(l)) {
-    // `paint` (helicopters: aircraft/extra/helis.js) says how the house colours
-    // are laid on — `plain` (no stripes) for a service machine, `finish:
-    // 'matte'` for the flat paint an army helicopter wears.
+    // `paint` (helicopters): `plain` for no stripes, `finish: 'matte'` for an army machine's flat paint.
     const paint = (type && type.paint) || {};
     return {
       id: 'house',

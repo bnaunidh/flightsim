@@ -61,8 +61,10 @@ import { GameAudio } from './audio/index.js';
 
 import { Hud } from './ui/hud.js';
 import { MENU_RENDER_HZ } from './ui/frame-budget.js';
-import { BoatHud } from './ui/hud-boat.js';
-import { DriveHud } from './ui/hud-drive.js';
+// The boat's and the car's HUDs arrive with the features (features/index.js), which every drive waits for: core/late.js.
+import { lateModule } from './core/late.js';
+const BOAT_HUD = lateModule('hud-boat');
+const DRIVE_HUD = lateModule('hud-drive');
 import { installRotorHud } from './ui/hud-rotor.js';
 import { Menus } from './ui/menus.js';
 import { installGameUi } from './ui/game-ui.js';
@@ -5162,7 +5164,7 @@ class Game {
      */
     if (kind === 'boat') {
       if (this.driveHud) this.driveHud.exit();
-      this.boatHud = this.boatHud || new BoatHud(this.hud);
+      this.boatHud = this.boatHud || new BOAT_HUD.BoatHud(this.hud);
       this.boatHud.enter(spec, this);
       /*
        * What the aeroplane left standing in the sky.
@@ -5180,7 +5182,7 @@ class Game {
       this._boatArrowSteer = 0;
     } else {
       if (this.boatHud) this.boatHud.leave();
-      this.driveHud = this.driveHud || new DriveHud(this.hud);
+      this.driveHud = this.driveHud || new DRIVE_HUD.DriveHud(this.hud);
       this.driveHud.enter(spec, { audio: this.audio });
     }
 

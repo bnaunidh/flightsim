@@ -125,8 +125,8 @@ export function buildMeridian(b) {
   }
   const deck = glazing(h, [
     { name: 'Windscreen', wiper: true, corners: [{ z: -2.02, x: 0.025 }, { z: -1.93, y: 0.12 }, { z: -1.74, y: 0.31 }, { z: -1.78, x: 0.025 }] },
-    { name: 'Side window', corners: [{ z: -1.89, y: 0.12 }, { z: -1.56, y: 0.15 }, { z: -1.58, y: 0.4 }, { z: -1.71, y: 0.33 }] },
-    { name: 'Rear side window', corners: [{ z: -1.5, y: 0.16 }, { z: -1.27, y: 0.17 }, { z: -1.31, y: 0.39 }, { z: -1.5, y: 0.43 }] },
+    { name: 'Side window', corners: [{ z: -1.89, y: 0.12 }, { z: -1.56, y: 0.15 }, { z: -1.58, y: 0.345 }, { z: -1.71, y: 0.32 }] },
+    { name: 'Rear side window', corners: [{ z: -1.5, y: 0.16 }, { z: -1.27, y: 0.17 }, { z: -1.31, y: 0.335 }, { z: -1.5, y: 0.35 }] },
   ], { frame: 0.032, frameOff: 0.012, glassOff: 0.018, unit, frameGrid: [3, 3], glassGrid: [3, 4] });
   b.put(deck.frames, m.darkDecal);
   b.put(deck.glass, m.glassDecal);
@@ -297,7 +297,7 @@ export function buildMeridian(b) {
     steer: true,
     fold: { axis: [1, 0, 0], angle: 1.45 },
     door: 'front',
-    doorWidth: 0.3,
+    doorY: h.botAt(S.nose.z),
     // The forward pair in the belly, hinged either side of the well.
     bay: { y: -0.8, width: 0.26 },
   });

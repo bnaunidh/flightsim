@@ -68,7 +68,27 @@ export function registerExtension(ext) {
     return;
   }
   if (ext.actions) registerActions(ext.actions);
-  EXTENSIONS.push(ext);
+  const p = firstLoadPlace(ext.id);
+  const at = p < FIRST_LOAD_ORDER.length ? EXTENSIONS.findIndex((e) => firstLoadPlace(e.id) > p) : -1;
+  if (at < 0) EXTENSIONS.push(ext);
+  else EXTENSIONS.splice(at, 0, ext);
+}
+
+/*
+ * v81.8, the lighter first load: these were all in main.js's static graph and
+ * registered in this order, before every feature in features/index.js. Some
+ * (the wildfire, the blasts, the cargo ramp, Last Flight Out, the multiplayer
+ * client and its bumping) now arrive with features/index.js, after the menu;
+ * each still takes its old place, so every hook — keys, camera, update — and
+ * the Dev panel run in the same order as before.
+ */
+const FIRST_LOAD_ORDER = [
+  'van-headlights', 'heli-mission-props', 'courier-sky', 'courier-van', 'eventcards', 'wildfire', 'explosions', 'onfoot',
+  'scp-site', 'cargo-ramp', 'scp-escape', 'airliners', 'multiplayer', 'mpplay-fx', 'bump', 'sky', 'afo', 'afo-president', 'airport',
+];
+function firstLoadPlace(id) {
+  const i = FIRST_LOAD_ORDER.indexOf(id);
+  return i < 0 ? FIRST_LOAD_ORDER.length : i;
 }
 
 /** Which game's keys a feature has taken over ('foot', 'chute', 'rocket'), or null. */

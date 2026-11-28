@@ -331,6 +331,14 @@ export function start(sim) {
     say(sim, 'No tsunami here: the sea is too far away.', 'info', 5);
     return false;
   }
+  // The pause card's size dial (features/atc-disasters.js): the crest, the draw-back and how far inland it runs.
+  const sz = sim.disasterDials && sim.disasterDials.tsunami;
+  const k = sz ? [0.55, 0.78, 1, 1.25, 1.5][sz - 1] || 1 : 1;
+  if (k !== 1) {
+    plan.H *= k;
+    plan.Dmax *= k;
+    plan.runup *= k;
+  }
   const field = buildField(plan);
   Object.assign(S, { on: true, sim, sea, plan, wave: waveFor(plan, field), t: 0, said: {}, closed: false, dryT: 0, hitT: 0, swept: 0, maxDepth: 0, checkT: 0, surfOn: true, flow: 1, lastDepth: 0 });
   setTsunami(sea, S.wave);

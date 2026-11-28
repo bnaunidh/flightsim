@@ -357,7 +357,7 @@ export const MISSIONS = [
     steps: [
       boardStep('Night boarding for the red-eye. Four hundred of them — let them settle, or skip if you must.'),
       departStep('Take off from runway 09 into the rain. Fly the instruments.', {
-        text: 'Speedbird seven four seven, Gateway Tower, runway zero nine, cleared for take-off. Moderate turbulence reported below six thousand.',
+        text: 'Island seven four seven heavy, Gateway Tower, runway zero nine, cleared for take-off. Moderate turbulence reported below six thousand.',
         voice: 'tower',
       }),
       {
@@ -384,7 +384,7 @@ export const MISSIONS = [
       },
       landStep('Land her softly. In the rain, at night, with four hundred people asleep. You can do it.'),
     ],
-    onComplete: (ctx) => thanks(ctx, 'Speedbird seven four seven, welcome home. Not a single coffee spilled.'),
+    onComplete: (ctx) => thanks(ctx, 'Island seven four seven heavy, welcome home. Not a single coffee spilled.'),
     score: passengerScore(600),
   },
 ];

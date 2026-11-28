@@ -214,7 +214,7 @@ ok('hardness: harder the faster and the steeper, always something', F.waterHardn
 
 /* ---- nothing added to the first load ---- */
 {
-  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+  const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
   const seen = new Set();
   const walk = (file) => {
     if (seen.has(file)) return;
@@ -226,7 +226,8 @@ ok('hardness: harder the faster and the steeper, always something', F.waterHardn
       return;
     }
     let m;
-    while ((m = IMPORT_RE.exec(t))) if (m[1].startsWith('.')) walk(resolve(dirname(file), m[1]));
+    const re = new RegExp(IMPORT_RE.source, 'g'); // per file: a shared /g regex skipped imports after each child
+    while ((m = re.exec(t))) if (m[1].startsWith('.')) walk(resolve(dirname(file), m[1]));
   };
   walk(resolve(ROOT, 'src/main.js'));
   walk(resolve(ROOT, 'src/features/index.js'));

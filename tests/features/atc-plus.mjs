@@ -182,7 +182,7 @@ function run(ctl, secs, mk) {
   ok('mayday: acknowledged, priority, the runway cleared, emergency services standing by, cleared to land', /MAYDAY acknowledged.*you have priority.*runway is yours.*Emergency services are standing by.*cleared to land/.test(ev.text) && ev.urgency === 1, ev.text);
   ok('mayday: the traffic is told (fx.emergency), the scene raised, the automatic landing call held', ev.fx.emergency === 'mayday' && ev.fx.scene === 'raise' && ev.fx.block.includes('final'));
   ok('mayday: the climb is cancelled: no targets to fly', !ctl.st.tg.alt && !ctl.st.tg.hdg);
-  const quiet = run(ctl, 60, snap({ x: -12000, altFt: 6000, traffic: [{ id: 'x', cs: 'Spit 20', type: 'Courier', x: -11000, z: 500, altFt: 6200, hdg: 0, vsFpm: 0, kts: 120, phase: 'route', onGround: false }] }));
+  const quiet = run(ctl, 60, snap({ x: -12000, altFt: 6000, traffic: [{ id: 'x', cs: 'Verve 20', type: 'Courier', x: -11000, z: 500, altFt: 6200, hdg: 0, vsFpm: 0, kts: 120, phase: 'route', onGround: false }] }));
   ok('mayday: while it lasts, no traffic advisories and no reminders', !/traffic,|check/.test(texts(quiet)), texts(quiet));
   ok('mayday: on the menu, cancel', ids(ctl.menu(snap())).includes('cancel'));
   const down = run(ctl, 8, snap({ onGround: true, gs: 0, altFt: 0, aglFt: 0, x: 200 }));

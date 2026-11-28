@@ -317,11 +317,35 @@ export function registerActions(defs) {
       default: d.default.slice(),
       ...(d.noHint ? { noHint: true } : null),
     };
+    placeFirstLoadAction(id);
     out.push(id);
     if (LIVE_INPUT) LIVE_INPUT._adopt(id);
   }
   if (out.length) VERSION++;
   return out;
+}
+
+/*
+ * v81.8, the lighter first load: the cargo ramp's, Last Flight Out's and the
+ * multiplayer client's keys were registered at boot, just before Air Force
+ * One's and the ground crew's. They now arrive with features/index.js, after
+ * the menu; each still takes its old place, so Settings -> Controls lists
+ * every key in the same order as before.
+ */
+const FIRST_LOAD_ACTIONS = ['cargoRamp', 'lastFlightClose', 'mpPlayers', 'mpChat1', 'mpChat2', 'mpChat3', 'mpChat4', 'afoFire', 'afoFlare', 'services'];
+function placeFirstLoadAction(id) {
+  const p = FIRST_LOAD_ACTIONS.indexOf(id);
+  if (p < 0) return;
+  const keys = Object.keys(ACTIONS);
+  const at = keys.findIndex((k) => k !== id && FIRST_LOAD_ACTIONS.indexOf(k) > p);
+  if (at < 0) return;
+  // Re-add it, and everything from its place on after it: an object keeps its keys in the order they were added.
+  const tail = keys.slice(at).filter((k) => k !== id).map((k) => [k, ACTIONS[k]]);
+  const mine = ACTIONS[id];
+  for (const [k] of tail) delete ACTIONS[k];
+  delete ACTIONS[id];
+  ACTIONS[id] = mine;
+  for (const [k, v] of tail) ACTIONS[k] = v;
 }
 
 export function defaultBindings() {

@@ -456,7 +456,8 @@ export class ApronLife {
         const d2 = dx * dx + dz * dz;
         const every = d2 > 300 * 300 ? 4 : d2 > 150 * 150 ? 2 : 1;
         // Only somebody with nobody and nothing near: anyone in company is stepped every frame.
-        if (every > 1 && w.calm && (this.frame + i) % every !== 0) {
+        // (...nor anyone fading in or out at a door or a cabin: a coarse last step ends the fade a sixth short, a pop.)
+        if (every > 1 && w.calm && !(w.fade && w.dim < 1 && !w.hidden) && (this.frame + i) % every !== 0) {
           this.stats.skipped++;
           continue;
         }

@@ -1330,13 +1330,15 @@ function director(sim, dt) {
   const busy = activeCount() >= 16;
   if (S.mode === 'shower') {
     T.burn -= dt;
+    // The pause card's meteor dial (features/atc-disasters.js cfg.rate): more of them, or fewer.
+    const rate = (S.cfg && S.cfg.rate) || 1;
     if (T.burn <= 0) {
-      T.burn = rand(1.3, 3);
+      T.burn = rand(1.3, 3) / rate;
       if (!busy) spawnBurner(sim, Math.random() < 0.6);
     }
     T.land -= dt;
     if (T.land <= 0) {
-      T.land = rand(5.5, 9);
+      T.land = rand(5.5, 9) / rate;
       if (!busy) spawnLander(sim, false);
     }
     T.big -= dt;

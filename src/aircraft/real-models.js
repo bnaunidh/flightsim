@@ -1,41 +1,10 @@
 /**
- * REAL MODELS: downloaded airframes (CC BY 4.0, credited in the Credits and
- * assets/models/LICENSES.md) worn over the game's own aeroplanes.
- *
- * The game's procedural model of each type is still built, in full, every
- * time: it is what flies (gear points, strike points, the camera frame, the
- * cockpit cut-outs, the breakup pieces, the doors, the lamps all read it).
- * What this file does is put a better-looking SKIN over it once the file for
- * that type has arrived, and hide the procedural outside surfaces under it —
- * moved to an unused render layer, not made invisible, so nothing the
- * procedural model does to its own parts is disturbed. Its landing gear, its
- * doors and its lamps stay in view: they move, and the downloaded models'
- * own gear (static, at its own lengths) was left out of the files.
- *
- * The skin steps aside, and the procedural model is drawn whole again:
- *   - from inside (the cockpit view, a seat in the cabin): the flight deck,
- *     its window frames and its cut-outs are the procedural model's;
- *   - the moment the airframe takes any damage, and for the rest of that
- *     flight: the breakup pieces are the procedural model's sections, so the
- *     wreck is drawn in them from the first frame of the crash;
- *   - if the file cannot be had (offline before it was ever seen, a server
- *     error, a phone short of memory, ?realmodels=off): then it simply never
- *     arrives, and nobody can tell anything was meant to.
- *
- * PAINT. No source colour map ships (real liveries included); detail maps
- * (tools/real-models/detail.py) go under the paint via real-packed.js, not on Low. The fuselage wears the SAME
- * livery canvas as the procedural model, mapped by the same (z, y) -> (u, v),
- * with the windows, panes, number and name drawn into a copy: the left side's
- * half and the right side's, so words read the right way round from both. The
- * coordinates are fleet/extra/real-paint.js's.
- *
- * LOADING is lazy: a type's file is fetched the first time that type is
- * picked, spawned for the player or shown in the hangar (createAircraftModel
- * with { realModel: true }). Anything else built of a type whose file is
- * already in memory wears it too — except on Low, where only the player's
- * own aeroplane and the hangar's do. Never in the service worker's install
- * list; sw.js keeps a copy of each once fetched (runtime cache), so a type
- * seen once flies in its real skin offline.
+ * REAL MODELS: downloaded airframes (CC BY 4.0, credited in the Credits and assets/models/LICENSES.md)
+ * worn as a SKIN over the game's own aeroplanes, whose procedural model is still built in full (it is
+ * what flies) and goes to an unused render layer under the skin; its gear, doors and lamps stay in view.
+ * The skin steps aside from inside, on any damage, and if the file cannot be had. Loading is lazy and
+ * never in the service worker's install list. The whole account -- paint, loading, the gear under a
+ * skin -- is kept out of the first load, at the top of ./real-fit.js.
  */
 
 import * as THREE from '../vendor/three.module.js';
@@ -49,45 +18,27 @@ import { fetchRetry } from '../core/load-retry.js';
  * these (scale, roles, no images, the credit in the file's own extras).
  */
 export const REAL_MODELS = {
+  // What each flag is for: the notes at the top of ./real-fit.js.
   belugaxl: { file: 'belugaxl.glb', title: 'Airbus_beluga_xl', author: 'rylanmorris (@darkadoo)', url: 'https://sketchfab.com/3d-models/4aaa48591b434701966f95f75f7651ef' },
-  // slats: false -- the procedural slats, out for take-off, hung as a plank ahead of and below this
-  // download's wing (its leading edge is not where the game's wing puts them): under it they stay hidden.
-  // cowlBothSides -- the download's intake walls are wound inside out: drawn one-sided, the nacelle
-  // was see-through from ahead and the fan's blades seemed to stick out of it.
-  // ownDeckGlass -- its windscreen is its own glass (tools/real-models: the 'eyes' panes kept as
-  // glass): the procedural flight deck's panes, painted on as well, sat as a dark brow above it.
   a321: { file: 'a321.glb', title: 'Airbus a321-271nx', author: 'piggyrockstar15', url: 'https://sketchfab.com/3d-models/ad5ce46a9082436d9049718f838f6ace', slats: false, cowlBothSides: true, ownDeckGlass: true },
-  // The A320: the same download, its cabin shortened ahead of and behind the wing (tools/real-models/models.py a320).
   a320: { file: 'a320.glb', title: 'Airbus a321-271nx', author: 'piggyrockstar15', url: 'https://sketchfab.com/3d-models/ad5ce46a9082436d9049718f838f6ace', slats: false, cowlBothSides: true, ownDeckGlass: true },
-  b737: { file: 'b737.glb', title: '737 MAX Lion Air', author: 'Sofyan Kurniawan (@sofyankurniawan)', url: 'https://sketchfab.com/3d-models/2747cad8b4c64122abe992c9ad1e8bd1' },
+  b737: { file: 'b737.glb', title: '737 MAX Lion Air', author: 'Sofyan Kurniawan (@sofyankurniawan)', url: 'https://sketchfab.com/3d-models/2747cad8b4c64122abe992c9ad1e8bd1', ownDeckGlass: true },
   b787: { file: 'b787.glb', title: 'Boeing 787-9', author: 'Nobilis 2 (@nobilishornet2)', url: 'https://sketchfab.com/3d-models/b6711e2e698e4e469675c1154a50b7a3' },
   a350: { file: 'a350.glb', title: 'Airbus A350', author: 'jhag (@jhag), based on the model by paperscan', url: 'https://sketchfab.com/3d-models/cfa2836ead8c4278a199a7d34a87f02e' },
   b777: { file: 'b777.glb', title: 'Boeing 777 Airplane', author: 'K-Sto Creations (@K_StoCreations)', url: 'https://sketchfab.com/3d-models/43847f1a45ff43b180955dfd0cce3f19' },
   a380: { file: 'a380.glb', title: 'Airbus A380', author: 'Brout (@davidbroutian)', url: 'https://sketchfab.com/3d-models/98d21f9c8104445f814cef47ef992889' },
-  b747: { file: 'b747.glb', title: 'Boeing 747-8i', author: 'AF267 (@jsong.js.us), GeoFS team', url: 'https://sketchfab.com/3d-models/cd1977bedc32412fa1ce2cda23520b84' },
-  // skinBothSides -- parts of its skin face in; its two holes are patched (fleet/extra/jets.js `holes`).
-  q400: { file: 'q400.glb', title: 'Bombardier Dash Q400 - Qantas Link', author: 'Sofyan Kurniawan (@sofyankurniawan)', url: 'https://sketchfab.com/3d-models/5b13a73be7d74161a3a9f9ce982a8345', skinBothSides: true },
-  // skinBothSides -- stretches (the tail cone above all) face in: one-sided, an open shell from behind.
+  b747: { file: 'b747.glb', title: 'Boeing 747-8i', author: 'AF267 (@jsong.js.us), GeoFS team', url: 'https://sketchfab.com/3d-models/cd1977bedc32412fa1ce2cda23520b84', all: true },
+  q400: { file: 'q400.glb', title: 'Bombardier Dash Q400 - Qantas Link', author: 'Sofyan Kurniawan (@sofyankurniawan)', url: 'https://sketchfab.com/3d-models/5b13a73be7d74161a3a9f9ce982a8345', skinBothSides: true, ownDeckGlass: true },
   a10: { file: 'a10.glb', title: 'A-10 Thunderbolt II', author: 'AIRMAN Magazine (@AIRMANMagazine)', url: 'https://sketchfab.com/3d-models/9521ff6ba5d448958ea45a89e94ab23d', skinBothSides: true },
-  // Fighters (batch 3): no images; one scale from the real span ('uniform'). `keep` -- procedural
-  // flames stay; `shiftNodes` -- their engine groups move to the real tail. The F-22's mirrored half is inside out.
-  f22: { file: 'f22.glb', title: 'Lockheed Martin F-22 "Raptor"', author: 'andertan (@andertan)', url: 'https://sketchfab.com/3d-models/7e7b3c372e374dda98e70208d09cfdcf', realLength: 18.92, skinBothSides: true, keep: /afterburner/i, shiftNodes: /^(left|right) engine and 2D nozzle$|^Heat haze$/ },
+  f22: { file: 'f22.glb', title: 'Lockheed Martin F-22 "Raptor"', author: 'andertan (@andertan)', url: 'https://sketchfab.com/3d-models/7e7b3c372e374dda98e70208d09cfdcf', realLength: 18.92, skinBothSides: true, keep: /afterburner|cockpit glazing/i, shiftNodes: /^(left|right) engine and 2D nozzle$|^Heat haze$/ },
   f35b: { file: 'f35b.glb', title: 'Lockheed Martin F-35B Lightning II', author: 'AF267 (@jsong.js.us)', url: 'https://sketchfab.com/3d-models/5d54a6af45974ad386ae74d42b33374a', realLength: 15.61, keep: /afterburner/i, shiftNodes: /^Engine and swivel nozzle$|^Heat haze$/ },
   fa18: { file: 'fa18.glb', title: 'F-18', author: 'Ryan.Qin (@Ryan.Qin)', url: 'https://sketchfab.com/3d-models/c0c1051b7dff4fe3b67597d60ce11b6c', realLength: 17.07, keep: /afterburner|arrestor hook|arresting hook|hook shoe/i, shiftNodes: /^Jet propulsion unit$|^Heat haze$|^Arrestor hook$/ },
-  // The C-5 Galaxy: painted with the game's livery like the airliners (process.py fits it to the
-  // fleet model's own fuselage, as theirs).
-  c5: { file: 'c5.glb', title: 'c-5B galaxy', author: 'piggyrockstarYT (@piggyrockstar15)', url: 'https://sketchfab.com/3d-models/11832529d5f7499b9ef24ce0383a69bf' },
-  // Helicopters (tools/real-models/helis.py): over models/helis.js, whose rotors spin on the file's
-  // extras.hubs; painted in the file (no insignia survives). Marine One wears the AW101.
+  c5: { file: 'c5.glb', title: 'c-5B galaxy', author: 'piggyrockstarYT (@piggyrockstar15)', url: 'https://sketchfab.com/3d-models/11832529d5f7499b9ef24ce0383a69bf', deckAt: 1.6 },
   uh60: { file: 'uh60.glb', heli: true, title: 'US Army UH-60M Black Hawk low poly model', author: 'Yi Tsung Lee (@WTigerTw)', url: 'https://sketchfab.com/3d-models/854bf0feee5b42dc92ac5329976f7942' },
   ch47: { file: 'ch47.glb', heli: true, title: 'Helicopter Low Poly - Chinook CH-47', author: 'Machine Meza (@maurib98)', url: 'https://sketchfab.com/3d-models/72b5123bda964e9aa5343384734977e2' },
   ah64: { file: 'ah64.glb', heli: true, title: 'AH-64 Apache Attack Helicopter Low Poly', author: 'A Certain Duck (@TheOminousDuck)', url: 'https://sketchfab.com/3d-models/34986214decd4b3db90e91f12e624d78' },
-  vh3d: { file: 'vh3d.glb', heli: true, title: 'Agusta Westland Merlin AW101', author: 'CloudHubOmniTeam (@cloudhub)', url: 'https://sketchfab.com/3d-models/10ce28cff53d40d5b7feb9a017a02806' },
-  // The Skylark 172 (tools/real-models/lightplanes.py): over models/skylark.js, the civil builder's.
-  // No paint in the file: it wears the built-in Skylark's own materials (real-light.js), and the
-  // game's propeller, undercarriage and lamps stay.
+  vh3d: { file: 'vh3d.glb', heli: true, title: 'Agusta Westland Merlin AW101', author: 'CloudHubOmniTeam (@cloudhub)', url: 'https://sketchfab.com/3d-models/10ce28cff53d40d5b7feb9a017a02806', off: true },
   skylark: { file: 'skylark.glb', light: true, title: 'Cessna 172 (WIP)', author: 'Meee (@Meee)', url: 'https://sketchfab.com/3d-models/731b2971c64d42fd9205bb8324f37dc3' },
-  // Not Concorde: its download is plainer than the game's own (tools/real-models/README.md).
 };
 
 /** Only the ids whose files actually shipped (the test checks every one exists). */
@@ -163,6 +114,7 @@ export function loadRealModel(id) {
       const root = parsed.scene.getObjectByName(id);
       if (!root) throw new Error(`${REAL_MODELS[id].file} has no root node called ${id}`);
       root.removeFromParent();
+      const cut = fitApi && fitApi.tidyReal ? fitApi.tidyReal(id, root) : 0;
       const detail = !!parsed.detail;
       root.traverse((o) => {
         if (!o.isMesh) return;
@@ -171,7 +123,7 @@ export function loadRealModel(id) {
       });
       // Where the real model ends aft (its nozzles): the flames move there (shiftsFor).
       const tailZ = new THREE.Box3().setFromObject(root).max.z;
-      const t = { root, extras: root.userData.extras || {}, triangles: parsed.stats.triangles, uv: false, tailZ, detail };
+      const t = { root, extras: root.userData.extras || {}, triangles: parsed.stats.triangles - cut, uv: false, tailZ, detail };
       templates.set(id, t);
       status.set(id, 'ready');
       return t;
@@ -213,25 +165,49 @@ export const realModelReady = (id) => templates.has(id);
  */
 export function wearRealModel(model, type, opts = {}) {
   const id = type && type.id;
-  if (!id || !REAL_MODELS[id] || !model || !model.userData) return false;
+  if (!id || !REAL_MODELS[id] || REAL_MODELS[id].off || !model || !model.userData) return false;
   // A helicopter is the civil builder's (models/helis.js), not the fleet's.
   // (and the light aeroplanes': the Skylark)
   if (REAL_MODELS[id].heli || REAL_MODELS[id].light ? model.userData.civil !== id : !model.userData.fleetBridge) return false;
   if (!realModelsOn()) return false;
   const own = opts.realModel === true;
-  if (!own && textureTier() === 'low') return false;
+  const all = !!REAL_MODELS[id].all;
+  if (!own && !all && textureTier() === 'low') return false;
   const t = templates.get(id);
   if (t) return dress(model, id, t);
-  if (!own) return false;
+  if (!own && !all) return false;
   model.userData.realModel = { id, state: 'loading' };
-  loadRealModel(id).then((tpl) => {
+  (own ? loadRealModel(id) : loadSoon(id)).then((tpl) => {
     const rm = model.userData.realModel;
     if (!tpl || !rm || rm.dead) {
       if (rm) rm.state = tpl ? 'dropped' : 'failed';
       return;
     }
-    dress(model, id, tpl);
+    if (own || model.parent) return void dress(model, id, tpl);
+    // Not in a scene yet (or only built to be baked): dressed when first driven.
+    const ud = model.userData;
+    const drive = ud.update;
+    ud.update = function (...args) {
+      ud.update = drive;
+      dress(model, id, tpl);
+      return ud.update.apply(this, args);
+    };
   });
+  return true;
+}
+
+const soon = new Map();
+/** An `all` type's file, a moment after it is first wanted (clear of the start). */
+function loadSoon(id) {
+  if (!loader && typeof location === 'undefined') return Promise.resolve(null); // node, no files to fetch
+  if (!soon.has(id)) soon.set(id, new Promise((r) => setTimeout(r, loader ? 0 : 3000)).then(() => loadRealModel(id)));
+  return templates.has(id) ? loadRealModel(id) : soon.get(id);
+}
+
+/** For whoever BAKES an aeroplane (the apron): run `again` once an `all` type's file has come, to bake it in its skin. */
+export function whenRealModel(id, again) {
+  if (!REAL_MODELS[id] || !REAL_MODELS[id].all || !realModelsOn() || templates.has(id)) return false;
+  loadSoon(id).then((tpl) => tpl && again());
   return true;
 }
 
@@ -352,7 +328,8 @@ function dress(model, id, tpl) {
   }
   const skin = tpl.root.clone();
   skin.name = 'Real model';
-  skin.userData = { realModel: id };
+  // bakeReal: airport-kit.js bakes the skin, each mesh in its plain material (userData.bake).
+  skin.userData = { realModel: id, bakeReal: !!REAL_MODELS[id].all };
   const mats = paint ? materialsFor(model, paint, id, tpl.uv) : plainMaterialsFor(model, id);
   const finPieces = [];
   skin.traverse((o) => {
@@ -363,6 +340,7 @@ function dress(model, id, tpl) {
     // The detail maps under the paint (real-detail.js), where the file brought them and the tier wants them.
     const m = tpl.detail && textureTier() !== 'low' ? packed.withDetail(base, o.geometry) : base;
     o.material = m;
+    o.userData.bake = base;
     o.castShadow = !m.transparent;
     o.receiveShadow = true;
   });
@@ -403,6 +381,7 @@ function dress(model, id, tpl) {
   const rm = { id, state: 'on', skin, hidden, flaps, flapsOut: false, on: false, struck: false, inside: false, dead: false, shifts: shiftsFor(model, id, tpl), fit };
   ud.realModel = rm;
   ud.realSkin = skin;
+  if (paint && fitApi && fitApi.seatGear && (rm.gear = fitApi.seatGear(model, tpl, skin, REAL_MODELS[id].skinBothSides, { mat: mats.skin_l, uvAt: paint.uvAt }))) rm.moves = rm.gear.moves;
   hookDamage(model, rm);
   hookUpdate(model, rm);
   setSkin(rm, true);
@@ -614,9 +593,11 @@ function paintedSkin(paint, id) {
     g.translate(0, half);
     // The flight deck's panes: dark glass in a black frame (not over a real model's own windscreen).
     const ownGlass = !!(REAL_MODELS[id] && REAL_MODELS[id].ownDeckGlass);
+    // (deckAt: metres aft the panes go on a real nose shorter than the game's -- the C-5's lay above it, a black slit)
+    const dz = (REAL_MODELS[id] && REAL_MODELS[id].deckAt) || 0;
     for (const pane of ownGlass ? [] : paint.panes || []) {
       if (pane.side !== 'right') continue;
-      const pts = pane.corners.map(([, y, z]) => [U(z), V(z, y)]);
+      const pts = pane.corners.map(([, y, z]) => [U(z + dz), V(z + dz, y)]);
       g.beginPath();
       pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
       g.closePath();

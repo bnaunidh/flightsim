@@ -413,8 +413,8 @@ for (const id of roster) {
     for (const r of [0.016, 0.02, 0.0225, 0.03]) {
       for (const side of [-1, 1]) {
         const pieces = H.gripHand(r, { side, low });
-        // Fingers: 3 segments each and a tip; a thumb: its mound's bridge, 2 segments and a tip.
-        const segs = 4 * 3 + 3;
+        // Each digit is one swept skin, a knuckle and a tip (no bead at every joint: "lumpy blocks").
+        const segs = 5 * 3;
         let inGrip = 0;
         let n = 0;
         let knuckleSide = 0;
@@ -429,15 +429,18 @@ for (const id of roster) {
             if (v.z < -r * 0.5) knuckleSide += Math.sign(v.x);
           }
         }
+        // Along a digit's skin nothing is inside the grip BETWEEN its joints either (every ring of the sweep
+        // is checked above), and no digit is a four-sided stick: its skin has five sides or more.
+        const smooth = pieces.filter((g) => g.attributes.position.count > 200 || (low && g.attributes.position.count >= 100)).length >= 5;
         // The fingers go round the far side: there is hand beyond the grip's axis, on both sides of it.
         let far = 0;
         for (const g of pieces) for (let i = 0; i < g.attributes.position.count; i += 5) if (g.attributes.position.getZ(i) < -r) far++;
-        ok(`cockpit plus: a ${low ? 'Low ' : ''}${side < 0 ? 'left' : 'right'} hand round a ${Math.round(r * 2000)} mm grip: palm, wrist, four fingers, a thumb, wrapped round it and clear of it`, pieces.length >= segs + 6 && inGrip === 0 && far > 20 && pieces.every((g) => g.attributes.color && g.attributes.normal && !g.index), `${pieces.length} pieces, ${n / 3} triangles, ${inGrip} vertices in the grip, ${far} beyond its axis`);
+        ok(`cockpit plus: a ${low ? 'Low ' : ''}${side < 0 ? 'left' : 'right'} hand round a ${Math.round(r * 2000)} mm grip: palm, wrist, four fingers, a thumb, wrapped round it and clear of it`, pieces.length >= (low ? 5 * 2 : segs) + 5 && inGrip === 0 && smooth && far > 20 && pieces.every((g) => g.attributes.color && g.attributes.normal && !g.index), `${pieces.length} pieces, ${n / 3} triangles, ${inGrip} vertices in the grip, ${far} beyond its axis`);
         for (const g of pieces) g.dispose();
       }
     }
     const open = H.restHand(0.02, { side: 1, low });
-    ok(`cockpit plus: a ${low ? 'Low ' : ''}resting hand is an open one, the same wrist`, open.length >= 20, `${open.length} pieces`);
+    ok(`cockpit plus: a ${low ? 'Low ' : ''}resting hand is an open one, the same wrist`, open.length >= 14, `${open.length} pieces`);
   }
   ok('cockpit plus: the wrist joint is where the forearm ends', H.WRIST === 0.085);
 }

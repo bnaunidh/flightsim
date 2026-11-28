@@ -787,6 +787,9 @@ export class TrafficSim {
 
   /** Is this field (or pad) too near you for a take-off or a landing? */
   nearPlayer(ep, ctx, margin = 0) {
+    // ...or closed by a disaster (ctx.closed: [{ x, z, r }], features/world-traffic.js): the same hold, the same diversion.
+    const Z = ctx && ctx.closed;
+    if (Z) for (let i = 0; i < Z.length; i++) if (Math.hypot(ep.x - Z[i].x, ep.z - Z[i].z) < Z[i].r + margin) return true;
     const P = ctx && ctx.player;
     if (!P) return false;
     return Math.hypot(ep.x - P.x, ep.z - P.z) < NO_RUNWAY_M + margin;

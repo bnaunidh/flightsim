@@ -15,7 +15,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { registerExtension } from '../game/extensions.js';
-import { airportLayout } from '../world/airport-layout.js';
+import { airportLayout, terminalParts } from '../world/airport-layout.js';
 import { groundHeightAt } from '../world/terrain.js';
 
 /** Month (0-based) and day the 'auto' season runs from and to, inclusive. */
@@ -151,11 +151,12 @@ export function buildDecorations(lay) {
   }
 
   // The terminal's roof edge, on the apron side.
-  const roofY = (lay.elev || 0) + (T.H || 10) + 0.25;
+  const parts = terminalParts(T.u0, T.u1, T.H || 10);
   const n = Math.min(MAX_ROOF_BULBS, Math.floor((T.u1 - T.u0) / BULB_GAP));
   for (let i = 0; i <= n; i++) {
     const u = T.u0 + ((T.u1 - T.u0) * i) / Math.max(1, n);
-    addBulb(pos, col, F.x(u), roofY, F.z(T.front - 0.3), rnd);
+    // (A long terminal's wings are lower than its head house.)
+    addBulb(pos, col, F.x(u), (lay.elev || 0) + (parts.find((p) => u <= p.u1) || parts[0]).H + 0.25, F.z(T.front - 0.3), rnd);
   }
 
   // A ring round the tower's gallery.

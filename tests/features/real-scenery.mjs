@@ -306,7 +306,7 @@ ok('scenery.js: the air base gets its guarded compound', /'base-outpost'/.test(r
 ok('features.js: wind pumps on the farmland, turning', /placeWindmills/.test(read('src/world/features.js').toString()) && /this\.windmills\.update/.test(read('src/world/features.js').toString()));
 
 /* ---- first load ---- */
-const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 const seen = new Set();
 const { resolve, dirname } = await import('node:path');
 const { fileURLToPath } = await import('node:url');
@@ -317,7 +317,8 @@ const ROOTP = fileURLToPath(ROOT);
   let t = '';
   try { t = readFileSync(f, 'utf8'); } catch { return; }
   let m;
-  while ((m = IMPORT_RE.exec(t))) if (m[1].startsWith('.')) walk(resolve(dirname(f), m[1]));
+  const re = new RegExp(IMPORT_RE.source, 'g'); // per file: a shared /g regex skipped imports after each child
+  while ((m = re.exec(t))) if (m[1].startsWith('.')) walk(resolve(dirname(f), m[1]));
 })(resolve(ROOTP, 'src/main.js'));
 ok('first load: real-trees.js is not in main.js\'s static graph (fetched at Medium+, after the menu)', ![...seen].some((f) => f.endsWith('src/world/real-trees.js')));
 ok('first load: real-scenery.js is not in main.js\'s static graph', ![...seen].some((f) => f.endsWith('src/world/real-scenery.js')));

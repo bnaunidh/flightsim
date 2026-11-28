@@ -123,7 +123,7 @@ ok('no CSS animation or keyframes of its own (transitions only)', !/@keyframes|a
 ok('nothing of the game\'s physics is written to', !/ac\.(vel|pos|quat|omega|controls|fuel|engineOn)\s*=/.test(css) && !/\.crash\(/.test(css));
 
 /* ---- lazy ---- */
-const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'"\n;]*?\s+from\s+)?['"]([^'"]+)['"]/g;
+const IMPORT_RE = /(?:^|\n)\s*(?:import|export)\s+(?:[^'";]*?\s+from\s+)?['"]([^'"]+)['"]/g;
 function staticGraph(entry) {
   const nodes = new Set();
   const walk = (file) => {
@@ -136,7 +136,8 @@ function staticGraph(entry) {
       return;
     }
     let m;
-    while ((m = IMPORT_RE.exec(text))) if (m[1].startsWith('.')) walk(resolve(dirname(file), m[1]));
+    const re = new RegExp(IMPORT_RE.source, 'g'); // per file: a shared /g regex skipped imports after each child
+    while ((m = re.exec(text))) if (m[1].startsWith('.')) walk(resolve(dirname(file), m[1]));
   };
   walk(resolve(ROOT, entry));
   return nodes;

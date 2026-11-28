@@ -121,15 +121,19 @@ export function oleoLeg(b, o) {
       b.addBayDoor({ hinge: [Math.max(Math.abs(top.x), Math.abs(axle.x)) * side + side * o.R * 0.6, y, z], width: hw, length: len0, sign: side });
     }
   }
-  if (o.door) {
-    // A gear door riding on the leg: the panel that closes the well.
-    const w = o.doorWidth ?? o.R * 1.5;
-    const h = len * 0.8;
-    const g = plainUV(new THREE.BoxGeometry(o.door === 'front' ? w : 0.02, h, o.door === 'front' ? 0.02 : w));
-    const c = top.clone().lerp(axle, 0.45);
-    const dx = o.door === 'outboard' ? Math.sign(o.top[0] || 1) * (rOut + 0.03) : 0;
-    const dz = o.door === 'front' ? -(rOut + 0.03) : 0;
-    rec.add(g, m.body, { p: [c.x + dx, c.y, c.z + dz] });
+  if (o.door === 'front') {
+    // A nose leg's two narrow doors, hung from the belly either side of the strut.
+    const hw = rOut + o.R * 0.75;
+    const y = (o.doorY ?? (o.bay ? o.bay.y : top.y)) + 0.03 - o.R * 0.55;
+    for (const s of [-1, 1]) rec.add(plainUV(new THREE.BoxGeometry(0.014, o.R * 1.1, o.R * 2.2)), m.body, { p: [top.x + s * hw, y, top.z + o.R * 0.4], r: [0, 0, s * 0.12] });
+  } else if (o.door) {
+    // A main leg's door: a narrow panel on the strut, tapered to its foot.
+    const h = len * 0.62;
+    const g = plainUV(new THREE.BoxGeometry(0.014, h, Math.min(o.doorWidth ?? 1, Math.max(rOut * 3.6, o.R * 0.9))));
+    const q = g.attributes.position;
+    for (let i = 0; i < q.count; i++) if (q.getY(i) < 0) q.setZ(i, q.getZ(i) * 0.55);
+    const c = top.clone().lerp(axle, 0.33);
+    rec.add(g, m.body, { p: [c.x + Math.sign(o.top[0] || 1) * (rOut + 0.025), c.y, c.z] });
   }
   return { rec, wheels, holder, len };
 }

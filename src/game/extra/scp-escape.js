@@ -36,9 +36,12 @@ import * as THREE from '../../vendor/three.module.js';
 import { heightAt, MAP } from '../../world/terrain.js';
 import { RUNWAY } from '../../world/airport.js';
 import { landedOnRunway } from '../landing-zone.js';
-import * as Esc from '../../features/scp-escape.js';
+// The evacuation itself (features/scp-escape.js) arrives with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+import { ID as ESC_ID } from '../../features/scp-escape-id.js';
+const Esc = lateModule('scp-escape');
 
-export const ID = Esc.ID;
+export const ID = ESC_ID;
 
 const flat = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const _target = new THREE.Vector3();

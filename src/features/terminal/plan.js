@@ -41,6 +41,14 @@ export const STAIR_LEN = UP * 2;
 const WALL = 0.3;
 /** Past this, a rail is not something to jump: as high as a jump gets you, and more. */
 const RAIL_SOLID = 2.2;
+/** The airline lounge's length along the wall, at the far end of the concourse. */
+const LOUNGE_LEN = 34;
+/**
+ * The door from a gate lounge onto its jet bridge (features/jetway): a portal
+ * standing JET.b1 into the room, round an opening JET.hw either side of the
+ * bridge's fixed link and JET.h high. Shut, it is a wall (interior.js).
+ */
+export const JET = Object.freeze({ hw: 1.05, h: 2.35, out: 1.75, top: 3.1, b0: 0.3, b1: 0.6 });
 
 /** Can this terminal be walked into? Regional and hub passenger terminals. */
 export function canWalkIn(lay) {
@@ -122,7 +130,27 @@ export function planInterior(lay) {
 
   /* ---- the building's own walls: whole length, door gaps downstairs ---- */
   const gap = (d) => ({ a: d.u - d.hw - 0.25, b: d.u + d.hw + 0.25 });
-  for (const [a, c] of spans(u0, u1, air.map(gap))) solid(a, c, -0.5, 0.3, 0, H);
+  // Upstairs, a way through at each gate that has a jet bridge: where the bridge's fixed link meets the wall.
+  const standOf = (d) => (lay.stands || []).find((q) => (q.id ?? q.number) === d.stand) || null;
+  const linkOf = (d, st) => (st && st.bridge ? d.u - lay.side * 5.5 : d.u);
+  const jets = [];
+  for (const d of air) {
+    const st = standOf(d);
+    if (d.u > cu1 - LOUNGE_LEN - 8 || !st || !st.bridge) continue;
+    const u = linkOf(d, st);
+    if (u - JET.out > cu0 + 1 && u + JET.out < cu1 - LOUNGE_LEN - 1) jets.push(u);
+  }
+  const jetGaps = jets.map((u) => ({ a: u - JET.hw, b: u + JET.hw }));
+  for (const [a, c] of spans(u0, u1, [...air.map(gap), ...jetGaps])) solid(a, c, -0.5, 0.3, 0, H);
+  for (const g of jetGaps) {
+    solid(g.a, g.b, -0.5, 0.3, 0, UP);
+    solid(g.a, g.b, -0.5, 0.3, UP + JET.h, H);
+  }
+  // The portal round each: its two sides and the panel over the door.
+  for (const u of jets) {
+    for (const s of [-1, 1]) solid(u + s * JET.hw, u + s * JET.out, JET.b0, JET.b1, UP, UP + JET.top, 'the gate door');
+    solid(u - JET.hw, u + JET.hw, JET.b0, JET.b1, UP + JET.h, UP + JET.top, 'the gate door');
+  }
   for (const [a, c] of spans(u0, u1, land.map(gap))) solid(a, c, D - 0.3, D + 0.55, 0, H);
   for (const d of [...air, ...land]) {
     const g = gap(d);
@@ -199,7 +227,7 @@ export function planInterior(lay) {
 
   /* ---- upstairs ---- */
   // The airline lounge has the far end to itself, glass and all.
-  const lounge = { u0: cu1 - 34, u1: cu1 - 0.3, b0: 0.3, b1: B };
+  const lounge = { u0: cu1 - LOUNGE_LEN, u1: cu1 - 0.3, b0: 0.3, b1: B };
   // Shops: modules along the hall side of the concourse.
   const shops = [];
   const shopW = 15;
@@ -239,9 +267,13 @@ export function planInterior(lay) {
   // Reception inside the door, armchair groups down the room to the glass.
   lounge.desk = { u: lounge.u0 + 5, b: lGap.b + 2.2 };
   solid(lounge.desk.u - 1.8, lounge.desk.u + 1.8, lounge.desk.b - 0.5, lounge.desk.b + 0.5, UP, UP + 1.1, 'a desk');
+  // The buffet: a counter along the back wall, clear of the door's end of the room.
+  lounge.bar = { u0: lounge.u0 + 11, u1: lounge.u1 - 3, b0: B - 1.75, b1: B - 0.95 };
+  solid(lounge.bar.u0, lounge.bar.u1, lounge.bar.b0, lounge.bar.b1, UP, UP + 1.05, 'the buffet');
   lounge.sets = [];
   for (let a = lounge.u0 + 5; a < lounge.u1 - 2; a += 6.5) {
-    for (let c = 2.4; c < B - 1.5; c += 4.2) {
+    // (Short of the back wall: the buffet stands along it, terminal/dress.js.)
+    for (let c = 2.4; c < B - 3.6; c += 4.2) {
       if (a < lounge.u0 + 9 && c > lGap.a - 1.5 && c < lGap.b + 4) continue;
       lounge.sets.push({ u: a, b: c });
       solid(a - 1.4, a + 1.4, c - 0.85, c + 0.85, UP, UP + 0.8, 'a seat');
@@ -253,11 +285,12 @@ export function planInterior(lay) {
   const gateW = 14;
   for (const d of air) {
     if (d.u > lounge.u0 - 8) continue;
-    const st = (lay.stands || []).find((q) => (q.id ?? q.number) === d.stand) || null;
+    const st = standOf(d);
     const number = st && st.number ? st.number : gates.length + 1;
     // Where the jet bridge's fixed link meets the wall (world/apron.js buildBridges).
-    const link = st && st.bridge ? d.u - lay.side * 5.5 : d.u;
-    gates.push({ id: `gate-${number}`, number, stand: st, door: d, u: d.u, link, seats: [] });
+    const link = linkOf(d, st);
+    // `jet`: the door onto the bridge, where there is one (JET).
+    gates.push({ id: `gate-${number}`, number, stand: st, door: d, u: d.u, link, jet: jets.includes(link) ? { u: link, hw: JET.hw, h: JET.h } : null, seats: [] });
   }
   gates.sort((p, q) => p.u - q.u);
   const seatBlocks = [];
@@ -270,7 +303,8 @@ export function planInterior(lay) {
     for (let row = 0; row < 2; row++) {
       const b = 2.9 + row * 2.6;
       if (b + 0.9 > walkB0) continue;
-      const clear = row ? wells : [...wells, { a: g.link - 1, b: g.link + 5.4 }];
+      // The way to the bridge's door is kept clear through both rows; the desk has the front row's place beside it.
+      const clear = row ? [...wells, { a: g.link - 1.7, b: g.link + 1.7 }] : [...wells, { a: g.link - 1.7, b: g.link + 5.4 }];
       for (const [a, c] of spans(lo, hi, clear)) {
         const count = Math.floor((c - a + 2) / 9);
         for (let k = 0; k < count; k++) {
@@ -334,7 +368,7 @@ export function planInterior(lay) {
 
   const P = {
     lay, T, F, D, B, H, mid, cu0, cu1, u0, u1, shopB0, walkB0,
-    doors, air, land, solids, walls, stairs, holes, sec, secGap, passages, shops, lounge, gates, seatBlocks, rails, columns, islands, routes,
+    doors, air, land, jets, solids, walls, stairs, holes, sec, secGap, passages, shops, lounge, gates, seatBlocks, rails, columns, islands, routes,
     upper: { u0: cu0, u1: cu1, b0: 0, b1: B },
     /** Downstairs, the floors there are. */
     lower: [

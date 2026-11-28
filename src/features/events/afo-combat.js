@@ -30,10 +30,16 @@
 
 import * as THREE from '../../vendor/three.module.js';
 import { heightAt } from '../../world/terrain.js';
-import { explode } from '../explosions.js';
+// The blasts (../explosions.js) arrive with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+const FX = lateModule('explosions');
 import { segmentHitsSphere } from '../pvp/rules.js';
 import { registerBody, unregisterBody } from '../sky.js';
 import { FLASH, blinkLevel } from '../../render/flash-safety.js';
+import { provide } from '../../core/late.js';
+import * as self from './afo-combat.js';
+// Air Force One's seats (events/afo.js, game/roles/afo-lead.js, afo-president.js) read this module through core/late.js: it is not in the first load.
+provide('afo-combat', self);
 
 let DRONE_N = 0;
 
@@ -182,14 +188,14 @@ export class Drone {
       hit: (sim) => {
         if (!self.alive) return;
         self.alive = false;
-        explode(sim, self.pos, { kind: 'airburst', size: 0.9 });
+        FX.explode(sim, self.pos, { kind: 'airburst', size: 0.9 });
       },
       // A heat-seeking missile (src/features/heatseek.js): the same airburst, and it counts as shot down.
       shot: (sim) => {
         if (!self.alive) return;
         self.alive = false;
         if (self.field) self.field.stats.shotDrones++;
-        explode(sim, self.pos, { kind: 'airburst', size: 0.9 });
+        FX.explode(sim, self.pos, { kind: 'airburst', size: 0.9 });
       },
       get heading() {
         return headingOf(self.vel);
@@ -402,7 +408,7 @@ class Pellet {
  * ================================================================== */
 
 export class AttackField {
-  /** @param {object} sim the real game object — explode() wants it for the light, the camera distance and the sound. */
+  /** @param {object} sim the real game object — FX.explode() wants it for the light, the camera distance and the sound. */
   constructor(sim) {
     this.sim = sim;
     this.scene = sim.scene;
@@ -550,7 +556,7 @@ export class AttackField {
       if (d._held > hold || this.t > capAt) {
         d.alive = false;
         this.stats.shotDrones++;
-        explode(this.sim, d.pos, { kind: 'airburst', size: 0.9 });
+        FX.explode(this.sim, d.pos, { kind: 'airburst', size: 0.9 });
         n++;
       }
     }
@@ -607,14 +613,14 @@ export class AttackField {
       if (decoyed && d3 < 22) {
         m.alive = false;
         this.stats.decoyed++;
-        explode(this.sim, m.pos, { kind: 'airburst', size: 0.5 });
+        FX.explode(this.sim, m.pos, { kind: 'airburst', size: 0.5 });
       } else if (!decoyed && d3 < 20) {
         m.alive = false;
         this.stats.hits++;
         hitThisFrame = true;
         // Never literally on the jet: a near miss you are told about, not shown on it.
         const off = targetVel ? targetVel.clone().normalize().multiplyScalar(-22) : new THREE.Vector3(0, 0, 22);
-        explode(this.sim, m.pos.clone().add(off), { kind: 'airburst', size: 0.7 });
+        FX.explode(this.sim, m.pos.clone().add(off), { kind: 'airburst', size: 0.7 });
       }
     }
     for (const p of this.pellets) p.step(dt);
@@ -644,7 +650,7 @@ export class AttackField {
         t.alive = false;
         if (wasDrone) this.stats.shotDrones++;
         else this.stats.shotMissiles++;
-        explode(this.sim, t.pos, { kind: 'airburst', size: wasDrone ? 0.9 : 0.5 });
+        FX.explode(this.sim, t.pos, { kind: 'airburst', size: wasDrone ? 0.9 : 0.5 });
       }
     }
     for (let i = this.pellets.length - 1; i >= 0; i--) {

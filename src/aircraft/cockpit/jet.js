@@ -2,24 +2,14 @@
  * Fast jets: the Vanguard, the Osprey, the F-22, the F-35B, the Hornet, Air
  * Massimo (the racer) and the Nightjar's two-seat flight deck.
  *
- * From the seat of a fighter what you see is the canopy: the bubble all
- * round you, its sill rails at your shoulders, a bow overhead on the types
- * that have one, the HUD's glass standing on the glareshield with the world
- * through it, and under the glareshield the screens. The room is built from
- * the exterior's own canopy (the pack's `config.canopy`: an ellipsoid over
- * z0..z1, `width`, `height`, `baseY`), so the sill is where the glass meets
- * the fuselage outside and every frame sits on the glass — nothing here is a
- * number that fits one aeroplane only. The pack's tinted canopy and its
- * stand-in seat are hidden from a camera inside it (kit.js seeThrough).
+ * From the seat of a fighter what you see is the canopy: the bubble round you, its sill rails at your
+ * shoulders, a bow overhead where the type has one, the HUD's glass on the glareshield, the screens under
+ * it. The room is built from the exterior's own canopy (the pack's `config.canopy`: an ellipsoid over
+ * z0..z1, `width`, `height`, `baseY`), so the sill is where the glass meets the fuselage outside. The pack's
+ * tinted canopy and its stand-in seat are hidden from a camera inside it (kit.js seeThrough).
  *
- * What is live:
- *   - the HUD: pitch ladder, flight path marker, heading, speed, height, G,
- *     Mach — scaled from the glass's distance so its horizon IS the horizon
- *   - the screens (displays.js): attitude and heading, the moving map from
- *     the minimap's chart, engines, fuel and the missiles left, painted at
- *     about 12 Hz, never all on one frame
- *   - stick, throttle and rudder pedals with the controls; warning lamps and
- *     the master caution (common.js); blackout; panel lights at night
+ * Live: the HUD (its horizon IS the horizon), the screens (displays.js, about 12 Hz, never all on one
+ * frame), stick, throttle and pedals, warning lamps and master caution (common.js), blackout, night lights.
  *
  * Layouts per type (what the real ones are like, built our own way):
  *   hornet    two colour DDIs either side of the UFC, the map below (F/A-18, Osprey)
@@ -84,12 +74,12 @@ const JET = {
   // view, and in Massimo's narrow canopy they cut into it; in the racing red
   // of its frame they were two bright red bars across the bottom of the
   // picture (the GM's audit). Dark trim there; the rear arch keeps the red.
-  massimo: { layout: 'racer', bow: null, rearArch: true, stick: 'centre', engines: 2, racer: true, palette: { panel: '#1e2125', trim: '#e9ecef', frame: '#c4262b', glare: '#15171a', seat: '#8f1c1f' }, rail: 0x2a2d31, glassTint: 0xc8d8e2, title: 'AIR MASSIMO' },
+  massimo: { layout: 'racer', bow: null, rearArch: true, stick: 'centre', engines: 2, racer: true, palette: { panel: '#1e2125', trim: '#2b2e33', frame: '#c4262b', glare: '#0d0e10', seat: '#8f1c1f' }, rail: 0x2a2d31, glassTint: 0xc8d8e2, title: 'AIR MASSIMO' },
   nightjar: { layout: 'bomber', engines: 4, palette: { panel: '#2a2e33', trim: '#3a3f45', frame: '#25292d' }, title: 'NIGHTJAR B-2' },
   // The A-10C: a Hornet-style pair of MFCDs flanking the up-front keypad
   // under a conventional HUD, a centre stick, two throttles on the left
-  // console, grey-green panels; a flat-fronted bubble with no bow.
-  a10: { layout: 'hornet', bow: null, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#2f3431', trim: '#3a403c', frame: '#3b403d' }, glassTint: 0xa8c4d6, title: 'A-10C' },
+  // console, grey-green panels; a windscreen in its own heavy arch ahead of the canopy.
+  a10: { layout: 'hornet', bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#2f3431', trim: '#3a403c', frame: '#3b403d' }, glassTint: 0xa8c4d6, title: 'A-10C' },
 };
 
 /**
@@ -168,6 +158,8 @@ export function buildJetCockpit(ctx) {
   const group = new THREE.Group();
   group.name = 'cockpit';
   const M = cockpitMaterials(C.palette);
+  // Under a bubble canopy the coaming is in full sun: the flight decks' mid-grey leather was a pale slab there.
+  M.glare.color.multiplyScalar(C.racer ? 0.4 : 0.6);
   const E = new THREE.Vector3(...TRAINER_EYE);
   const eyeM = space.toModel(E);
   const L = (x, y, z) => space.toLocal([x, y, z], new THREE.Vector3());
@@ -222,14 +214,16 @@ export function buildJetCockpit(ctx) {
     if (glassHalf(z, yGlare) < 0.04) break;
     zMeet = z;
   }
+  // The racer's canopy runs 1.5 m ahead of the panel to a point: a coaming built out to where it met the
+  // glass was a grey slab the length of a table, its sill rails two poles meeting through the HUD (the
+  // owner: "what in the-"). It ends a forearm ahead of the panel, under a windscreen arch, and the nose shows.
+  if (C.racer) zMeet = Math.max(zMeet, zPanel - 0.34);
 
   /* ================================================================ *
    * Canopy: sill rails, the bow and the rear arch
    *
-   * No glass of its own: a transparent shell round the camera is a
-   * full-screen blend every frame, and the cockpit view has to cost no more
-   * than the follow view. The canopy reads from its frames, and the
-   * exterior's tinted glass is hidden from inside (below).
+   * No glass of its own (a transparent shell round the camera is a full-screen blend every frame): the
+   * canopy reads from its frames, and the exterior's tinted glass is hidden from inside (below).
    * ================================================================ */
   // Sill rails, along the rim each side.
   const railZ0 = Math.max(zFront + 0.05, zMeet - 0.1);
@@ -241,7 +235,7 @@ export function buildJetCockpit(ctx) {
       const z = lerp(railZ0, railZ1, i / 20);
       pts.push(new THREE.Vector3(cx + s * (rim(z) - 0.022), ySill + 0.012, z));
     }
-    part(group, tubeAlong(pts, 0.022, 40, 8), railMat, 0, 0, 0, 'canopy sill rail');
+    part(group, tubeAlong(pts, C.racer ? 0.013 : 0.022, 40, 8), railMat, 0, 0, 0, 'canopy sill rail');
     // A flange under it, so the rail sits on something.
     const inner = pts.map((v) => new THREE.Vector3(v.x - s * 0.05, ySill - 0.01, v.z));
     const outer = pts.map((v) => new THREE.Vector3(v.x + s * 0.012, ySill - 0.004, v.z));
@@ -282,6 +276,7 @@ export function buildJetCockpit(ctx) {
     group.userData.bow = top;
   }
   if (C.rearArch) arch(E.z + 0.42, 0.03, 0.08, 'canopy rear arch');
+  if (C.racer) arch(zMeet - 0.03, 0.014, 0.05, 'windscreen arch');
 
   /* ================================================================ *
    * The tub: sill walls, consoles, floor, front and back
@@ -328,10 +323,10 @@ export function buildJetCockpit(ctx) {
       b.push(new THREE.Vector3(cx + r, ySill + 0.01, z));
     }
     part(group, loft(a, b, true), M.trim, 0, 0, 0, 'turtle deck');
-    // Avionics boxes and an oxygen bottle on the deck behind the seat.
-    part(group, roundedBox(0.34, 0.12, 0.26, 0.02), M.darkMetal, cx - 0.04, ySill + 0.07, zT1 + 0.32);
-    part(group, roundedBox(0.2, 0.09, 0.2, 0.02), M.panel, cx + 0.17, ySill + 0.055, zT1 + 0.5);
-    part(group, new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12), M.white, cx + 0.12, ySill + 0.07, zT1 + 0.16).rotation.x = Math.PI / 2;
+    // Avionics boxes and an oxygen bottle on the deck behind the seat (not the racer's: bare).
+    if (!C.racer) part(group, roundedBox(0.34, 0.12, 0.26, 0.02), M.darkMetal, cx - 0.04, ySill + 0.07, zT1 + 0.32);
+    if (!C.racer) part(group, roundedBox(0.2, 0.09, 0.2, 0.02), M.panel, cx + 0.17, ySill + 0.055, zT1 + 0.5);
+    if (!C.racer) part(group, new THREE.CylinderGeometry(0.06, 0.06, 0.3, 12), M.white, cx + 0.12, ySill + 0.07, zT1 + 0.16).rotation.x = Math.PI / 2;
   }
 
   /* ================================================================ *
@@ -521,7 +516,7 @@ export function buildJetCockpit(ctx) {
   gearHandle.name = 'gear handle';
   gearHandle.userData.dynamic = true;
   part(gearHandle, new THREE.CylinderGeometry(0.004, 0.004, 0.06, 8), M.metal, 0, 0, 0.03).rotation.x = Math.PI / 2;
-  part(gearHandle, new THREE.CylinderGeometry(0.014, 0.014, 0.01, 16), M.white, 0, 0, 0.06).rotation.x = Math.PI / 2;
+  part(gearHandle, new THREE.CylinderGeometry(0.012, 0.012, 0.014, 14), M.rubber, 0, 0, 0.06).rotation.z = Math.PI / 2; // a wheel-shaped knob
   gearHandle.position.set(gu, gv, 0.002);
   gearHandle.userData.v0 = gv;
   panel.group.add(gearHandle);
@@ -580,15 +575,15 @@ export function buildJetCockpit(ctx) {
         part(group, roundedBox(0.012, hc + 0.012, 0.016, 0.004), M.darkMetal, cx + s * (wc / 2 + 0.006), (top + base) / 2, zH, 'HUD frame');
       }
       part(group, roundedBox(wc + 0.024, 0.01, 0.016, 0.004), M.darkMetal, cx, top + 0.006, zH, 'HUD frame');
-      // The projector under the combiner: forward of it, so it hides nothing
-      // on the panel. Its face towards the pilot carries the up-front
-      // control: a little screen over a row of keys (the Hornet's UFC, the
-      // F-16's ICP and DED).
+      // The projector under the combiner, forward of it; its face carries the up-front control: a little
+      // screen over a row of keys (the Hornet's UFC, the F-16's ICP and DED).
       const bodyH = Math.max(0.03, base - yGlare);
       const face = zH + 0.016;
-      part(group, roundedBox(0.17, bodyH, 0.19, 0.012), M.darkMetal, cx, yGlare + bodyH / 2, face - 0.095, 'HUD body');
+      // The racer's: a low fairing the glass stands in, not a box of keys on the coaming.
+      part(group, C.racer ? roundedBox(0.2, 0.026, 0.12, 0.012) : roundedBox(0.17, bodyH, 0.19, 0.012), M.darkMetal, cx, yGlare + (C.racer ? 0.013 : bodyH / 2), face - (C.racer ? 0.05 : 0.095), 'HUD body');
+      if (C.racer) for (const sd of [-1, 1]) part(group, roundedBox(0.012, bodyH, 0.016, 0.004), M.darkMetal, cx + sd * (wc / 2 + 0.006), yGlare + bodyH / 2, zH, 'HUD frame');
       const keysH = Math.min(0.04, bodyH * 0.45);
-      part(group, new THREE.PlaneGeometry(0.15, keysH), switchPanelMaterial({ w: 256, h: 80, rows: 1, cols: 5, seed: 3, colour: '#1f2226', labels: ['TACAN', 'ILS', 'IFF', 'D/L', 'BCN'] }), cx, yGlare + 0.006 + keysH / 2, face + 0.001, 'UFC keys');
+      if (!C.racer) part(group, new THREE.PlaneGeometry(0.15, keysH), switchPanelMaterial({ w: 256, h: 80, rows: 1, cols: 5, seed: 3, colour: '#1f2226', labels: ['TACAN', 'ILS', 'IFF', 'D/L', 'BCN'] }), cx, yGlare + 0.006 + keysH / 2, face + 0.001, 'UFC keys');
       if (lay === 'hornet' || lay === 'viper') {
         const uh = Math.max(0.02, bodyH - keysH - 0.016);
         const ufc = new Display({ name: lay === 'viper' ? 'DED' : 'UFC', hz: 4, kind: 'text', w: 512, h: Math.round((512 * uh) / 0.13), widthM: 0.13, heightM: uh, paint: (g, w, h, d) => paintUFC(g, w, h, d, { rows: ufcRows, colour: lay === 'viper' ? '#ffcf5a' : '#3cf27a' }) });
@@ -659,6 +654,14 @@ export function buildJetCockpit(ctx) {
       new THREE.Vector3(q.width + 0.02 / k, q.baseY + q.height + 0.05 / k, q.z1 + 0.05 / k)
     );
     const cut = carveExterior(model, box);
+    // A band of paint round the fuselage at the cockpit is cut by the box to a sliver each side of the
+    // sill: a thin black line standing in mid-air (the Vanguard). From the seat it is not drawn at all.
+    const inv = model.matrixWorld.clone().invert();
+    model.traverse((o) => {
+      if (!o.isMesh || !/accent/i.test((o.material && o.material.name) || '') || cut.hidden.includes(o)) return;
+      const bb = new THREE.Box3().setFromObject(o).applyMatrix4(inv);
+      if (bb.intersectsBox(box) && bb.max.z - bb.min.z < 0.5 / k) cut.hidden.push(o);
+    });
     group.userData.carved = cut.carved;
     group.userData.viewing = insideOnly(cut.hidden);
   }
@@ -714,7 +717,7 @@ export function buildJetCockpit(ctx) {
   group.userData.eye = E.clone();
   group.userData.controls = { stick, throttle, pedals };
   // The canopy as built, for what is moulded onto it later (features/cockpit-rooms).
-  group.userData.canopyRoom = { cx, ySill, yGlare, zPanel, zLip, zMeet, zFront, zBack, railZ0, railZ1, rim, glassHalf, canopyAt, bowZ: C.bow ? E.z - C.bow : null };
+  group.userData.canopyRoom = { cx, ySill, yGlare, zPanel, zLip, zMeet, zFront, zBack, railZ0, railZ1, railR: C.racer ? 0.013 : 0.022, rim, glassHalf, canopyAt, bowZ: C.bow ? E.z - C.bow : null };
   return group;
 }
 
@@ -735,6 +738,7 @@ function buildBomber(ctx, C, id) {
   const group = new THREE.Group();
   group.name = 'cockpit';
   const M = cockpitMaterials(C.palette);
+  M.glare.color.multiplyScalar(0.6);
   const E = new THREE.Vector3(...TRAINER_EYE);
   const L = (p) => space.toLocal(p, new THREE.Vector3());
   const cx = L([0, 0, 0]).x;
@@ -763,11 +767,8 @@ function buildBomber(ctx, C, id) {
   for (const [a, b] of frameEdges) {
     part(group, tubeAlong([inward(a), inward(b)], 0.018, 2, 8), M.frame, 0, 0, 0, 'window frame');
   }
-  /* ---- The ceiling ----
-   * The pack's roof is barely a hand's width over the pilot's eye, so the
-   * ceiling inside starts on the windscreen's top frame and rises to a
-   * flat 16 cm over the eye — never closer than the camera's near plane
-   * can take — and runs back to the bulkhead. */
+  /* ---- The ceiling: from the windscreen's top frame up to a flat 16 cm over the eye (never closer than the
+   * camera's near plane can take), back to the bulkhead. */
   const yRoof = Math.max(E.y + 0.16, ctrTop.y - 0.05);
   const front = [];
   const midL = [];
@@ -784,6 +785,21 @@ function buildBomber(ctx, C, id) {
   }
   part(group, loft(front, midL, false), M.trim, 0, 0, 0, 'ceiling');
   part(group, loft(midL, rear, false), M.trim, 0, 0, 0, 'ceiling');
+  /* The brow. The panes rake back to a top edge a hand's width over the eyes and nearly above them, so the
+   * deck read as open-topped: two posts and sky (the owner's sweep). The headliner comes forward inside the
+   * glass, deepest at the centre post and none at the corners, to a padded edge: a roof ahead of the head. */
+  {
+    const brow = front.map((a, i) => {
+      const f = i / nRoof;
+      const bot = f <= 0.5 ? cornerBotL.clone().lerp(ctrBot, f * 2) : ctrBot.clone().lerp(mirror(cornerBotL), (f - 0.5) * 2);
+      const v = a.clone().lerp(bot, 0.2 * Math.sqrt(Math.max(0, 1 - Math.abs(2 * f - 1))));
+      v.y -= 0.012;
+      v.z += 0.01;
+      return v;
+    });
+    part(group, loft(brow, front, false), M.trim, 0, 0, 0, 'brow').material = M.trim;
+    part(group, tubeAlong(brow, 0.016, 16, 8), M.frame, 0, 0, 0, 'brow edge');
+  }
   const rearTop = new THREE.Vector3(cx, yRoof, zBackWall);
   /* ---- Walls under the side glass, down to the floor, and over it to the ceiling ---- */
   for (const s of [-1, 1]) {
@@ -808,7 +824,7 @@ function buildBomber(ctx, C, id) {
     const rtw = new THREE.Vector3(rt.x, rt.y + 0.005, rt.z);
     part(group, loft([ftw, rtw], [new THREE.Vector3(ft.x, yRoof + 0.01, ft.z), new THREE.Vector3(xw, yRoof + 0.01, rt.z)], false), M.trim, 0, 0, 0, 'side wall');
     // A console along the wall.
-    part(group, roundedBox(0.2, 0.06, 0.9, 0.015), M.panel, xw - s * 0.11, E.y - 0.55, E.z - 0.05, 'side console');
+    part(group, roundedBox(0.27, 0.06, 0.9, 0.015), M.panel, xw - s * 0.145, E.y - 0.55, E.z - 0.05, 'side console');
   }
   part(group, new THREE.PlaneGeometry(2 * halfIn + 0.06, zBackWall - (ctrBot.z - 0.3)), M.floor, cx, yFloor, (zBackWall + ctrBot.z - 0.3) / 2, 'floor').rotation.x = -Math.PI / 2;
   part(group, new THREE.PlaneGeometry(2 * halfIn + 0.06, rearTop.y - yFloor), M.trim, cx, (rearTop.y + yFloor) / 2, zBackWall, 'rear wall').rotation.y = Math.PI;
@@ -875,16 +891,20 @@ function buildBomber(ctx, C, id) {
     seat.position.set(x, E.y - 0.86, E.z - 0.32);
     group.add(seat);
     const st = centreStick(M);
-    st.position.set(x, yFloor + 0.32, E.z - 0.43);
+    // (Between the knees: 0.43 ahead it stood against the panel, the hand at the panel's edge.)
+    st.position.set(x, yFloor + 0.32, E.z - 0.3);
     st.userData.dynamic = true;
     group.add(st);
     sticks.push(st);
   }
   part(group, roundedBox(0.24, E.y - 0.5 - yFloor, 0.7, 0.03), M.panel, cx, (E.y - 0.5 + yFloor) / 2, E.z - 0.15, 'centre console');
   const levers = [];
-  for (let i = 0; i < 4; i++) {
+  // Flown like a fighter: the stick in the right hand, the four throttles at the left — on the left console
+  // for the left seat, on the centre console for the right (they were only in the middle, so the pilot
+  // flew left-handed with the right hand across on the levers).
+  for (let i = 0; i < 8; i++) {
     const lv = thrustLever(M, { colour: 0x1d2024 });
-    lv.position.set(cx - 0.075 + i * 0.05, E.y - 0.5, E.z - 0.2);
+    lv.position.set((i < 4 ? cx - halfIn + 0.05 : cx - 0.075) + (i % 4) * 0.05, i < 4 ? E.y - 0.52 : E.y - 0.5, E.z - 0.2);
     lv.userData.dynamic = true;
     group.add(lv);
     levers.push(lv);
@@ -944,5 +964,6 @@ function buildBomber(ctx, C, id) {
   group.userData.builder = `jet:${id}`;
   group.userData.eye = E.clone();
   group.userData.controls = { sticks, levers };
+  group.userData.stickHand = 'right';
   return group;
 }

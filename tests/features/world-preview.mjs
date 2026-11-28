@@ -1216,17 +1216,21 @@ const WPF = await import(SRC + 'features/world-preview.js');
     const on09 = clear(hv.x - hv.length / 2 + 80, 90);
     const start09 = said.find((x) => /Taxi and hold/.test(x)) || '';
     const on27 = clear(hv.x + hv.length / 2 - 80, 270);
-    ok('lined up on 09 with the wind favouring 27: Ground and Tower both say runway zero nine', /runway zero nine, cleared for take-off/.test(on09) && /runway zero nine/.test(start09) && NF.navField().dir === -1, `${start09} / ${on09}`);
-    ok('lined up on 27: runway two seven, cleared for take-off', /runway two seven, cleared for take-off/.test(on27), on27);
+    // Haven International's runway has a parallel: it is 09L/27R (airport-layout.js, navfield.js runwayWords).
+    ok('lined up on 09 with the wind favouring 27: Ground and Tower both say runway zero nine left', /runway zero nine left, cleared for take-off/.test(on09) && /runway zero nine left/.test(start09) && NF.navField().dir === -1, `${start09} / ${on09}`);
+    ok('lined up on 27: runway two seven right, cleared for take-off', /runway two seven right, cleared for take-off/.test(on27), on27);
     ac.onGround = false;
     ac.airborneTime = 10;
     ac.pos.set(hv.x - 9000, hv.elev + 600, hv.z);
-    ok('in the air the field\'s landing runway is still the wind\'s (two seven)', atc.runwayCall === 'two seven', atc.runwayCall);
+    ok('in the air the field\'s landing runway is still the wind\'s (two seven right)', atc.runwayCall === 'two seven right', atc.runwayCall);
+    // Lined up with the parallel instead, it is that runway's name.
+    ac.pos.z = hv.z + hv.layout.runways[0].cz;
+    ok('...and two seven left for an aeroplane lined up with the parallel', atc.runwayCall === 'two seven left', atc.runwayCall);
     Object.assign(ac, was);
     NF.setNavField(WPF.navFor(PV.airportById('frigate'), 260));
   }
   NF.setNavField(null);
-  ok('with no field named the tower is the map\'s, as on every other map', atc.field === (M.getMap(PV.WORLD_PREVIEW_ID).name.split(' ')[0]) && atc.runwayCall === 'zero nine', `${atc.field} / ${atc.runwayCall}`);
+  ok('with no field named the tower is the map\'s, as on every other map', atc.field === (M.getMap(PV.WORLD_PREVIEW_ID).name.split(' ')[0]) && atc.runwayCall === 'zero nine left', `${atc.field} / ${atc.runwayCall}`);
 
   // A landing on another field's runway is a runway landing.
   PV.setDeparture('haven');

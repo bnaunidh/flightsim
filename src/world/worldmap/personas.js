@@ -114,6 +114,8 @@ export function styleOf(a) {
  * to it, 1 anywhere on the site).
  */
 export const EXTRA_SIZES = Object.freeze({
+  // Placed, and kept in the data, but no longer DRAWN (field-look.js extra, 2026-11-27): clear of the paving it can
+  // only be on the forecourt. A long terminal's wings are its concourses; the spot is the short-stay car park's.
   concourse: { w: 220, d: 40, h: 16, near: 0 },
   multistorey: { w: 90, d: 60, h: 18, near: 0.2 },
   cargo: { w: 160, d: 70, h: 18, near: 0.6 },

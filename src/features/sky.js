@@ -81,8 +81,8 @@ import { registerExtension } from '../game/extensions.js';
 import { heightAt, platformAt } from '../world/terrain.js';
 import { SPEC } from '../aircraft/physics.js';
 import { dimsFrom } from './crashes/motion.js';
-import { contact, swept, flewInto, BODY, APART, STUCK_START, STUCK_MS } from './bump.js';
-import { toon } from './mpplay/shared.js';
+import { contact, swept, flewInto, BODY, APART, STUCK_START, STUCK_MS } from './bump-math.js';
+import { toon } from './mpplay/toon.js';
 import { ChuteModel } from './eject/chute.js';
 import { createUniformPerson, poseHanging } from './uniforms.js';
 

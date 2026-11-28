@@ -14,6 +14,7 @@
  * A field: { id, code, name, radio, cx, cz, elev, length, halfWidth, dir }
  *   radio  what the tower calls itself ("Gull" for Gull Tower)
  *   dir    +1 lands 09 (eastbound, approach from the west), -1 lands 27
+ *   sfx, pz  only where the runway has a parallel: see runwayWords
  */
 
 let FIELD = null;
@@ -38,9 +39,16 @@ export function thresholdOf(f) {
   return { x, z: f.cz, touchX: x + f.dir * 200 };
 }
 
-/** "zero nine" / "two seven". */
-export function runwayWords(dir) {
-  return dir > 0 ? 'zero nine' : 'two seven';
+/**
+ * "zero nine" / "two seven"; "zero nine left" at a field `f` whose runway
+ * has a parallel (`sfx`, its letters, 09 end then 27 end; `pz`, the
+ * parallel's centreline), and the parallel's own name for an aeroplane at
+ * `z` that is nearer its centreline.
+ */
+export function runwayWords(dir, f, z) {
+  let l = f && f.sfx && f.sfx[dir > 0 ? 0 : 1];
+  if (l && Math.abs(z - f.pz) < Math.abs(z - f.cz)) l = l === 'L' ? 'R' : 'L';
+  return (dir > 0 ? 'zero nine' : 'two seven') + (l ? (l === 'L' ? ' left' : ' right') : '');
 }
 
 /** On this field's runway (with a margin), the same test terrain.js isOnRunway makes. */

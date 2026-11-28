@@ -312,6 +312,14 @@ export function civilMaterials(scheme) {
   const matte = unshine(paint(skin, flat ? { roughness: 0.86, metalness: 0.05 } : { roughness: 0.55, metalness: 0.25 }));
   const tail = scheme.tail ? paint(skin, { roughness: 0.38, metalness: 0.35, color: scheme.tail }) : body;
   const tailMatte = scheme.tail ? paint(skin, { roughness: 0.55, metalness: 0.25, color: scheme.tail }) : matte;
+  // A dark paint at night (the Tempest in Story chapter 1) was a black cut-out: a faint cool floor, by how dark it is.
+  const pc = new THREE.Color(scheme.base || '#eef1f5');
+  const floor = Math.max(0, 1 - (0.2126 * pc.r + 0.7152 * pc.g + 0.0722 * pc.b) / 0.2);
+  for (const mm of [body, matte, tail, tailMatte]) {
+    mm.emissive.setRGB(0.55, 0.66, 0.85);
+    mm.emissiveIntensity = 0;
+    mm.userData.nightFloor = floor * 0.018;
+  }
   return {
     body,
     matte,
@@ -879,6 +887,7 @@ export class Builder {
       lamps: this.lamps,
       landingSpot,
       nozzles: this.nozzles,
+      paints: [this.m.body, this.m.matte, this.m.tail, this.m.tailMatte],
       spoilers: this.spoilers,
       bayDoors: this.bayDoors,
       reversers: this.reversers,
@@ -1224,6 +1233,7 @@ function updateCivil(st, dt, ac, weather) {
     }
   }
 
+  for (const mm of st.paints) mm.emissiveIntensity = weather && weather.isNight ? mm.userData.nightFloor : 0;
   /* Lights: barely there by day, the whole show at night. */
   const dark = weather ? (weather.isNight ? 1 : weather.cond && weather.cond.cloud > 0.75 ? 0.55 : 0.18) : 0.5;
   st.strobeT += dt;

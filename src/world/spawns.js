@@ -43,7 +43,7 @@
  */
 
 import { heightAt, platformAt, OBSTACLES, MAP, AIRPORT, isOnAnyRunway, harbourBerth, harbourMouth } from './terrain.js';
-import { airportLayout, standFits, standTaken, NOSE_STOP } from './airport-layout.js';
+import { airportLayout, standFits, standTaken, NOSE_STOP, runwayName } from './airport-layout.js';
 import { RUNWAY } from './airport.js';
 import { PADS } from './pads.js';
 import { chooseBerth } from './carrier-berth.js';
@@ -109,6 +109,7 @@ export const SPAWN_DEFAULTS = Object.freeze({
     { pad: 'hospital' },
     { pad: 'roof' },
     { pad: 'deck' },
+    { pad: 'stack' },
   ],
   water: [
     { harbour: 'berth' },
@@ -148,7 +149,7 @@ export const SPAWNS = Object.freeze({
     heli: [{ pad: 'field' }, { pad: 'flotel' }, { pad: 'deck' }, { pad: 'hospital' }],
   },
   stacks: {
-    heli: [{ pad: 'hospital' }, { pad: 'field' }, { pad: 'ground' }],
+    heli: [{ pad: 'hospital' }, { pad: 'field' }, { pad: 'ground' }, { pad: 'stack' }],
   },
   ravencrag: {
     heli: [{ pad: 'hospital' }, { pad: 'field' }, { pad: 'ground' }],
@@ -614,7 +615,7 @@ export function runwayStart() {
     y: r.elev,
     headingDeg: hdg,
     kind: 'runway',
-    label: 'Runway 09 (lined up)',
+    label: `Runway ${runwayName()} (lined up)`,
     atc: 'on the runway',
   };
 }
@@ -779,6 +780,6 @@ export function spawnChoices(mapId, cls, opts = {}) {
   // A runway the type cannot take off from is not offered (the World Map's short strips): in the air instead.
   if (cls !== 'heli' && MAP && MAP.worldPreview && size.type && needsLongerRunway(size.type)) {
     out.push({ id: 'air', label: `In the air (the ${runwayLength()} m strip is too short)`, kind: 'hover' });
-  } else out.push({ id: 'runway', label: 'Runway 09 (lined up)', kind: 'runway' });
+  } else out.push({ id: 'runway', label: `Runway ${runwayName()} (lined up)`, kind: 'runway' });
   return out.slice(0, max);
 }

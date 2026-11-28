@@ -20,7 +20,7 @@ import { AIRLINE_LIVERIES, radioBrand } from '../../aircraft/liveries.js';
 import { forgetObstacles, setFloorHook } from '../staff/walk.js';
 import { onFoot } from '../onfoot.js';
 import { Crowd } from '../life/people.js';
-import { planInterior, fromWorld, floorIn, UP, FLOOR, CEIL, CEIL_LOW } from './plan.js';
+import { planInterior, fromWorld, floorIn, spans, JET, UP, FLOOR, CEIL, CEIL_LOW } from './plan.js';
 import { Atlas, floorTexture, ceilingTexture, boardCanvas, drawBoard, passengerAirlines } from './atlas.js';
 import { buildRoom, outerBands } from './look.js';
 import { kerbPalms } from './dress.js';
@@ -166,8 +166,22 @@ export class Interior {
     this.longestStep = 0;
     this.boardCanvas = null;
     this.boardTex = null;
+    /**
+     * The jet bridges (features/jetway, fetched when a walker is at a gate):
+     * each gate door's leaves, and — while somebody is on a bridge — its floor
+     * (x, z, feetY) -> height or null, and where the camera may be.
+     */
+    this.jets = [];
+    this.jetFloor = null;
+    this.jetCam = null;
+    this.inJet = false;
     this.hook = (x, z, y) => {
       const q = fromWorld(this.P, x, z);
+      // Out past the glass, the only floor up there is a bridge's.
+      if (q.b < JET.b0 && this.jetFloor) {
+        const j = this.jetFloor(x, z, y);
+        if (j !== null) return j;
+      }
       const f = floorIn(this.P, q.u, q.b, y - this.e);
       return f === null ? null : f + this.e;
     };
@@ -336,6 +350,138 @@ export class Interior {
     this.doors.forEach((_, i) => this.poseDoor(i));
     mesh.instanceMatrix.needsUpdate = true;
     this.group.add(mesh);
+    this.buildGateDoors(geo);
+  }
+
+  /** The doors onto the jet bridges: two leaves each, shut until features/jetway says a bridge is there to walk onto. */
+  buildGateDoors(geo) {
+    this.jets = this.P.gates.filter((g) => g.jet).map((g) => ({ g, open: 0, want: false }));
+    if (!this.jets.length) return;
+    const mat = new THREE.MeshBasicMaterial({ color: 0x6f8494, fog: false });
+    this.materials.push(mat);
+    const mesh = new THREE.InstancedMesh(geo, mat, this.jets.length * 2);
+    mesh.name = 'inside:gate-doors';
+    mesh.frustumCulled = false;
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    this.gateMesh = mesh;
+    this.jets.forEach((_, i) => this.poseGate(i));
+    mesh.instanceMatrix.needsUpdate = true;
+    this.group.add(mesh);
+  }
+
+  poseGate(i) {
+    const { g, open } = this.jets[i];
+    const P = this.P;
+    const z = P.F.z(P.T.front + (JET.b0 + JET.b1) / 2);
+    const y = this.e + UP + FLOOR + JET.h / 2;
+    const hw = JET.hw;
+    for (let k = 0; k < 2; k++) {
+      const s = k ? 1 : -1;
+      // Each leaf slides into the portal's side as it opens.
+      _m.compose(_p.set(P.F.x(g.link + s * (hw / 2 + hw * 0.97 * open)), y, z), _q.identity(), _s.set(hw, JET.h, 0.06));
+      this.gateMesh.setMatrixAt(i * 2 + k, _m);
+    }
+  }
+
+  /** The gate doors that are shut (or not open enough to walk through), as solids near (x, z). */
+  gateSolids(x, z, add) {
+    const P = this.P;
+    for (const j of this.jets) {
+      if (j.open > 0.92) continue;
+      const cx = P.F.x(j.g.link);
+      const cz = P.F.z(P.T.front + 0.25);
+      if (Math.abs(cx - x) > 6 || Math.abs(cz - z) > 6) continue;
+      add(cx, cz, 0, 0.4, JET.hw + 0.05, this.e + UP - 0.2, this.e + UP + JET.top, 'the gate door');
+    }
+  }
+
+  /**
+   * A hole in the terminal's own glass at each gate door (world/apron.js draws
+   * the apron wall as one pane, the first of 'terminal-glass'): the pane again,
+   * less the doorways, while the building is open. Nobody sees the holes from
+   * outside: the bridge's fixed link stands over each.
+   */
+  cutGlass() {
+    const P = this.P;
+    const ap = this.sim.apron;
+    const mesh = ap && ap.group && ap.group.getObjectByName('terminal-glass');
+    if (!mesh || !P.jets.length || this.glassWas) return;
+    const g = mesh.geometry;
+    const pos = g.attributes.position;
+    const uv = g.attributes.uv;
+    const nrm = g.attributes.normal;
+    const names = Object.keys(g.attributes);
+    if (g.index || !pos || !uv || !nrm || names.length !== 3 || pos.count < 6) return;
+    // The front pane: six corners in one upright plane along x.
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ua = 0, ub = 0, va = 0, vb = 0;
+    const z = pos.getZ(0);
+    for (let i = 0; i < 6; i++) {
+      if (Math.abs(pos.getZ(i) - z) > 1e-3) return;
+      const x = pos.getX(i);
+      const y = pos.getY(i);
+      if (x < x0) { x0 = x; ua = uv.getX(i); }
+      if (x > x1) { x1 = x; ub = uv.getX(i); }
+      if (y < y0) { y0 = y; va = uv.getY(i); }
+      if (y > y1) { y1 = y; vb = uv.getY(i); }
+    }
+    if (!(x1 > x0) || !(y1 > y0)) return;
+    // Which way round the pane was wound: keep it.
+    const ax = pos.getX(1) - pos.getX(0), ay = pos.getY(1) - pos.getY(0);
+    const bx = pos.getX(2) - pos.getX(0), by = pos.getY(2) - pos.getY(0);
+    const ccw = ax * by - ay * bx > 0;
+    const n = [nrm.getX(0), nrm.getY(0), nrm.getZ(0)];
+    const top = this.e + UP + JET.h + 0.04;
+    const bot = this.e + UP;
+    const holes = P.jets.map((u) => {
+      const a = P.F.x(u - JET.hw);
+      const c = P.F.x(u + JET.hw);
+      return { a: Math.min(a, c), b: Math.max(a, c) };
+    });
+    const p = [];
+    const t = [];
+    const quad = (xa, xb, ya, yb) => {
+      if (xb - xa < 1e-3 || yb - ya < 1e-3) return;
+      const c = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]];
+      const order = ccw ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+      for (const k of order) {
+        p.push(c[k][0], c[k][1], z);
+        t.push(ua + ((c[k][0] - x0) / (x1 - x0)) * (ub - ua), va + ((c[k][1] - y0) / (y1 - y0)) * (vb - va));
+      }
+    };
+    for (const [a, c] of spans(x0, x1, holes)) quad(a, c, y0, y1);
+    for (const h of holes) {
+      quad(Math.max(x0, h.a), Math.min(x1, h.b), y0, Math.max(y0, bot));
+      quad(Math.max(x0, h.a), Math.min(x1, h.b), Math.min(y1, top), y1);
+    }
+    const front = p.length / 3;
+    const rest = pos.count - 6;
+    const P3 = new Float32Array((front + rest) * 3);
+    const N3 = new Float32Array((front + rest) * 3);
+    const T2 = new Float32Array((front + rest) * 2);
+    P3.set(p);
+    T2.set(t);
+    for (let i = 0; i < front; i++) N3.set(n, i * 3);
+    P3.set(pos.array.subarray(18, pos.count * 3), front * 3);
+    N3.set(nrm.array.subarray(18, pos.count * 3), front * 3);
+    T2.set(uv.array.subarray(12, pos.count * 2), front * 2);
+    const cut = new THREE.BufferGeometry();
+    cut.setAttribute('position', new THREE.BufferAttribute(P3, 3));
+    cut.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
+    cut.setAttribute('uv', new THREE.BufferAttribute(T2, 2));
+    cut.boundingSphere = g.boundingSphere;
+    cut.boundingBox = g.boundingBox;
+    this.glassWas = { mesh, whole: g, cut };
+    mesh.geometry = cut;
+  }
+
+  mendGlass() {
+    const w = this.glassWas;
+    if (!w) return;
+    this.glassWas = null;
+    if (w.mesh.geometry === w.cut) w.mesh.geometry = w.whole;
+    w.cut.boundingSphere = null;
+    w.cut.boundingBox = null;
+    w.cut.dispose();
   }
 
   poseDoor(i) {
@@ -380,6 +526,16 @@ export class Interior {
     for (const l of P.sec.lanes) {
       if (l.id % 2) add(l.u + 2, P.B + 0.5, FLOOR, 0, -1);
       if (l.id === 2) add(l.u + 2, P.B - 3.8, FLOOR, 0, 1, { outfit: 7, bag: false });
+    }
+    // The lounge: somebody at the desk, a few in the armchairs.
+    const L = P.lounge;
+    add(L.desk.u + 0.6, L.desk.b + 0.95, UP + FLOOR, 0, -1, { outfit: 7, bag: false });
+    let guests = 0;
+    for (const q of L.sets) {
+      if (guests >= 6) break;
+      if (rnd() > 0.4) continue;
+      add(q.u + (rnd() < 0.5 ? -0.8 : 0.8), q.b + 0.02, UP + FLOOR, 0, 1, { sit: true, bag: false });
+      guests++;
     }
     // A few on the move, downstairs and up.
     const movers = Math.round(max * 0.3);
@@ -470,6 +626,11 @@ export class Interior {
     for (const o of this.marked) o.walkIn = true;
     forgetObstacles();
     setFloorHook(this.hook);
+    try {
+      this.cutGlass();
+    } catch (e) {
+      console.warn('[walk-in] the glass at the gate doors stays whole', e);
+    }
     this.group.visible = true;
     if (this.kerb) this.kerb.visible = true;
     this.open = true;
@@ -482,6 +643,19 @@ export class Interior {
     this.open = false;
     this.group.visible = false;
     setFloorHook(null);
+    this.mendGlass();
+    this.jetFloor = null;
+    this.jetCam = null;
+    this.inJet = false;
+    for (let i = 0; i < this.jets.length; i++) {
+      const j = this.jets[i];
+      j.want = false;
+      if (j.open) {
+        j.open = 0;
+        this.poseGate(i);
+        this.gateMesh.instanceMatrix.needsUpdate = true;
+      }
+    }
     for (const o of this.marked || []) o.walkIn = false;
     this.marked = null;
     forgetObstacles();
@@ -532,6 +706,16 @@ export class Interior {
       }
     }
     if (moved) this.doorMesh.instanceMatrix.needsUpdate = true;
+    moved = false;
+    for (let i = 0; i < this.jets.length; i++) {
+      const j = this.jets[i];
+      const target = j.want ? 1 : 0;
+      if (j.open === target) continue;
+      j.open = target > j.open ? Math.min(1, j.open + dt * 1.5) : Math.max(0, j.open - dt * 1.2);
+      this.poseGate(i);
+      moved = true;
+    }
+    if (moved) this.gateMesh.instanceMatrix.needsUpdate = true;
     this.stepPeople(dt, cam);
     this.boardT -= dt;
     if (this.boardT <= 0) {
@@ -549,6 +733,7 @@ export class Interior {
       if (o.geometry) o.geometry.dispose();
     });
     if (this.doorMesh) this.doorMesh.dispose();
+    if (this.gateMesh) this.gateMesh.dispose();
     for (const t of this.textures) t.dispose();
     for (const m of this.materials) m.dispose();
     if (this.group.parent) this.group.parent.remove(this.group);

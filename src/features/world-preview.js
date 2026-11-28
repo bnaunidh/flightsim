@@ -285,7 +285,9 @@ function teardown(sim) {
   S.builtFor = null;
   S.nav = null;
   setExtraRunways([]);
-  Terrain.setOtherRunways([]);
+  // No other field's runways any more: only the loaded field's own extra ones (an international field's parallel),
+  // which airport.js handed over when it was built, before this ran (airport-layout.js fieldBuilt).
+  Terrain.setOtherRunways(airportLayout().extraRunways);
   setNavField(null);
   setRenderOrigin(null);
   setWarp(sim, 1, '');
@@ -462,8 +464,12 @@ function* buildWorldSteps(sim, group) {
   setPavedExtra((x, z) => pavedIn(airportLayout(), x, z) || outPaved(x, z) || cityPaved(x, z));
   // The terrain warning and the minimap know the other fields' runways too,
   // and a landing on one is a landing on a runway (terrain.js isOnAnyRunway).
-  setExtraRunways(others.map((a) => ({ cx: a.x, cz: a.z, length: a.length, halfWidth: a.halfWidth })));
-  Terrain.setOtherRunways([...others.map((a) => ({ cx: a.x, cz: a.z, length: a.length, halfWidth: a.halfWidth })), ...(S.ring ? [S.ring.cityRunway()] : [])]);
+  // An international field's parallel runway with them (airport-layout.js extraRunways): the other fields' from
+  // the data, and the home field's own from its layout (the minimap draws the home field's itself, off AIRPORT.runways).
+  const parallels = others.flatMap((a) => ((a.layout && a.layout.runways) || []).map((q) => ({ cx: a.x + q.cx, cz: a.z + q.cz, length: q.length, halfWidth: q.halfWidth })));
+  const otherRunways = [...others.map((a) => ({ cx: a.x, cz: a.z, length: a.length, halfWidth: a.halfWidth })), ...parallels];
+  setExtraRunways(otherRunways);
+  Terrain.setOtherRunways([...otherRunways, ...airportLayout().extraRunways, ...(S.ring ? [S.ring.cityRunway()] : [])]);
   // The landing aids at whichever field you are at (updateNav, every frame).
   sim.navPapi = (pos, mainHint) => navPapi(pos, mainHint);
   yield;
@@ -537,14 +543,17 @@ export function routeTarget(a, x, z, windDirDeg = 80) {
   const end = land09 ? -1 : 1;
   const thr = { x: a.x + end * (a.length / 2), z: a.z };
   const gate = { x: thr.x + end * 7000, z: a.z };
+  // By its own name: 09L / 27R where the field has a parallel runway.
+  const sfx = (a.layout && a.layout.suffix) || ['', ''];
+  const runway = land09 ? `09${sfx[0]}` : `27${sfx[1]}`;
   const toField = Math.hypot(x - a.x, z - a.z);
   const toGate = Math.hypot(x - gate.x, z - gate.z);
   // On the approach side and lined up, or already close: the runway itself.
   const inbound = Math.sign(x - thr.x) === end && Math.abs(z - a.z) < 1800;
   if (toGate < 2500 || (inbound && toField < 12000) || toField < 3500) {
-    return { stage: 'final', x: thr.x - end * 200, z: a.z, y: a.elev, runway: land09 ? '09' : '27' };
+    return { stage: 'final', x: thr.x - end * 200, z: a.z, y: a.elev, runway };
   }
-  return { stage: 'gate', x: gate.x, z: gate.z, y: a.elev + 450, runway: land09 ? '09' : '27' };
+  return { stage: 'gate', x: gate.x, z: gate.z, y: a.elev + 450, runway };
 }
 
 const _tgt = new THREE.Vector3();
@@ -948,6 +957,8 @@ export function navFor(a, windDirDeg = 80) {
   return {
     id: a.id, code: a.code, name: a.name, radio: a.name.split(' ')[0],
     cx: a.x, cz: a.z, elev: a.elev, length: a.length, halfWidth: a.halfWidth, dir: landingDir(windDirDeg),
+    // An international field's runway has a parallel: its letters, and the parallel's centreline (navfield.js runwayWords).
+    ...(a.layout && a.layout.suffix ? { sfx: a.layout.suffix, pz: a.z + a.layout.runways[0].cz } : {}),
   };
 }
 

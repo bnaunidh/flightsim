@@ -617,6 +617,47 @@ APR.refreshApronElevation();
   ok('and goes back to waiting when nobody is on the stand', !apron.dockMesh.visible);
 
   /*
+   * Jet bridges on the door (owner, 2026-11-27: "fix jet bridges" — no floating). The cab's bumper
+   * frame stands 2.6 m ahead of the cab's centre, so the centre belongs 2.5 m outboard of the SKIN AT
+   * THE DOOR. It was put 2.5 m outboard of the measured half-width, which takes in the wing root
+   * (an A380 measured 8.0 m against a 3.55 m fuselage): every cab hung 2-4.5 m off its aeroplane.
+   */
+  {
+    const { serviceDoors } = await import(src + 'aircraft/extra/airliners.js');
+    const off = [];
+    let docked = 0;
+    for (const b of apron.bridges) {
+      const tg = b.st.parked;
+      if (!tg || !b.dock) continue;
+      docked++;
+      const d = serviceDoors(tg.info.typeId);
+      if (!d) continue;
+      const I = tg.info;
+      // The cab's centre in the aeroplane's frame: x to its right, z aft.
+      const lx = (b.dock.x - tg.ox) * tg.rx + (b.dock.z - tg.oz) * tg.rz;
+      const lz = -((b.dock.x - tg.ox) * tg.fx + (b.dock.z - tg.oz) * tg.fz);
+      const gap = -lx - 2.6 - Math.abs(d.front.x);
+      if (Math.abs(gap) > 0.15 || Math.abs(lz - d.front.z) > 0.05 || Math.abs(b.dock.y - 1.7 - tg.oy - d.sill) > 0.05 || I.hw > Math.abs(d.front.x) + 0.6) {
+        off.push(`${I.typeId}: frame ${gap.toFixed(2)} m off the skin, ${(lz - d.front.z).toFixed(2)} m along, hw ${I.hw.toFixed(2)}`);
+      }
+    }
+    ok('every docked jet bridge has its bumper frame on the skin at the front left door, floor at the sill', docked >= 3 && off.length === 0, `${docked} docked; ${off.join('; ')}`);
+    const e380 = APR.estimateInfo('a380');
+    const e737 = APR.estimateInfo('b737');
+    ok('an airliner nobody measured is docked at its door\'s own skin too', Math.abs(e380.doorX - 3.55) < 0.01 && e380.hw < 4 && (!serviceDoors('b737') || Math.abs(e737.doorX - Math.abs(serviceDoors('b737').front.x)) < 0.01), `a380 doorX ${e380.doorX}, hw ${e380.hw}`);
+    // The same visitor in a different aeroplane (a restart at the same gate) is docked afresh.
+    const free = apron.bridges.find((q) => !q.st.parked);
+    const vis = (typeId) => [{ id: 'player', typeId, x: free.st.x, z: free.st.z, headingDeg: free.st.headingDeg }];
+    apron.setVisitors(vis('a320'));
+    const d1 = { ...free.dock };
+    apron.setVisitors(vis('b747'));
+    const d2 = { ...free.dock };
+    apron.setVisitors(vis('b747'));
+    ok('a bridge re-docks when its visitor comes back as another type', Math.hypot(d1.x - d2.x, d1.z - d2.z) > 3 && d2.y > d1.y - 0.01 && free.dock.x === d2.x, `${Math.hypot(d1.x - d2.x, d1.z - d2.z).toFixed(1)} m apart`);
+    apron.setVisitors([]);
+  }
+
+  /*
    * A parked airliner is served at the doors its model draws, whichever
    * factory drew it. The door table (AIRLINER_DOORS) describes the model the
    * game draws by default; with Settings' "alternative models for every

@@ -652,7 +652,8 @@ export function runwayFor(field, dir) {
   return {
     dir,
     heading: dir > 0 ? 90 * DEG : 270 * DEG,
-    name: dir > 0 ? '09' : '27',
+    // By the field's own name: 09L / 27R where the runway has a parallel (airport-layout.js runwayName).
+    name: typeof AP.runwayName === 'function' ? AP.runwayName(dir) : dir > 0 ? '09' : '27',
     approachEnd,
     farEnd,
     aim,

@@ -163,6 +163,11 @@ export function request(sim, id) {
   const ans = atcAnswer(id, ctx);
   const field = ctx.field || 'Kestrel';
   const who = id === 'landing' || id === 'takeoff' ? `${field} Tower` : `${field} Ground`;
+  // The ways of saying it (game/atc-phrases.js through sim.atcVary): who answers, and the moment's words.
+  ans.slots = {
+    cs: ctx.callsign || 'Skylark one seven two', field, un: `${field} ${ans.voice === 'ground' ? 'Ground' : 'Tower'}`, rw: ctx.runway || 'zero nine',
+    wind: ctx.wind || '', windc: ctx.wind ? `, ${ctx.wind}` : '', face: ctx.side ? `, face ${ctx.side}` : '',
+  };
   notify(sim, `You: "${who}, ${ctx.callsign || 'Skylark 172'}, ${req.words}."`, 'info', REPLY_DELAY + 1.2);
   S.pending = ans;
   S.replyT = REPLY_DELAY;
@@ -180,7 +185,7 @@ function deliver(sim) {
   // controller does not clear a wreck to land.
   if (!ans || !d || !inCockpit(sim) || (sim.aircraft && sim.aircraft.crashed)) return;
   d.cool = 0;
-  d.say(ans.text, ans.voice);
+  d.say(ans.key && typeof d.v === 'function' ? d.v(ans.key, ans.text, ans.slots) : ans.text, ans.voice);
   if (ans.mark) d.said[ans.mark] = true;
 }
 

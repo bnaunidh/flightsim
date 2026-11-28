@@ -39,7 +39,9 @@ import { schemeFor } from '../../aircraft/liveries.js';
 import {
   cruiseSpeed, field, speak, notify, registerVoices, runwayFrame, RW, flat,
 } from '../../features/events/common.js';
-import { AttackField } from '../../features/events/afo-combat.js';
+// The drones and missiles (features/events/afo-combat.js) arrive with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+const AFC = lateModule('afo-combat');
 import { touchFireHeld } from '../../features/events/afo.js';
 import { NpcFlyer } from './npc-flyer.js';
 import { registerStory, castStory, castSkip, worldOf, localOf, clearanceTo } from './cast.js';
@@ -396,7 +398,7 @@ function createAttackEscort(sim, def) {
   const air = new NpcFlyer(sim.scene, 'b747', { name: 'af1-attack', livery: AFO_SCHEME() });
   air.place({ pos: new THREE.Vector3(ATTACK_AIR_START.x, ATTACK_AIR_START.y, ATTACK_AIR_START.z), headingDeg: ATTACK_AIR_START.hdg, speed: cruiseSpeed('b747'), gearDown: false });
   air.direct(ATTACK_AIR_START.hdg, ATTACK_AIR_START.y, cruiseSpeed('b747'));
-  const attack = new AttackField(sim);
+  const attack = new AFC.AttackField(sim);
 
   const st = {
     id: STORY_ATTACK,

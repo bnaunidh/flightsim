@@ -226,15 +226,16 @@ export async function check(sim, r, say) {
     m.traverse((o) => {
       if (!o.isMesh) return;
       for (const mat of [].concat(o.material)) if (mat && mat.name === 'Airliner_livery') skin = mat;
-      if (o.name === 'Tail emblem') marks++;
+      // (the mark is the fin's own paint now, one canvas on the fin and the rudder: there is no 'Tail emblem' mesh to count)
+      if ((o.name === 'Painted fin' || o.name === 'Painted rudder') && o.material.map && /airliner-fin\|b737\|krd\|/.test(o.material.map.name)) marks++;
       if (o.name === 'Titling') titles++;
     });
-    r.ok('airlines: a 737 for Kanal Royal Dutch builds in the crown layout with a tulip each side of the fin and its name', !!skin && skin.map && /"layout":"crown"/.test(skin.map.name) && marks === 2 && titles === 2, `${skin && skin.map && skin.map.name.slice(0, 80)}; ${marks} marks, ${titles} titles`);
+    r.ok('airlines: a 737 for Kanal Royal Dutch builds in the crown layout with the tulip painted on the fin and the rudder, and its name each side', !!skin && skin.map && /"layout":"crown"/.test(skin.map.name) && marks === 2 && titles === 2, `${skin && skin.map && skin.map.name.slice(0, 80)}; ${marks} marks, ${titles} titles`);
     if (m.userData.dispose) m.userData.dispose();
     const TR = await import('../../src/features/traffic.js');
     const brands = new Set();
     for (let i = 0; i < 200; i++) brands.add(L.radioBrand(TR.pickAirlineScheme(Math.random, type)));
-    r.ok('airlines: an ambient 737 flies for the airlines that fly one, under parody brands', brands.has('Kanal') && brands.has('Bosphorus') && !brands.has('Spit') && [...brands].every((b) => !/KLM|Delta|United|Turkish|Japan/.test(b)), [...brands].join(','));
+    r.ok('airlines: an ambient 737 flies for the airlines that fly one, under parody brands', brands.has('Kanal') && brands.has('Bosphorus') && !brands.has('Verve') && [...brands].every((b) => !/KLM|Delta|United|Turkish|Japan/.test(b)), [...brands].join(','));
   } finally {
     sim.autoPauseOnHide = origAuto;
     try { sim.quitToMenu('main'); } catch (e) { /* already */ }
