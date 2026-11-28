@@ -68,6 +68,8 @@ export const FAMILY = Object.freeze({
   ch47: 'heli',
   ah64: 'heli',
   vh3d: 'heli',
+  sr71: 'jet',
+  b52: 'airliner',
 });
 
 /** For an aeroplane added later and not listed above: guess from its class. */

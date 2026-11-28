@@ -72,8 +72,9 @@ const game = Object.fromEntries(types.map((t) => [t.id, Tool.gameNumbers(t)]));
   ok('every roster type has a published row', missing.length === 0, missing.join(', ') || `${types.length} types`);
   const extra = Object.keys(REAL_SPECS).filter((id) => !types.some((t) => t.id === id));
   ok('…and no row is for a type that does not exist', extra.length === 0, extra.join(', '));
-  const noCeil = types.filter((t) => !(t.aero.ceiling > 8000 && t.aero.ceiling <= 80000)).map((t) => t.id);
-  ok('every type carries a service ceiling between 8,000 and 80,000 ft', noCeil.length === 0, noCeil.join(', '));
+  // Up to 90,000: the SR-71's published 85,000 (extra/strategic.js; the sky still stops at 70,000).
+  const noCeil = types.filter((t) => !(t.aero.ceiling > 8000 && t.aero.ceiling <= 90000)).map((t) => t.id);
+  ok('every type carries a service ceiling between 8,000 and 90,000 ft', noCeil.length === 0, noCeil.join(', '));
   const offCeil = types.filter((t) => REAL_SPECS[t.id] && REAL_SPECS[t.id].ceiling && t.aero.ceiling !== REAL_SPECS[t.id].ceiling).map((t) => `${t.id} ${t.aero.ceiling} vs ${REAL_SPECS[t.id].ceiling}`);
   ok('each type\'s ceiling IS the published one', offCeil.length === 0, offCeil.join(', '));
   ok('performanceFor() tells the hangar the ceiling', types.every((t) => T.performanceFor(t.id).ceilingFt === t.aero.ceiling));
@@ -126,6 +127,9 @@ for (const t of types) {
   for (const t of types) {
     const g = game[t.id];
     if (g.rotor) continue;
+    // The SR-71 climbs on its burners (reheat.js), which this dry law leaves out; tests/features/strategic.mjs
+    // flies it flat out to the top of the sky instead.
+    if (t.id === 'sr71') continue;
     const ratio = g.absoluteCeilingFt / g.ceiling;
     ok(`${t.id}: the climb runs out at ${r0(g.absoluteCeilingFt)} ft, 0.9–1.25 × its ${g.ceiling} ft ceiling`, ratio >= 0.9 && ratio <= 1.25, `×${r2(ratio)}`);
   }
@@ -151,8 +155,10 @@ for (const t of types) {
 /* ---- 7. in-game order -------------------------------------------------- */
 {
   const others = types.filter((t) => t.id !== 'massimo' && t.id !== 'tpose');
-  ok('Air Massimo has the highest red line and the highest ceiling of every type (T-Pose Harrison flies on his numbers)',
-    others.every((t) => game.massimo.vne > game[t.id].vne && game.massimo.ceiling >= game[t.id].ceiling) && game.tpose.ceiling === game.massimo.ceiling);
+  // The SR-71's published ceiling (85,000 ft) is over Massimo's 75,000; its red line stays under (the owner asked
+  // for the real one, 2026-11-27 — see tests/features/strategic.mjs).
+  ok('Air Massimo has the highest red line and the highest ceiling of every type but the SR-71\'s ceiling (T-Pose Harrison flies on his numbers)',
+    others.every((t) => game.massimo.vne > game[t.id].vne && (t.id === 'sr71' || game.massimo.ceiling >= game[t.id].ceiling)) && game.tpose.ceiling === game.massimo.ceiling);
   const realFighters = ['f22', 'f35b', 'fa18', 'a10', 'vanguard', 'osprey'];
   ok('the Raptor has the best thrust-to-weight of the real fighters', realFighters.filter((id) => id !== 'f22').every((id) => game.f22.tw > game[id].tw), realFighters.map((id) => `${id} ${r2(game[id].tw)}`).join(', '));
   const giants = ['belugaxl', 'dreamlifter', 'an225', 'c5'];

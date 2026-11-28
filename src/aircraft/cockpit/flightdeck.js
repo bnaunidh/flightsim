@@ -145,6 +145,13 @@ const AIRLINER = {
     palette: { panel: '#33383c', trim: '#8e9397', glare: '#15181a', seat: '#2f3437', frame: '#23272a', floor: '#242729' },
     wall: { head: '#bfc4c7', wall: '#9a9fa3', low: '#62686c' }, mcp: '#33383c', lcd: '#9df0a0', vs: 150, vmo: 600,
   },
+  // B-52H: yokes, eight throttles, the modernised glass in an old green-grey deck. Not the Boeing airliner
+  // kit (cockpit-deep/decks.js): a 1950s bomber has no reversers and none of the 7-series' panels.
+  b52: {
+    title: 'B-52H', maker: 'other', engines: 8, du: 0.15, stick: 'yoke', ndRange: 40,
+    palette: { panel: '#3e4744', trim: '#98a29d', glare: '#181d1b', seat: '#3a4440', frame: '#262c29', floor: '#252927' },
+    wall: { head: '#c6ccc8', wall: '#a2aaa5', low: '#6a736e' }, mcp: '#3e4744', lcd: '#9df0a0', vs: 135, vmo: 390,
+  },
 };
 
 /* ------------------------------------------------------------------ *

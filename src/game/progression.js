@@ -50,6 +50,8 @@ export const UNLOCKS = [
   { aircraft: 'f22', cost: 3400, why: 'The quickest of the real jets', military: true },
   { aircraft: 'a10', cost: 2400, why: 'Slow, tough, and that gun', military: true },
   { aircraft: 'massimo', cost: 3600, why: 'The fastest thing in the game' },
+  { aircraft: 'sr71', cost: 3800, why: 'Mach 3 at the top of the sky', military: true },
+  { aircraft: 'b52', cost: 2800, why: 'Eight engines and a wing you can see bend', military: true },
   // The helicopter wave (aircraft/extra/helis.js). Nothing under 600, the
   // cheapest aeroplane: tests/features/credits.mjs wants three runs or more.
   { aircraft: 'r44', cost: 600, why: 'Two blades and no forgiveness' },

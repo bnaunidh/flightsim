@@ -76,6 +76,7 @@ export const DECKS = {
   an225: { maker: 'antonov', off: true },
   c5: { maker: 'military', off: true },
   c17: { maker: 'military', pad: 0x5a6163, trim: 0x3f4648, wall: 0x5f6668, low: 0x484f51 },
+  b52: { maker: 'military', pad: 0x535c58, trim: 0x3a423f, wall: 0x58615d, low: 0x434b48 },
   b1b: { maker: 'military', pad: 0x4c5155, trim: 0x34393c, wall: 0x50555a, low: 0x3c4145, proud: 0.024, width: 0.05 },
 };
 

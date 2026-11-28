@@ -75,8 +75,8 @@ export function chuteWords(why, key = '') {
     case 'none':
       // (Neither of the two is on the thankdapro copy, core/edition.js, so there it does not name them.)
       return HIDDEN_AIRCRAFT.has('massimo') && HIDDEN_AIRCRAFT.has('tpose')
-        ? 'No drag chute on this plane.'
-        : 'No drag chute on this plane — only Air Massimo and T-Pose Harrison carry one.';
+        ? 'No drag chute on this plane — only the SR-71 carries one.'
+        : 'No drag chute on this plane — only Air Massimo, T-Pose Harrison and the SR-71 carry one.';
     case 'air':
       return `The drag chute is for the landing roll — touch down first${key ? `, then press ${key}` : ''}.`;
     case 'slow':

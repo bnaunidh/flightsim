@@ -252,6 +252,63 @@ export async function check(sim, r, say = () => {}) {
       sim.applySetting('reduceFlashing', true);
       sim.renderer.render = stub;
     }
+
+    /* ---- 6. the SR-71's afterburners and drag chute, the B-52's eight engines (2026-11-27) ---- */
+    /*
+     * Flown at 27,000 ft like the spots above: low over Kestrel the ground's own shimmer is already 0.5% of
+     * the chase view in the F-22 (measured 2026-11-27), whatever is drawn. The chute is measured against the
+     * same roll without it: a roll at 130 kt in the chase view flickers on its own (15% of the screen, the
+     * runway going by: the belly slides above have SLIDE_MAX for it), so what the chute ADDS is held.
+     */
+    {
+      const isStub = /^\(\)=>\{\}$/.test(String(sim.renderer.render).replace(/\s/g, ''));
+      const stub = sim.renderer.render;
+      const real = (typeof window !== 'undefined' && window.__realRender) || (isStub ? null : stub);
+      if (real) sim.renderer.render = real;
+      sim.applySetting('reduceFlashing', true);
+      for (const [id, view] of [['sr71', 'chase'], ['sr71', 'cockpit'], ['b52', 'chase']]) {
+        say(`flicker: ${id} flat out, ${view}`);
+        await P.setupScenario(sim, { map: 'kestrel', altFt: 27000, view, look: 'level', aircraft: id, speed: 230, windKts: 0 });
+        sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 1 };
+        sim.aircraft.rpm = 1;
+        sim.step(2);
+        // Three seconds' warm-up: the first frames of a type built for the first time (its canvas paint going up to
+        // the GPU) read as flicker on their own — 0.6% in the first scenario of a run, 0.03% the same scene after.
+        const m = await P.measure(sim, { frames: 60, fps: 30, raycast: false, warm: 3 });
+        // The flames are drawn from the spool (the steady kinematic flight here keeps rpm where it is put).
+        const lit = sim.aircraft.rpm >= 0.98 || id !== 'sr71';
+        r.ok(`flicker: ${id} at full power${id === 'sr71' ? ' (burners lit)' : ''}, 27,000 ft, ${view}: under ${pct(FLICKER_MAX)} flickers, WCAG under ${pct(WCAG_WINDOW_MAX)}`,
+          lit && m.percArea <= FLICKER_MAX && m.wcagWindow <= WCAG_WINDOW_MAX, `${pct(m.percArea)}, WCAG ${pct(m.wcagWindow)}${lit ? '' : ' (burners NOT lit)'}`);
+        sim.override = null;
+        if (sim._flickerRestore) sim._flickerRestore();
+        sim.quitToMenu('main');
+      }
+      say('flicker: sr71 drag chute on the roll');
+      await sim.startMode('free', { time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 0, aircraft: 'sr71', map: 'kestrel' });
+      sim.rig.setMode('chase');
+      const ac = sim.aircraft;
+      sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 0, brakes: 0 };
+      sim.step(1);
+      ac.vel.set(Math.sin((ac.heading * Math.PI) / 180) * 67, 0, -Math.cos((ac.heading * Math.PI) / 180) * 67);
+      sim.step(0.3);
+      const without = await P.measure(sim, { frames: 30, fps: 30, raycast: false });
+      ac.vel.set(Math.sin((ac.heading * Math.PI) / 180) * 67, 0, -Math.cos((ac.heading * Math.PI) / 180) * 67);
+      const key = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Semicolon', key: ';', bubbles: true }));
+      key('keydown');
+      sim.step(0.05);
+      key('keyup');
+      sim.step(0.3);
+      let chute = false;
+      sim.scene.traverse((o) => { if (o.name === 'eject:dragchute' && o.visible) chute = true; });
+      const mc = await P.measure(sim, { frames: 30, fps: 30, raycast: false });
+      r.ok(`flicker: the SR-71's drag chute on the roll, chase: adds under ${pct(FLICKER_MAX)} of flicker and ${pct(WCAG_WINDOW_MAX)} of WCAG flashing to the roll itself`,
+        chute && mc.percArea <= without.percArea + FLICKER_MAX && mc.wcagWindow <= without.wcagWindow + WCAG_WINDOW_MAX,
+        `with ${pct(mc.percArea)} / WCAG ${pct(mc.wcagWindow)}, roll alone ${pct(without.percArea)} / WCAG ${pct(without.wcagWindow)}${chute ? '' : ' (chute NOT out)'}`);
+      sim.override = null;
+      if (sim._flickerRestore) sim._flickerRestore();
+      sim.quitToMenu('main');
+      sim.renderer.render = stub;
+    }
   } catch (e) {
     r.ok('flicker: the probe ran', false, String((e && e.stack) || e).slice(0, 400));
   } finally {

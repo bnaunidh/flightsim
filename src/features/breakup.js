@@ -1484,6 +1484,8 @@ const DAMAGE_WORDS = {
   engineR2: 'Right engine gone — she swings right, hold left rudder',
   engineL3: 'Left engine gone — she swings left, hold right rudder',
   engineR3: 'Right engine gone — she swings right, hold left rudder',
+  engineL4: 'Left engine gone — she swings left, hold right rudder',
+  engineR4: 'Right engine gone — she swings right, hold left rudder',
   tailRotor: 'Tail rotor gone — she will spin, land now',
 };
 

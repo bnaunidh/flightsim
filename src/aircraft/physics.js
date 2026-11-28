@@ -1311,8 +1311,9 @@ export class Aircraft {
     const qS = q * S;
 
     // Flaps add camber (more lift, more drag) and stall a little earlier.
-    const flapCL = this.flaps * 0.62;
-    const flapCD = this.flaps * 0.031;
+    // ...unless the type has none (SPEC.flapCL: the SR-71's 0).
+    const flapCL = this.flaps * (SPEC.flapCL ?? 0.62);
+    const flapCD = SPEC.flapCL == null ? this.flaps * 0.031 : this.flaps * 0.05 * SPEC.flapCL;
 
     // Lift curve with a soft stall break.
     let CL;
@@ -2288,7 +2289,7 @@ export class Aircraft {
     } else if (Math.abs(bank) > 22) {
       crashed = true;
       reason = 'A wing hit the ground first';
-    } else if (this.groundSpeed > 62) {
+    } else if (this.groundSpeed > (SPEC.touchdownMax || 62)) {
       crashed = true;
       reason = 'Way too fast for a landing';
     }

@@ -66,5 +66,9 @@ export const REAL_SPECS = {
   c5: { real: 'Lockheed C-5M Super Galaxy (F138-GE-100)', empty: 172370, mtow: 381000, engines: 4, thrust: 225, wingArea: 576, span: 67.89, vs0: 110, vr: 140, vref: 130, vmo: 350, climb: 1800, ceiling: 35700, cruise: 450, range: 4800, approx: ['vs0', 'vr', 'vref', 'climb'] },
   b1b: { real: 'Rockwell B-1B Lancer (F101-GE-102)', empty: 87100, mtow: 216400, engines: 4, thrust: 136.9, wingArea: 181.2, span: 41.8, vs0: 130, vr: 165, vref: 150, vmo: 700, climb: 5000, ceiling: 60000, cruise: 500, range: 5100, approx: ['vs0', 'vr', 'vref', 'vmo', 'climb'] },
   c17: { real: 'Boeing C-17A Globemaster III (F117-PW-100)', empty: 128100, mtow: 265350, engines: 4, thrust: 180, wingArea: 353, span: 51.75, vs0: 100, vr: 130, vref: 115, vmo: 350, climb: 2100, ceiling: 45000, cruise: 450, range: 2420, approx: ['vs0', 'vr', 'climb'] },
+  // SR-71A: J58s of 151 kN with afterburner; 450 KEAS is its red line (Mach 3.2 is the other one); approach 175 kt,
+  // touchdown about 155, no flaps (so Vs0 is the clean stall at landing weight).
+  sr71: { real: 'Lockheed SR-71A Blackbird (J58)', empty: 30600, mtow: 78000, engines: 2, thrust: 151, wingArea: 170, span: 16.94, vs0: 135, vr: 210, vref: 175, vmo: 450, climb: 11800, ceiling: 85000, cruise: 1800, range: 2900, approx: ['vs0', 'vr', 'climb'] },
+  b52: { real: 'Boeing B-52H Stratofortress (TF33-P-3/103)', empty: 83250, mtow: 219600, engines: 8, thrust: 76, wingArea: 370, span: 56.39, vs0: 120, vr: 145, vref: 140, vmo: 390, climb: 6270, ceiling: 50000, cruise: 450, range: 7650, approx: ['vs0', 'vr', 'vref'] },
   a10: { real: 'Fairchild Republic A-10C Thunderbolt II (TF34-GE-100)', empty: 11321, mtow: 23000, engines: 2, thrust: 40.3, wingArea: 47, span: 17.53, vs0: 120, vr: 140, vref: 135, vmo: 450, climb: 6000, ceiling: 45000, cruise: 300, range: 695, approx: ['vr', 'vref'] },
 };

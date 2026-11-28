@@ -476,6 +476,8 @@ console.log(`INFO  the towns stand ${span(all.townGround)} above the sea: why th
     a10: ['Fairchild A-10C', 16.26, 17.53],
     // ...and the swing-wing bomber (aircraft/extra/lancer.js): its span with the wings forward, as parked.
     b1b: ['Rockwell B-1B Lancer', 44.5, 41.67],
+    sr71: ['Lockheed SR-71A', 32.74, 16.94],
+    b52: ['Boeing B-52H', 48.5, 56.39],
     // ...and the helicopter wave (aircraft/extra/helis.js): length rotors turning, rotor diameter.
     bell407: ['Bell 407', 12.7, 10.67],
     h145: ['Airbus H145', 13.64, 11.0],

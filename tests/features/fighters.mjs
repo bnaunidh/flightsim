@@ -296,7 +296,9 @@ console.log('      level top speed at 2,500 m, true airspeed: ' + race.map((r) =
  * else must still be 15% behind Massimo; Harrison is held to his one km/h
  * below, at both aeroplanes' TRUE top speed.
  */
-const FASTER = new Set(['massimo', 'tpose']);
+// ...and the SR-71 (extra/strategic.js), the real record holder the owner asked for (2026-11-27): faster than
+// Massimo low down too (its red line is the real 450 KEAS). Its red line stays under Massimo's (below).
+const FASTER = new Set(['massimo', 'tpose', 'sr71']);
 const m = race.find((r) => r.id === 'massimo');
 const rest = race.filter((r) => !FASTER.has(r.id));
 ok('massimo reaches the highest level top speed of every aeroplane in the game (but T-Pose Harrison), by 15% or more',
@@ -313,7 +315,7 @@ ok('massimo reaches the highest level top speed of every aeroplane in the game (
   ok('T-Pose Harrison is not military and has a higher red line than Massimo',
     !getAircraft('tpose').military && getAircraft('tpose').aero.vne > getAircraft('massimo').aero.vne);
 }
-const others = AIRCRAFT.filter((a) => !FASTER.has(a.id));
+const others = AIRCRAFT.filter((a) => a.id !== 'massimo' && a.id !== 'tpose'); // the SR-71 is held to these
 ok('massimo has the highest vne in the roster', others.every((a) => getAircraft('massimo').aero.vne > a.aero.vne),
   `${getAircraft('massimo').aero.vne} m/s against ${Math.max(...others.map((a) => a.aero.vne))}`);
 ok('massimo shows the highest "Top" in the hangar', others.every((a) => performanceFor('massimo').vne > performanceFor(a.id).vne),

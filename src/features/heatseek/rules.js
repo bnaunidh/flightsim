@@ -105,7 +105,7 @@ const NEVER_NAME = /air\s*force\s*one|\baf1\b|potus|marine\s*one|airliner|rescue
  * has no flares: nothing to shoot back with, so nothing to be shot at for.
  */
 // ...and Marine One (vh3d), the President's helicopter, on the same footing as Air Force One.
-const NEVER_TYPE = /^(b747|a320|a380|meridian|b7\d\d|a3\d\d|q400|concorde|belugaxl|dreamlifter|an225|c5|c17|b1b|vh3d)$/i;
+const NEVER_TYPE = /^(b747|a320|a380|meridian|b7\d\d|a3\d\d|q400|concorde|belugaxl|dreamlifter|an225|c5|c17|b1b|vh3d|sr71|b52)$/i;
 
 /**
  * May a heat-seeker lock this? A body is described by what the sky list

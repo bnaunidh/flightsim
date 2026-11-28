@@ -39,13 +39,15 @@ import { TYPES as ATTACK } from './attack.js';
 import { TYPES as HELIS } from './helis.js';
 // ...and the Petrel, on floats (features/floatplane.js).
 import { TYPES as FLOATPLANE } from './floatplane.js';
+// ...and the SR-71 and the B-52 (owner, 2026-11-27).
+import { TYPES as STRATEGIC } from './strategic.js';
 
 // The secret planes (features/secrets.js): versions of the aeroplanes above,
 // so they are made last, from the whole roster (base.roster plus these).
 import { TYPES as SECRET } from './secret.js';
 
 export function extraAircraft(base) {
-  const list = [...FIGHTERS(base), ...AIRLINERS(base), ...TPOSE(base), ...JETS(base), ...GIANTS(base), ...LANCER(base), ...C17(base), ...ATTACK(base), ...HELIS(base), ...FLOATPLANE(base)];
+  const list = [...FIGHTERS(base), ...AIRLINERS(base), ...TPOSE(base), ...JETS(base), ...GIANTS(base), ...LANCER(base), ...C17(base), ...ATTACK(base), ...HELIS(base), ...FLOATPLANE(base), ...STRATEGIC(base)];
   const roster = [...((base && base.roster) || []), ...list];
   return [...list, ...SECRET({ ...base, roster })];
 }

@@ -96,6 +96,9 @@ export const ZONES = {
   // Last, so every zone before keeps its index in ZONE_IDS.
   engineL3: { label: 'Left outermost engine', kind: 'engine', side: -1, bend: 1.5, detach: 40, engine: true, fuel: true, survivable: true },
   engineR3: { label: 'Right outermost engine', kind: 'engine', side: 1, bend: 1.5, detach: 40, engine: true, fuel: true, survivable: true },
+  // The B-52's eight: a fourth each side (L3 is then the outer pod's inner engine).
+  engineL4: { label: 'Left outermost engine', kind: 'engine', side: -1, bend: 1.5, detach: 40, engine: true, fuel: true, survivable: true },
+  engineR4: { label: 'Right outermost engine', kind: 'engine', side: 1, bend: 1.5, detach: 40, engine: true, fuel: true, survivable: true },
 };
 export const ZONE_IDS = Object.keys(ZONES);
 /** How much harder than its own strength a blow must reach a zone it only travelled to, to take it off (see planBreak). */
@@ -204,16 +207,16 @@ export function bodyAt(frame, z) {
 
 function engineIds(list) {
   // count 1 -> engine; 2 -> engineL/R; more -> engineL1 (inboard), engineL2,
-  // engineL3 (the An-225's six) ...
+  // engineL3 (the An-225's six), engineL4 (the B-52's eight)
   const left = list.filter((e) => e.x < -0.01).sort((a, b) => b.x - a.x);
   const right = list.filter((e) => e.x > 0.01).sort((a, b) => a.x - b.x);
   const mid = list.filter((e) => Math.abs(e.x) <= 0.01);
   if (list.length === 1) list[0].id = 'engine';
   else {
     if (left.length === 1) left[0].id = 'engineL';
-    else left.forEach((e, i) => (e.id = `engineL${Math.min(3, i + 1)}`));
+    else left.forEach((e, i) => (e.id = `engineL${Math.min(4, i + 1)}`));
     if (right.length === 1) right[0].id = 'engineR';
-    else right.forEach((e, i) => (e.id = `engineR${Math.min(3, i + 1)}`));
+    else right.forEach((e, i) => (e.id = `engineR${Math.min(4, i + 1)}`));
     // Two on the centreline (rare): the first is "engine", the rest join it.
     mid.forEach((e) => (e.id = 'engine'));
   }

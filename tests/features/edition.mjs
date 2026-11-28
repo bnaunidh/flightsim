@@ -206,7 +206,8 @@ async function parent() {
     ok(`${label}: flying them could not unlock one (there is nothing to fly, and nothing to unlock)`, !x.unlockedOnLiftoff.some((a) => /tpose|massimo/.test(a)), x.unlockedOnLiftoff.join());
     ok(`${label}: "Hangar Full" counts only aeroplanes this copy has`, none(x.landable) && x.landable.every((id) => has(x.ids, id)) && x.everyPlaneTarget === x.landable.length, `${x.landable.length} / target ${x.everyPlaneTarget}`);
     ok(`${label}: Air Massimo is not in the air base's traffic`, none(x.military) && x.military.length > 0, x.military.join(','));
-    ok(`${label}: no Harrison keys and no drag chute key in Settings, and no key label names them`, !has(x.actions, 'harrisonSpin') && !has(x.actions, 'harrisonBoost') && !has(x.actions, 'dragChute') && !NAMES.test(x.actionText) && !NAMES.test(x.grouped), (x.actionText.match(/.*(massimo|harrison).*/gi) || []).join(' | '));
+    // The drag chute key stays: the SR-71 carries one (2026-11-27); its label names only the SR-71.
+    ok(`${label}: no Harrison keys in Settings, the drag chute key is the SR-71's, and no key label names them`, !has(x.actions, 'harrisonSpin') && !has(x.actions, 'harrisonBoost') && has(x.actions, 'dragChute') && !NAMES.test(x.actionText) && !NAMES.test(x.grouped), (x.actionText.match(/.*(massimo|harrison).*/gi) || []).join(' | '));
     ok(`${label}: the tpose feature is not plugged in`, !has(x.extensions, 'tpose'), x.extensions.length + ' extensions');
     ok(`${label}: a saved pick of either is the trainer, without a warning`, x.pickT === 'skylark' && x.pickM === 'skylark' && x.visibleT === 'skylark' && x.visibleF === 'f22' && !x.pickWarnings.length, `${x.pickT} ${x.pickM} ${x.pickWarnings.join(' | ')}`);
     ok(`${label}: a remote player in Air Massimo is hit like the stand-in jet (not skipped, not a crash)`, x.profM && x.standInSame);
@@ -227,7 +228,7 @@ async function parent() {
     ok(`${label}: the tpose feature is plugged in`, has(x.extensions, 'tpose'));
     ok(`${label}: picking either flies it`, x.pickT === 'tpose' && x.pickM === 'massimo' && x.visibleT === 'tpose');
     ok(`${label}: a remote in Air Massimo is hit as Air Massimo`, x.profM && !x.standInSame);
-    ok(`${label}: the drag chute line still names them`, /Air Massimo and T-Pose Harrison/.test(x.chuteNone), x.chuteNone);
+    ok(`${label}: the drag chute line still names them`, /Air Massimo, T-Pose Harrison and the SR-71/.test(x.chuteNone), x.chuteNone);
     ok(`${label}: the owner's troll row has Harrison-ify`, /Harrison-ify/.test(x.trollRow));
   }
 
@@ -240,7 +241,7 @@ async function parent() {
     ok('thankdapro\'s shop is the full one minus exactly the two', JSON.stringify(th.unlocks) === JSON.stringify(shopMinus), th.unlocks.join(','));
     const achMinus = bn.achievements.filter((id) => id !== 'tpose-up' && id !== 'massimo-fast');
     ok('thankdapro\'s achievements are the full list minus exactly the two', JSON.stringify(th.achievements) === JSON.stringify(achMinus));
-    ok('thankdapro\'s keys are the full list minus exactly harrisonSpin, harrisonBoost and dragChute', JSON.stringify(th.actions) === JSON.stringify(bn.actions.filter((k) => !['harrisonSpin', 'harrisonBoost', 'dragChute'].includes(k))));
+    ok('thankdapro\'s keys are the full list minus exactly harrisonSpin and harrisonBoost (the SR-71 keeps the drag chute key)', JSON.stringify(th.actions) === JSON.stringify(bn.actions.filter((k) => !['harrisonSpin', 'harrisonBoost'].includes(k))));
   }
 
   let failed = 0;

@@ -81,7 +81,7 @@ const FAST = Object.keys(R.PROFILES);
 /* ---- 1. speed run at height ---- */
 for (const id of FAST) {
   const p = R.reheatFor(id);
-  const r = run(id, { alt: p.alt, secs: 360 });
+  const r = run(id, { alt: p.alt, secs: 360, startKt: p.startKt || 300 });
   ok(`${id}: level flat out at ${p.alt} m reaches 90%+ of Mach ${p.mach}`, !r.crashed && r.M >= 0.9 * p.mach,
     `Mach ${r.M.toFixed(2)} (${Math.round(r.kt)} kt true) ${r.crashed}`);
   ok(`${id}: ...and no more than 8% over it`, r.M <= 1.08 * p.mach, `Mach ${r.M.toFixed(2)}`);

@@ -1079,7 +1079,7 @@ export function performanceFor(id) {
   const W = a.mass * 9.80665;
   const rho = 1.225;
   const clean = a.CL0 + a.CLa * a.alphaStall;
-  const landing = clean + 0.9; // full flap
+  const landing = clean + (a.flapCL == null ? 0.9 : a.flapCL * 1.45); // full flap
   const vs = (cl) => Math.sqrt((2 * W) / (rho * a.wingArea * cl));
   const kt = (ms) => Math.round(ms * 1.94384);
   return {

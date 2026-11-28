@@ -81,7 +81,7 @@ export const ACTIONS = {
    * out, 3-6 quick chat, 7-0 the event cards) — and it sits on the home row,
    * right of L. A touch screen gets a CHUTE button on the landing roll.
    */
-  dragChute: { label: 'Drag chute (Air Massimo, T-Pose Harrison: on the landing roll)', group: 'Flying', ctx: ['plane'], default: ['Semicolon'] },
+  dragChute: { label: HIDDEN_AIRCRAFT.has('massimo') ? 'Drag chute (SR-71: on the landing roll)' : 'Drag chute (Air Massimo, T-Pose Harrison, SR-71: on the landing roll)', group: 'Flying', ctx: ['plane'], default: ['Semicolon'] },
   gear: { label: 'Wheels up / down', group: 'Flying', ctx: AIR, default: ['KeyG'] },
   flapsDown: { label: 'Flaps down', group: 'Flying', ctx: ['plane'], default: ['KeyF'] },
   flapsUp: { label: 'Flaps up', group: 'Flying', ctx: ['plane'], default: ['KeyV'] },
@@ -171,7 +171,7 @@ export const ACTIONS = {
  * neither (core/edition.js: thankdapro) nothing has one, so its key is not
  * in Settings either (features/eject.js copes with the action being absent).
  */
-if (HIDDEN_AIRCRAFT.has('massimo') && HIDDEN_AIRCRAFT.has('tpose')) delete ACTIONS.dragChute;
+if (HIDDEN_AIRCRAFT.has('massimo') && HIDDEN_AIRCRAFT.has('tpose') && HIDDEN_AIRCRAFT.has('sr71')) delete ACTIONS.dragChute;
 /** The actions declared above, which the game's own loop reads (as against a feature's). */
 for (const k in ACTIONS) ACTIONS[k].core = true;
 

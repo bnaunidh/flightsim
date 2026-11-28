@@ -51,7 +51,7 @@ export const TOUCH_COVERAGE = Object.freeze({
   throttleDown: throttle('the power slider, down'),
   starter: pad('the START / STOP pad', "'starter'"),
   brakes: pad('the BRAKES pad, held', 'state.brakes'),
-  dragChute: feature('src/features/eject.js', 'the CHUTE button on the landing roll (Air Massimo, T-Pose Harrison)', "'chute'"),
+  dragChute: feature('src/features/eject.js', 'the CHUTE button on the landing roll (Air Massimo, T-Pose Harrison, SR-71)', "'chute'"),
   gear: pad('the GEAR pad', "'gear'"),
   flapsDown: pad('the FLAPS pad: each tap one notch further down, then back to up', "'flaps'"),
   flapsUp: pad('the FLAPS pad wraps round to flaps up after the last notch', "'flaps'"),

@@ -89,6 +89,9 @@ export const PROFILES = Object.freeze({
   // Concorde: Mach 2.04 cruise at 50,000-60,000 ft; 2.0 at 17 km (55,800 ft). Four
   // Olympus engines that give more as they go faster: the biggest ram here.
   concorde: Object.freeze({ mach: 2.0, alt: 17000, ram: 3.6, mdd: 0.95, wave: 0.012, choke: 2.04 }),
+  // SR-71 (extra/strategic.js): Mach 3.1 at the top of the sky, held there by its red line (its real 450-knot
+  // limit) and the inlets' wall at 3.2. `startKt`: the speed run starts at Mach 2 (it stalls at 300 kt up there).
+  sr71: Object.freeze({ mach: 3.1, alt: 21000, ram: 1.8, mdd: 0.92, wave: 0.016, choke: 3.2, startKt: 1150 }),
 });
 
 /**

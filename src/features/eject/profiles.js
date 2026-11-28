@@ -31,8 +31,9 @@
  *   selfDestruct  the special planes' guarded button (never on a person)
  *   dragChute   a landing drag chute that comes out only when YOU pull it
  *               (the Drag chute key, or CHUTE on a touch screen) — and only
- *               the goofy planes carry one: Air Massimo and T-Pose Harrison.
- *               The real military jets stop on their wheel brakes.
+ *               the goofy planes carry one: Air Massimo and T-Pose Harrison —
+ *               and the SR-71, which needs it. The other military jets stop
+ *               on their wheel brakes.
  *   uniform     what the pilot wears on foot (see ../uniforms.js)
  *   runaway     a small plane: get out with the power on and it goes without
  *               you (../runaway.js). Every civil light aeroplane, and anything
@@ -111,6 +112,10 @@ const BY_ID = {
   massimo: { escape: 'seat', uniform: 'racer', selfDestruct: true, dragChute: true },
   // A person, not a machine: no self-destruct, and nothing flies on without him.
   tpose: { escape: 'jump', uniform: 'harrison', dragChute: true, ends: true },
+  // The SR-71 (pilot and RSO) and the B-52 (five crew). The SR-71 is the one real jet with a drag
+  // chute: it lands at 155 kt with no flaps, and the real one streamed its chute on every landing.
+  sr71: { escape: 'seat', uniform: 'fighter', crew: 1, dragChute: true },
+  b52: { escape: 'seat', uniform: 'fighter', crew: 4 },
 };
 
 /** The words for a type that has no way out, kind and short. */

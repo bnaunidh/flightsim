@@ -374,7 +374,7 @@ export async function check(sim, r, say = () => {}) {
     sim.hud.showControls(sim.input.bindings, INP.keyLabel, INP.ACTIONS);
     const card = sim.hud.controlsCard.textContent;
     sim.hud.hideControls();
-    r.ok('drag chute: the H card lists "Drag chute" on ;', /Drag chute \(Air Massimo, T-Pose Harrison: on the landing roll\);/.test(card), (card.match(/Drag chute[^;]*;/) || [''])[0]);
+    r.ok('drag chute: the H card lists "Drag chute" on ;', /Drag chute \(Air Massimo, T-Pose Harrison, SR-71: on the landing roll\);/.test(card), (card.match(/Drag chute[^;]*;/) || [''])[0]);
     const was = sim.input.bindings.dragChute;
     sim.input.bindings.dragChute = ['Quote'];
     await onRoll('tpose');

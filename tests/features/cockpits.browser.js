@@ -17,8 +17,8 @@ const FT = 3.28084;
 // One of each room, and the types added after v67 (their decks are cut
 // from their own noses; the Black Hawk flies on glass; the A-10 and the B-1B
 // on centre sticks).
-const IDS = ['fa18', 'f22', 'nightjar', 'a320', 'b747', 'harrier', 'skylark', 'b777', 'q400', 'c17', 'b1b', 'a10', 'uh60', 'ah64'];
-const FAMILY = { fa18: 'jet', f22: 'jet', nightjar: 'jet', a320: 'airliner', b747: 'airliner', harrier: 'heli', skylark: 'light', b777: 'airliner', q400: 'airliner', c17: 'airliner', b1b: 'airliner', a10: 'jet', uh60: 'heli', ah64: 'heli' };
+const IDS = ['fa18', 'f22', 'nightjar', 'a320', 'b747', 'harrier', 'skylark', 'b777', 'q400', 'c17', 'b1b', 'a10', 'uh60', 'ah64', 'sr71', 'b52'];
+const FAMILY = { fa18: 'jet', f22: 'jet', nightjar: 'jet', a320: 'airliner', b747: 'airliner', harrier: 'heli', skylark: 'light', b777: 'airliner', q400: 'airliner', c17: 'airliner', b1b: 'airliner', a10: 'jet', uh60: 'heli', ah64: 'heli', sr71: 'jet', b52: 'airliner' };
 
 export async function check(sim, r, say) {
   const calm = { time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 90, airborne: true };

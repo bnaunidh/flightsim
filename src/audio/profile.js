@@ -22,7 +22,7 @@ export const FAMILIES = {
   highbypass: { bp0: 1100, bp1: 3900, rot: 150, n2: 7800, whine: 1.35, blast: 0.55, buzz: 0, up: 0.8, down: 1, inside: 0.55, heavy: 0.3 },
 };
 
-const NAMED = { concorde: 'turbojet', a10: 'highbypass' };
+const NAMED = { concorde: 'turbojet', a10: 'highbypass', sr71: 'turbojet' };
 
 /** The family's name for a roster entry (aircraft/types.js). */
 export function engineFamily(t) {

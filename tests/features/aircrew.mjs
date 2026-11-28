@@ -116,8 +116,9 @@ function ok(name, pass, detail = '') {
     && ['skylark', 'a320', 'harrier', 'fa18', 'vanguard', 'tpose'].every((id) => !PR.profileFor(id).selfDestruct), PR.listed('selfDestruct').join(', '));
   {
     const withChute = AIRCRAFT.filter((t) => PR.profileFor(t).dragChute).map((t) => t.id).sort();
-    ok('drag chutes only on the goofy planes: Air Massimo and T-Pose Harrison', withChute.join(',') === 'massimo,tpose'
-      && PR.listed('dragChute').sort().join(',') === 'massimo,tpose', withChute.join(', '));
+    // ...and the SR-71 (owner, 2026-11-27): 155 kt over the fence with no flaps, a chute on every real landing.
+    ok('drag chutes only on the goofy planes (Air Massimo, T-Pose Harrison) and the SR-71', withChute.join(',') === 'massimo,sr71,tpose'
+      && PR.listed('dragChute').sort().join(',') === 'massimo,sr71,tpose', withChute.join(', '));
     ok('no drag chute on the real military jets: the F-22, the Vanguard and the Nightjar B-2 (nor the F-35B, F/A-18, Osprey)',
       ['f22', 'vanguard', 'nightjar', 'f35b', 'fa18', 'osprey'].every((id) => !PR.profileFor(id).dragChute));
   }
@@ -310,7 +311,7 @@ for (const id of ['f22', 'vanguard', 'nightjar']) {
   const a = land(id, null);
   const b = land(id, 0.5);
   ok(`${id}: no drag chute — pulling it does nothing (the roll is the brakes' alone) and it says why`,
-    !a.crashed && !b.crashed && !b.popped && b.pressed === 'none' && Math.abs(b.roll - a.roll) < 1 && /only Air Massimo and T-Pose Harrison/.test(DC.chuteWords(b.pressed)),
+    !a.crashed && !b.crashed && !b.popped && b.pressed === 'none' && Math.abs(b.roll - a.roll) < 1 && /only Air Massimo, T-Pose Harrison and the SR-71/.test(DC.chuteWords(b.pressed)),
     `${Math.round(a.roll)} m on the brakes, touchdown at ${Math.round(a.tdKt)} kt, stopped at x ${Math.round(a.stop)}`);
 }
 {

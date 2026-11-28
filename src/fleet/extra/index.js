@@ -17,6 +17,9 @@ import { DEFINITIONS as JETS, DRAWS as JETS_DRAW } from './jets.js';
 import { DEFINITIONS as GIANTS, DRAWS as GIANTS_DRAW } from './giants.js';
 // ...and the B-1B Lancer, whose wings move.
 import { DEFINITIONS as LANCER, DRAWS as LANCER_DRAW } from './lancer.js';
+// ...and the SR-71 and the B-52 (aircraft/extra/strategic.js).
+import { DEFINITIONS as SR71, DRAWS as SR71_DRAW } from './sr71.js';
+import { DEFINITIONS as B52, DRAWS as B52_DRAW } from './b52.js';
 
-export const EXTRA_DEFINITIONS = [...FIGHTERS, ...AIRLINERS, ...JETS, ...GIANTS, ...LANCER, ...C17, ...ATTACK];
-export const EXTRA_DRAWS = [...FIGHTERS_DRAW, ...AIRLINERS_DRAW, ...JETS_DRAW, ...GIANTS_DRAW, ...LANCER_DRAW, ...C17_DRAW, ...ATTACK_DRAW];
+export const EXTRA_DEFINITIONS = [...FIGHTERS, ...AIRLINERS, ...JETS, ...GIANTS, ...LANCER, ...C17, ...ATTACK, ...SR71, ...B52];
+export const EXTRA_DRAWS = [...FIGHTERS_DRAW, ...AIRLINERS_DRAW, ...JETS_DRAW, ...GIANTS_DRAW, ...LANCER_DRAW, ...C17_DRAW, ...ATTACK_DRAW, ...SR71_DRAW, ...B52_DRAW];

@@ -79,6 +79,8 @@ const JET = {
   // The A-10C: a Hornet-style pair of MFCDs flanking the up-front keypad
   // under a conventional HUD, a centre stick, two throttles on the left
   // console, grey-green panels; a windscreen in its own heavy arch ahead of the canopy.
+  // SR-71A: the 1960s tandem deck in black, a centre stick, two throttles; the RSO behind is not drawn.
+  sr71: { layout: 'hornet', bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#1d1f22', trim: '#2a2d31', frame: '#25282c' }, glassTint: 0xb4c2cc, title: 'SR-71A' },
   a10: { layout: 'hornet', bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#2f3431', trim: '#3a403c', frame: '#3b403d' }, glassTint: 0xa8c4d6, title: 'A-10C' },
 };
 

@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v81.8';
+const CACHE_VERSION = 'island-flight-v81.9';
 
 const PRECACHE = [
   './',
@@ -774,6 +774,9 @@ const PRECACHE = [
   // ...and the C-17 Globemaster III: its numbers, its model with the cargo ramp, the ramp's key and panel.
   'src/aircraft/extra/c17.js',
   'src/fleet/extra/c17.js',
+  'src/aircraft/extra/strategic.js',
+  'src/fleet/extra/sr71.js',
+  'src/fleet/extra/b52.js',
   'src/features/cargo-ramp.js',
   // ...and the A-10 Thunderbolt II.
   'src/aircraft/extra/attack.js',
