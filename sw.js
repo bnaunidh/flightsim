@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.0';
+const CACHE_VERSION = 'island-flight-v83.1';
 
 const PRECACHE = [
   './',
@@ -738,6 +738,7 @@ const PRECACHE = [
   'src/world/town-dress.js',
   'src/features/photo-studio.js',
   'src/features/studio/studio-ui.js',
+  'src/features/studio/skywrite.js',
   'src/features/studio/studio.js',
   'src/aircraft/real-fit.js',
   'src/aircraft/real-gear.js',

@@ -40,6 +40,7 @@ import { isKey, heldKey } from '../../flight/input.js';
 import * as Prog from '../../game/progression.js';
 import { capturePose, applyPose } from '../../story/save.js';
 import { buildUi } from './studio-ui.js';
+import { Skywriter, cleanText } from './skywrite.js';
 
 const D2R = Math.PI / 180;
 const R2D = 180 / Math.PI;
@@ -61,6 +62,7 @@ const S = {
   saved: null, ui: null, panelHidden: false, letterbox: false, lastShot: null,
   trailer: { keys: [], seconds: 12, playing: false, t: 0, curve: null, lookCurve: null, ended: false, hideUi: true },
   listeners: [],
+  writer: null,
 };
 
 const _v = new THREE.Vector3();
@@ -455,6 +457,54 @@ function tickCamera(dt, sim) {
   applyCamera();
 }
 
+/* ----------------------------------------------------------- skywriting -- */
+
+/** Fast jets that look right in formation, first is the default. */
+export const SKY_PLANES = ['f22', 'speedster', 'f35b', 'fa18', 'vanguard', 'nightjar', 'sr71', 'skylark'];
+export const SKY_DEFAULT = 'HAPPY BIRTHDAY ARKEON!';
+
+/**
+ * A formation writes `text` in smoke dots, centred in front of the camera and
+ * facing it (./skywrite.js). Runs the world (the writing is flown). Replaces
+ * a run that is still on.
+ */
+export function skywrite(text = SKY_DEFAULT, o = {}) {
+  const sim = S.sim;
+  if (!S.on || !sim) return null;
+  clearSkywriting();
+  const clean = cleanText(text);
+  if (!clean) return null;
+  const typeId = getAircraft(o.typeId || SKY_PLANES[0]) && !isHiddenAircraft(o.typeId || SKY_PLANES[0]) ? o.typeId || SKY_PLANES[0] : SKY_PLANES[0];
+  const sel = S.sel;
+  S.writer = new Skywriter({
+    scene: sim.scene, camera: sim.camera, text: clean, typeId, livery: o.livery || 'house', distance: o.distance || null,
+    spawn: (id, opts) => spawn(id, opts), remove: (id) => remove(id),
+  });
+  S.sel = sel === 'own' || prop(sel) ? sel : 'own';
+  if (S.frozen) setFrozen(false);
+  S.ui && S.ui.sync();
+  return S.writer;
+}
+
+/** Take the writing (and any of its aeroplanes still flying) away. */
+export function clearSkywriting() {
+  if (!S.writer) return false;
+  S.writer.dispose();
+  S.writer = null;
+  S.ui && S.ui.sync();
+  return true;
+}
+
+/** Turn the camera to the middle of the words. */
+export function lookAtSkywriting() {
+  if (!S.writer || !S.writer.centre) return false;
+  if (S.cam.mode === 'orbit') setCamMode('free');
+  S.cam.follow = false;
+  aim(S.cam.pos.clone(), S.writer.centre);
+  applyCamera();
+  return true;
+}
+
 /* -------------------------------------------------------------- trailer -- */
 
 function aimPoint() {
@@ -695,6 +745,11 @@ function frame(sim, dt, rest) {
     }
   } else if (sim.input && sim.input.endFrame) sim.input.endFrame();
   tickProps(gameDt);
+  if (S.writer) {
+    const was = S.writer.done;
+    S.writer.update(gameDt, sim.camera, sim.renderer);
+    if (S.ui && (gameDt > 0 && (Math.floor(S.writer.t * 2) !== Math.floor((S.writer.t - gameDt) * 2) || was !== S.writer.done))) S.ui.syncSky && S.ui.syncSky();
+  }
   declutter(sim);
   if (!S.trailer.playing) tickCamera(real, sim);
   else applyCamera();
@@ -894,6 +949,10 @@ export function close(sim = S.sim) {
   S.trailer.playing = false;
   for (const off of S.listeners.splice(0)) off();
   S.keys.clear();
+  if (S.writer) {
+    S.writer.puffs.dispose();
+    S.writer = null;
+  }
   for (const p of S.props.splice(0)) disposeModel(p.model);
   S.sel = 'own';
   document.documentElement.classList.remove('pst-on');
@@ -942,6 +1001,7 @@ export const api = {
   open, close, isOpen, spawn, remove, prop, edit, bringToCamera, target, setCamMode, snap, setFov,
   addKey, removeKey, gotoKey, play, stop, setFrozen, setScale, stepFrame, setHour, setSky,
   setPanelHidden, setLetterbox, shot, roster, search, paintsFor, pointerLayer, applyCamera, aim,
+  skywrite, clearSkywriting, lookAtSkywriting,
   select(id) {
     S.sel = id === 'own' || prop(id) ? id : 'own';
     if (S.cam.mode === 'orbit') orbitFromCamera();
@@ -952,6 +1012,7 @@ export const api = {
   get props() { return S.props; },
   get cam() { return S.cam; },
   get trailer() { return S.trailer; },
+  get writer() { return S.writer; },
 };
 
 if (typeof window !== 'undefined') window.__studio = api;

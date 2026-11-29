@@ -9,7 +9,7 @@
  */
 
 import { keyName } from '../../flight/input.js';
-import { SNAPS, SNAP_LABELS, SKIES, MAX_KEYS } from './studio.js';
+import { SNAPS, SNAP_LABELS, SKIES, MAX_KEYS, SKY_PLANES, SKY_DEFAULT } from './studio.js';
 
 const CSS = `
 html.pst-on body > :not(#view):not(.pst-root) { visibility: hidden !important; pointer-events: none !important; }
@@ -39,7 +39,7 @@ html.pst-on body > :not(#view):not(.pst-root) { visibility: hidden !important; p
 .pst-root label.pst-sl { display: grid; grid-template-columns: 74px 1fr 52px; gap: 6px; align-items: center; margin: 3px 0; color: #b9c8da; }
 .pst-root label.pst-sl b { font-weight: 500; text-align: right; color: #e4ecf6; font-variant-numeric: tabular-nums; }
 .pst-root input[type=range] { width: 100%; min-height: 28px; accent-color: #58c6ff; }
-.pst-root input[type=search], .pst-root select { width: 100%; min-height: 32px; box-sizing: border-box; border-radius: 8px; border: 1px solid rgba(160,195,240,0.2);
+.pst-root input[type=search], .pst-root input[type=text], .pst-root select { width: 100%; min-height: 32px; box-sizing: border-box; border-radius: 8px; border: 1px solid rgba(160,195,240,0.2);
   background: rgba(0,0,0,0.35); color: inherit; font: inherit; padding: 0 8px; }
 .pst-list { display: flex; flex-direction: column; gap: 3px; max-height: 150px; overflow-y: auto; }
 .pst-item { display: flex; gap: 4px; align-items: center; }
@@ -134,6 +134,12 @@ export function buildUi(api, sim) {
             <div class="pst-row"><button data-at="air">In the air ahead</button><button data-at="ground">On the ground ahead</button><button data-at="beside">Beside my plane</button></div>
           </div>
         </div>
+        <div class="pst-sec"><h3>Skywriting</h3>
+          <input type="text" data-sw-text value="${esc(SKY_DEFAULT)}" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Words to write in the sky">
+          <div class="pst-row"><select data-sw-plane aria-label="Aeroplanes that write">${SKY_PLANES.map((id) => api.roster().find((a) => a.id === id)).filter(Boolean).map((a) => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('')}</select></div>
+          <div class="pst-row"><button data-a="sw" class="is-primary">Write it in the sky</button><button data-a="swlook">Look at it</button><button data-a="swclear">Clear</button></div>
+          <p class="pst-note" data-sw-note>Two formations of seven fly past in front of the camera and puff the words in smoke, a line each. Letters, numbers and ! ? . , ' - &amp; + and &lt;3 for a heart.</p>
+        </div>
         <div class="pst-sec"><h3>Shot</h3>
           <div class="pst-row"><button data-a="shot" class="is-primary">Save picture</button><button data-a="lb">Letterbox</button></div>
           <p class="pst-note" data-shot-note>A PNG of the picture at the screen's own resolution.</p>
@@ -220,6 +226,21 @@ export function buildUi(api, sim) {
     $('[data-a="stop"]').disabled = !tr.playing;
     setS('secs', tr.seconds); setV('secs', `${tr.seconds} s`);
     $('[data-a="lb"]').classList.toggle('is-on', S.letterbox);
+    syncSky();
+  }
+
+  function syncSky() {
+    const w = S.writer;
+    const note = $('[data-sw-note]');
+    $('[data-a="swlook"]').disabled = !w;
+    $('[data-a="swclear"]').disabled = !w;
+    if (!note || !w) return;
+    const pct = Math.round(w.progress() * 100);
+    note.textContent = w.done
+      ? `Written: "${w.text}", ${w.puffCount} puffs. They drift and thin away after about four minutes; Clear takes them now.`
+      : S.frozen
+        ? `Writing "${w.text}" (${pct}%), paused: the world is frozen. Run the world to carry on.`
+        : `Writing "${w.text}"… ${pct}%`;
   }
 
   root.addEventListener('input', (e) => {
@@ -271,6 +292,11 @@ export function buildUi(api, sim) {
     else if (d.a === 'key') api.addKey();
     else if (d.unkey) api.removeKey(Number(d.unkey));
     else if (d.goto) api.gotoKey(Number(d.goto));
+    else if (d.a === 'sw') {
+      const w = api.skywrite($('[data-sw-text]').value || SKY_DEFAULT, { typeId: $('[data-sw-plane]').value });
+      if (!w) $('[data-sw-note]').textContent = 'Nothing to write: type some letters first.';
+    } else if (d.a === 'swlook') api.lookAtSkywriting();
+    else if (d.a === 'swclear') api.clearSkywriting();
     else if (d.a === 'play') api.play();
     else if (d.a === 'stop') api.stop();
     if (S.on) sync();
@@ -308,6 +334,7 @@ export function buildUi(api, sim) {
   return {
     root,
     sync,
+    syncSky,
     setHidden(on) {
       root.classList.toggle('is-hidden', !!on);
     },
