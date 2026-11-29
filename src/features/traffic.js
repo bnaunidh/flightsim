@@ -4602,8 +4602,8 @@ registerExtension({
     }
     towerWatch(sim);
     priorityTalk(sim);
-    // Name tags: in Dev mode, unless its button has said otherwise.
-    T.tagsNow = T.tags === null ? T.devNow : T.tags;
+    // Name tags: off unless the button turns them on (2026-11-28: off by default, Dev mode too).
+    T.tagsNow = T.tags === null ? false : T.tags;
     const cam = sim.camera ? sim.camera.position : V1.set(0, 0, 0);
     for (const c of T.list) {
       drawCraft(sim, c, dt, cam);

@@ -574,6 +574,8 @@ class Game {
        * map with the boat's objective on the HUD.
        */
       startMission: (id) => this.startAnyMission(id),
+      // The World Map's stand-in card waits on this (ui/menus.js buildMaps).
+      featuresReady: () => this.featuresReady,
       startFree: async (opts) => {
         if (this.waitingMap) await this.featuresReady;
         // A new pilot's first flight is in clear skies (owner decision 2, Clear Air): the random sky can be a storm.
@@ -770,7 +772,8 @@ class Game {
     this.menus.syncSettings(this.settings);
     this.menus.syncProgress(this.progress);
     this.menus.syncSound(this.settings.muted);
-    this.menus.syncMap(this.settings.map || 'kestrel');
+    // A remembered World Map says so from the first frame, not only once the features are in (world-preview.js).
+    this.menus.syncMap(this.waitingMap || this.settings.map || 'kestrel');
     /*
      * The aeroplane you picked and the Free Flight screen as you left it, again
      * after a reload (owner: "remember ur plane and map"). The aeroplane only
@@ -3993,11 +3996,43 @@ class Game {
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden && this.state === 'menu') reg.update().catch(() => {});
     });
+    /*
+     * The owner, 2026-11-28: "it saves cuz of the offline thing, can we make
+     * sure it updates when on wifi". An installed iPad app is hardly ever
+     * opened fresh, so it also asks every ten minutes while online, and the
+     * moment the connection comes back; the update then switches in by itself
+     * on the menu (maybeAutoUpdate), never in a flight.
+     */
+    const ask = () => {
+      if (navigator.onLine !== false && !document.hidden) reg.update().catch(() => {});
+    };
+    window.addEventListener('online', ask);
+    setInterval(ask, 10 * 60 * 1000);
+  }
+
+  /**
+   * On the menu, online, with a new version downloaded and waiting: switch to
+   * it (the worker takes over, 'controllerchange' reloads the menu onto it and
+   * noteUpdated says "Updated to the latest version"). In a flight it waits for
+   * the menu. Offline it waits too: the copy you have keeps working.
+   */
+  maybeAutoUpdate() {
+    if (this._autoUpdating || this.state !== 'menu') return;
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+    const w = this.updateWaiting && this.updateWaiting.waiting;
+    if (!w || !navigator.serviceWorker.controller) return;
+    this._autoUpdating = true;
+    window.__leavingOnPurpose = true;
+    try { sessionStorage.setItem('ifs-updated', '1'); } catch (e) { /* no note, then */ }
+    console.info('[sw] new version downloaded — switching to it on the menu');
+    w.postMessage('skip-waiting');
   }
 
   /** "A new version is ready" on the menu, with Update now (switches and reloads) and Later. Never during a flight. */
   offerUpdate(reg) {
     this.updateWaiting = reg;
+    // Online and on the menu, it simply switches (the owner, 2026-11-28); the bar stays as the offline/edge case.
+    this.maybeAutoUpdate();
     if (this._updateBar || typeof document === 'undefined') return;
     const bar = document.createElement('div');
     bar.className = 'update-ready';
@@ -6574,7 +6609,9 @@ class Game {
     if (!dashing && kts > Math.max(150, 0.8 * SPEC.vne * KTS)) return 'Far too fast — ease the power right off with <kbd>Ctrl</kbd> and level the wings';
     if (kts < (B ? B.tooSlowAir(r.flapStep > 0) : 52)) return 'Too slow! Add power with <kbd>Shift</kbd> and lower the nose with <kbd>W</kbd>';
     if (ac.stalled) return 'Push the nose down with <kbd>W</kbd> and add power';
-    if (ac.airborneTime < 8) return ac.vs < -1.5 ? 'Sinking — ease back on <kbd>S</kbd> and keep the power on' : 'Climbing — keep the nose just above the horizon';
+    // Just off the ground, not an air start (every story chapter and many missions begin at 2,000 ft and up,
+    // where "Climbing — keep the nose just above the horizon" was said to an aeroplane in level cruise).
+    if (ac.airborneTime < 8 && !(ac.agl > 150)) return ac.vs < -1.5 ? 'Sinking — ease back on <kbd>S</kbd> and keep the power on' : 'Climbing — keep the nose just above the horizon';
 
     // On final approach to runway 09.
     const onFinal =
@@ -6621,6 +6658,8 @@ class Game {
         return;
       }
       if (this._updateBar) this.syncUpdateBar();
+      // A downloaded update switches in by itself on the menu when online (maybeAutoUpdate).
+      if (this.updateWaiting && this.state === 'menu') this.maybeAutoUpdate();
       // An update that arrived mid-flight (setupPwa): loaded once you are back on the menu.
       if (this._reloadOnMenu && this.state === 'menu') {
         this._reloadOnMenu = false;

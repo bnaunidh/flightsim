@@ -6,6 +6,8 @@
 import { migrateLiveries } from './plane-paint.js';
 
 export const WORLD_MAP = 'world-preview';
+/** Its name on the menus before features/world-preview.js has arrived (the same as worldmap/preview.js WORLD_PREVIEW_TITLE). */
+export const WORLD_MAP_TITLE = 'World Map — Preview';
 const SETTINGS_KEY = 'islandsim.settings.v1';
 const PROGRESS_KEY = 'islandsim.progress.v1';
 

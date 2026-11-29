@@ -105,22 +105,41 @@ export async function check(sim, r, say) {
     menus.show('main');
     r.ok('story: a STORY card first on every game\'s front page', Object.values(firsts).every((a) => a === 'story'), JSON.stringify(firsts));
     const card = menus.screens.main.querySelector('[data-act="story"]');
-    r.ok('story: the card says what it is, with the kittiwake mark and a NEW ribbon before the first play', !!card && /Signal Zero/.test(card.textContent) && /Chapter 1/.test(card.textContent) && !!card.querySelector('.sz-mark') && !!card.querySelector('.sz-new'), card && card.textContent.replace(/\s+/g, ' ').trim());
+    // "Chapter 1 is out now" became "Chapters 1–6 are out now" when the card started counting them (7a47195a):
+    // the 48/1 this suite showed on that base.
+    r.ok('story: the card says what it is, with the kittiwake mark and a NEW ribbon before the first play', !!card && /Signal Zero/.test(card.textContent) && /Chapters? 1\b/.test(card.textContent) && !!card.querySelector('.sz-mark') && !!card.querySelector('.sz-new'), card && card.textContent.replace(/\s+/g, ' ').trim());
     card.click();
     r.ok('story: the card opens the Story screen', menus.current === 'story');
     const hub = menus.screens.story.querySelector('[data-hub]');
     r.ok('story: no save → Start the story, Chapters and Extras; no Continue', !!hub && !hub.querySelector('[data-story="continue"]') && !!hub.querySelector('[data-story="new"]') && !!hub.querySelector('[data-story="chapters"]'));
+    // The hub is "Cinematic" (mockup A, the owner's pick 2026-11-28): a poster for the chapter you are on, "Your
+    // story", a strip of tiles (the shipped chapters, 7-13 folded into one Coming soon) and small buttons.
+    {
+      const ChsH = await import('../../src/story/chapters.js');
+      const poster = hub.querySelector('.szh-now');
+      const cta = hub.querySelector('.szh-cta');
+      const tilesH = [...hub.querySelectorAll('[data-hub-tile]')];
+      const shippedH = ChsH.CHAPTERS.filter((c) => ChsH.chapterOffered(c)).length;
+      r.ok('story hub: a new player\'s poster is chapter 1 over its own still, with Start the story', !!poster && /The Glint/.test(poster.textContent) && /assets\/loading\/condor\.jpg/.test(poster.getAttribute('style') || '') && !!cta && cta.dataset.story === 'new' && /Start the story/.test(cta.textContent));
+      r.ok('story hub: "Your story" — a 13-step track, the medal counts and the Files', hub.querySelectorAll('.szh-track i').length === ChsH.CHAPTERS.length && hub.querySelectorAll('.szh-stats > span').length === 4);
+      r.ok('story hub: a tile per shipped chapter (1 open, the rest locked until reached) and one Coming soon tile for the rest', tilesH.length === shippedH && tilesH[0].getAttribute('aria-disabled') == null && tilesH.slice(1).every((t) => t.getAttribute('aria-disabled') === 'true') && !!hub.querySelector('.szh-tile.is-soon'), `${tilesH.length} tiles of ${shippedH}`);
+      r.ok('story hub: the "out now" line comes from the chapter list', new RegExp(`Chapters 1–${shippedH}`).test((menus.screens.story.querySelector('[data-hub-out]') || {}).textContent || ''));
+      r.ok('story hub: Files, Cast, Achievements and New game at the bottom', hub.querySelectorAll('.szh-foot [data-story="extras"]').length === 2 && !!hub.querySelector('.szh-foot [data-open-ach]') && !!hub.querySelector('.szh-foot [data-story="new"]'));
+      tilesH[0].click();
+      r.ok('story hub: a tile opens that chapter\'s card (the Chapters screen, as before)', menus.current === 'story-chapters' && !!menus.screens['story-chapters'].querySelector('[data-play="ch01-the-glint"]'));
+      menus.show('story');
+    }
     menus.screens.story.querySelector('[data-story="chapters"]').click();
     const tiles = [...menus.screens['story-chapters'].querySelectorAll('[data-tile]')];
-    // A NORMAL PLAYER, no save: chapter 1 open; 2-4 are released (2026-11-27) but wait for chapter 1; 5-13 are locked "???" coming soon.
-    r.ok('story: thirteen chapter tiles — for a new player chapter 1 is open, 2-4 wait their turn, 5-13 are locked "???" coming soon', tiles.length === 13 && !tiles[0].classList.contains('is-locked') && tiles.slice(1, 4).every((t) => t.classList.contains('is-locked')) && tiles.slice(4).every((t) => t.classList.contains('is-locked') && /\?\?\?/.test(t.textContent) && /Coming soon/.test(t.textContent)), `${tiles.length} tiles; locked ${tiles.filter((t) => t.classList.contains('is-locked')).length}`);
+    // A NORMAL PLAYER, no save: chapter 1 open; 2-6 are released (2-4 2026-11-27, 5-6 2026-11-28) but wait their turn; 7-13 are locked "???" coming soon.
+    r.ok('story: thirteen chapter tiles — for a new player chapter 1 is open, 2-6 wait their turn, 7-13 are locked "???" coming soon', tiles.length === 13 && !tiles[0].classList.contains('is-locked') && tiles.slice(1, 6).every((t) => t.classList.contains('is-locked')) && tiles.slice(6).every((t) => t.classList.contains('is-locked') && /\?\?\?/.test(t.textContent) && /Coming soon/.test(t.textContent)), `${tiles.length} tiles; locked ${tiles.filter((t) => t.classList.contains('is-locked')).length}`);
     // THE OWNER (Dev mode on): chapters 2, 3 and 4 are open and playable from the Story screen whatever the save says.
     if (sim.prog) sim.prog.devUnlocked = true;
     menus.show('story');
     menus.screens.story.querySelector('[data-story="chapters"]').click();
     const devTiles = [...menus.screens['story-chapters'].querySelectorAll('[data-tile]')];
     const Chs = await import('../../src/story/chapters.js');
-    r.ok('story (dev): with the workbench open, chapters 1-4 are open tiles and 5-13 stay coming soon; 2-4 are playable regardless of the pointer', devTiles.slice(0, 4).every((t) => !t.classList.contains('is-locked')) && devTiles.slice(4).every((t) => t.classList.contains('is-locked')) && ['ch02-fire-line', 'ch03-range-control', 'ch04-low-water'].every((id) => Chs.chapterPlayable(Chs.chapterById(id))), `open ${devTiles.filter((t) => !t.classList.contains('is-locked')).length}`);
+    r.ok('story (dev): with the workbench open, chapters 1-6 are open tiles and 7-13 stay coming soon; 2-6 are playable regardless of the pointer', devTiles.slice(0, 6).every((t) => !t.classList.contains('is-locked')) && devTiles.slice(6).every((t) => t.classList.contains('is-locked')) && ['ch02-fire-line', 'ch03-range-control', 'ch04-low-water', 'ch05-the-bridge', 'ch06-mayday'].every((id) => Chs.chapterPlayable(Chs.chapterById(id))), `open ${devTiles.filter((t) => !t.classList.contains('is-locked')).length}`);
     devTiles[2].click();
     await tick(60);
     const devCard = menus.screens['story-chapters'].querySelector('[data-chapter-card]');

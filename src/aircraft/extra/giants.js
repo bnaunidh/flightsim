@@ -95,8 +95,16 @@ function belugaFuselage() {
 /**
  * The Dreamlifter: the 747-400's main tube exactly (the table in
  * src/fleet/extra/airliners.js), and its upper deck's flight-deck front,
- * from which the cargo section swells to 8.5 m across and 6.4 m above the
+ * from which the cargo section swells to 7.7 m across and 7.1 m above the
  * centreline, running back over the tail to the swing-tail's end.
+ *
+ * The hold's flanks come down to the 747's lower lobe, widest at y 1.0 and
+ * boxy underneath (nB 3.0), meeting the tube about y -1.3, just above the
+ * wing root. First drawn 8.6 m wide and widest at y 2.7, the bubble's
+ * shadowed underside overhung the lower lobe by a metre from y 0.3 up, and
+ * from a stand the wing, engines and gear looked to hang below the body
+ * with a gap (owner, 2026-11-28: "fix dreamlifter"). The 747's lower lobe,
+ * wing, gear, nose and flight deck are untouched: same numbers as the b747.
  */
 function dreamlifterFuselage() {
   const ell = (z, rx, ry, cy) => st(z, cy + ry, cy - ry, rx, cy);
@@ -132,12 +140,12 @@ function dreamlifterFuselage() {
     st(-26.6, 4.66, 1.0, 2.21, 3.0, 2.2, 1.9),
     st(-25.4, 4.82, 1.0, 2.22, 2.95, 2.1, 2),
     st(-24.4, 4.9, 0.95, 2.3, 2.93, 2.1, 2),
-    st(-21.8, 5.55, 0.55, 2.85, 2.95, 2.1, 2.0),
-    st(-18.0, 6.35, -0.15, 3.6, 2.9, 2.15, 2.0),
-    st(-13.0, 6.9, -0.7, 4.12, 2.78, 2.2, 2.0),
-    st(-7.5, 7.08, -0.95, 4.28, 2.7, 2.2, 2.0),
-    st(17.0, 7.08, -0.95, 4.28, 2.7, 2.2, 2.0),
-    st(23.5, 6.85, 0.1, 3.95, 3.1),
+    st(-21.8, 5.55, 0.3, 3.05, 2.4, 2.1, 2.2),
+    st(-18.0, 6.35, -1.0, 3.6, 1.6, 2.15, 2.6),
+    st(-13.0, 6.9, -1.7, 3.8, 1.15, 2.3, 2.9),
+    st(-7.5, 7.08, -1.9, 3.85, 1.0, 2.4, 3.0),
+    st(17.0, 7.08, -1.9, 3.85, 1.0, 2.4, 3.0),
+    st(23.5, 6.85, 0.0, 3.85, 2.6, 2.1, 2.3),
     st(29.5, 6.3, 1.7, 3.05, 3.65),
     st(34.8, 5.4, 2.85, 1.95, 3.95),
     st(38.6, 4.45, 3.45, 0.95, 3.9),

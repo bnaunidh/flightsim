@@ -15,6 +15,7 @@
  *   - one driving through the player's aeroplane, or touching it
  *   - a wing tip through a hangar, the fire station, the terminal
  *   - one below the ground in the air, or at a position that is not a number
+ *   - one on its route (circuit, tour, hold, diversion) under ROUTE_CLEAR (30 m) over the ground
  *   - a deadlock that had to be broken (counted by the extension itself)
  *   - one stuck on the ground in the middle of moving for five minutes
  *   - the extension switched off because a hook threw
@@ -123,6 +124,7 @@ for (const quality of QUALITIES) for (const map of MAPS) {
     ok(`${tag}: no wing through a building`, s.tips === 0, s.tipsFirst || '');
     ok(`${tag}: no deadlock had to be broken`, s.deadlocks === 0, `${s.deadlocks}`);
     ok(`${tag}: nothing below the ground or lost`, s.under === 0 && s.nan === 0, `${s.under} under, ${s.nan} NaN`);
+    ok(`${tag}: on its route, every one at least ${H.ROUTE_CLEAR} m over the ground`, s.low === 0, s.lowFirst || 'none low');
     ok(`${tag}: nobody jumps further in a frame than it can fly`, s.jumps === 0, `${s.jumps}: ${s.jumpFirst}`);
     ok(`${tag}: nobody stuck mid-taxi for five minutes`, s.stillest < 300, `${s.stillest} s: ${s.stillWhy}`);
     // Waiting for a clear way, once you are out of it: never long. (With you

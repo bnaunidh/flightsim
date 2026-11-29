@@ -376,8 +376,8 @@ export async function check(sim, r, say = () => {}) {
     menus.screens.story.querySelector('[data-story="chapters"]').click();
     const tiles = [...menus.screens['story-chapters'].querySelectorAll('[data-tile]')];
     const shippedN = Ch.availableChapters().length;
-    // With the workbench open the dev chapters (2-4) are selectable whatever the pointer says; 5 onward stay coming soon.
-    r.ok('ch3 (dev): chapter select — chapters 1-4 open, the rest locked', tiles.length === 13 && shippedN >= 4 && tiles.slice(0, 4).every((t) => !t.classList.contains('is-locked')) && tiles.slice(4).every((t) => t.classList.contains('is-locked')), `${shippedN} shipped, ${tiles.filter((t) => t.classList.contains('is-locked')).length} locked`);
+    // With the workbench open every shipped chapter (1-6 since 2026-11-28) is selectable whatever the pointer says; 7 onward stay coming soon.
+    r.ok('ch3 (dev): chapter select — chapters 1-6 open, the rest locked', tiles.length === 13 && shippedN >= 6 && tiles.slice(0, 6).every((t) => !t.classList.contains('is-locked')) && tiles.slice(6).every((t) => t.classList.contains('is-locked')), `${shippedN} shipped, ${tiles.filter((t) => t.classList.contains('is-locked')).length} locked`);
     menus.show('story');
     menus.screens.story.querySelector('[data-story="continue"]').click();
     await waitFor(() => menus.current === 'story-briefing', 120);

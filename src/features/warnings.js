@@ -82,6 +82,7 @@ registerActions({
 import { aircraftLookahead, shoalConflict } from '../ui/minimap.js';
 import { platformAt } from '../world/terrain.js';
 import * as R from './warnings-rules.js';
+import { FLASH } from '../render/flash-safety.js';
 
 const FT = 3.28084;
 const FPM = 196.85;
@@ -116,7 +117,8 @@ const W = {
   inhibitWas: false,
   sawPause: false,
   lastMs: 0,
-  fire: { on: false, t: 0, acked: false, ackT: 0, outUntil: -1 },
+  // hold: the caller puts it out (putOutFire), not the handle or the clock; side: -1 the left engine of a pair, +1 the right.
+  fire: { on: false, t: 0, acked: false, ackT: 0, outUntil: -1, hold: false, side: -1, smokeUntil: -1, at: null },
   birdWas: false,
   sayT: -1e9,
   log: [],
@@ -515,12 +517,35 @@ function playDecided(sim, E) {
   }
 }
 
-function startFire() {
+/**
+ * Set the engine alight. `hold` hands the ending to the caller: neither the
+ * handle nor the 25 s clock puts it out, putOutFire() does (a drill with a
+ * checklist of its own, the story's chapter 6). `side` +1 burns the right
+ * engine of a pair; the left one otherwise, as it always has.
+ */
+function startFire(opts = null) {
   const F = W.fire;
   if (F.on) return;
   F.on = true;
   F.t = 0;
   F.acked = false;
+  F.hold = !!(opts && opts.hold);
+  F.side = opts && opts.side > 0 ? 1 : -1;
+  // Where on the airframe, metres in its own frame, when the caller knows the drawn nacelle better than the shape table.
+  F.at = opts && Array.isArray(opts.at) && opts.at.length === 3 && opts.at.every(Number.isFinite) ? opts.at.slice() : null;
+}
+
+/** Out: FIRE OUT for five seconds and a thinning smoke trail for `smoke` seconds. `rough` leaves the engine running rough. */
+function putOutFire(sim, { smoke = 5, rough = false } = {}) {
+  const F = W.fire;
+  if (!F.on) return false;
+  F.on = false;
+  F.hold = false;
+  F.outUntil = W.E.t + 5;
+  F.smokeUntil = W.E.t + Math.max(0, smoke);
+  const ac = sim && sim.aircraft;
+  if (rough && ac && ac.engineOn && ac.failures && !ac.failures.roughEngine && typeof sim.toggleFailure === 'function') sim.toggleFailure('roughEngine');
+  return true;
 }
 
 /** The fire handle: the bottle goes off a moment after you pull it. */
@@ -532,6 +557,7 @@ function tickFire(sim, dt, flying) {
     return;
   }
   F.t += dt;
+  if (F.hold) return;
   // Nobody pulled it? It goes off by itself after 25 s. A bell ringing for
   // ever because a child did not know which key to press is not a lesson.
   // How fast it spreads (the pause card's dial, features/atc-disasters.js): how long before it burns itself out.
@@ -560,12 +586,48 @@ function tickFire(sim, dt, flying) {
  * a smoke trail streaming behind you, which is also how a ten-year-old knows
  * the handle worked — the flame stops, the smoke thins, and it is over.
  *
- * One Points object of 72 puffs, one draw call, drawn only while there is
- * smoke. Each puff is left where it was made, so the aeroplane flying on is
- * what draws the trail out. Sizes are per puff, through one line injected
- * into three's own points shader. Nothing is allocated per frame.
+ * One Points object of up to 240 puffs, one draw call, drawn only while
+ * there is smoke. Each puff is left where it was made, so the aeroplane
+ * flying on is what draws the trail out. Sizes are per puff, through one line
+ * injected into three's own points shader. Nothing is allocated per frame.
+ *
+ * Reduce flashing (render/flash-safety.js): a trail of separate puffs, left
+ * behind at 73 m/s and made 26 a second, is a row of dark blobs 2.8 m apart
+ * sweeping past the chase camera at about the frame rate. Over bright cloud
+ * tops every pixel it crosses beat light-dark-light four times a second, over
+ * a third of the screen (story-ch06's flicker probe, the touch: up to 6% of
+ * the screen and 46% of a WCAG window, depending on what cloud the wall
+ * clock had put under the trail). With the switch on, three times the puffs,
+ * each with a third of the old one's cover (the same smoke, 1 - (1 - a)^(1/3)
+ * each), so the trail is a smooth ribbon and not a strobe; and a flame puff
+ * turns to smoke over its last 0.15 s instead of in one frame, so the
+ * orange-to-grey edge behind the engine stops beating too (it ends where it
+ * did: drawn on further back, the orange came past the chase camera). Puffs
+ * are born nearly on one spot (FX_CALM_JITTER) and fade near the lens
+ * (FX_NEAR). With the switch off, every one of these is as it was.
  */
-const FX_N = 72;
+const FX_N = 240;
+/** Reduce flashing: puffs made for every one there would be, and alpha shared between them. */
+const FX_CALM = 3;
+/**
+ * Reduce flashing: how much of the 0.6 m scatter a puff is born with. Each
+ * new flame puff dropped at random within it covered the nozzle differently
+ * from the last, frame after frame (a quarter of a percent of the screen
+ * beating at the engine); the spread it gains as it drifts (its own random
+ * velocity) is kept, so the trail still billows out behind.
+ */
+const FX_CALM_JITTER = 0.2;
+/**
+ * Reduce flashing: puffs nearer the camera than this fade away, gone at the
+ * first number (metres). The chase camera sits about 38 m behind the
+ * aeroplane, so the trail it flies through streams past the lens at 15-25 m,
+ * each puff a hand's width of the screen and gone in a few frames: the
+ * bottom corner of the picture beat with them however many there were. The
+ * fire at the engine and the trail beside the aeroplane are untouched.
+ */
+const FX_NEAR = [12, 30];
+/** Reduce flashing: how old a flame puff is when it starts to turn to smoke (all smoke at 0.25 s, as without the switch). */
+const FLAME_TURN = 0.1;
 const FX = {
   pts: null,
   pos: null,
@@ -579,6 +641,7 @@ const FX = {
   acc: 0,
   alive: 0,
   v: new THREE.Vector3(),
+  near: { value: new THREE.Vector2(0, 0) },
 };
 
 function puffTexture() {
@@ -612,8 +675,13 @@ function buildFx(group) {
   });
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = sh.vertexShader
-      .replace('uniform float size;', 'uniform float size;\nattribute float aSize;')
-      .replace('gl_PointSize = size;', 'gl_PointSize = size * aSize;');
+      .replace('uniform float size;', 'uniform float size;\nuniform vec2 uNear;\nattribute float aSize;')
+      .replace(
+        'gl_PointSize = size;',
+        // Reduce flashing: puffs this close to the lens (uNear: from, to, metres) fade out (see FX_NEAR).
+        'gl_PointSize = size * aSize;\n#ifdef USE_COLOR_ALPHA\nif (uNear.y > 0.0) vColor.a *= smoothstep(uNear.x, uNear.y, -mvPosition.z);\n#endif'
+      );
+    sh.uniforms.uNear = FX.near;
   };
   const pts = new THREE.Points(geo, mat);
   pts.name = 'engine-fire-smoke';
@@ -637,11 +705,13 @@ function clearFx() {
   if (FX.pts) FX.pts.visible = false;
 }
 
-/** Where the burning engine is, in the world: the left one of a pair. */
+/** Where the burning engine is, in the world: the left one of a pair (the right with `side` +1). */
 function enginePoint(ac, out) {
+  const at = W.fire.at;
+  if (at) return out.set(at[0], at[1], at[2]).applyQuaternion(ac.quat).add(ac.pos);
   const pw = (TYPE && TYPE.shape && TYPE.shape.power) || {};
   const twin = (pw.count || 1) >= 2;
-  const x = twin ? -Math.abs(pw.x || 2.5) : 0;
+  const x = twin ? (W.fire.side > 0 ? 1 : -1) * Math.abs(pw.x || 2.5) : 0;
   const y = Number.isFinite(pw.y) ? pw.y : 0;
   // A propeller's z is the disc; the fire is in the cowling just behind it.
   const z = (Number.isFinite(pw.z) ? pw.z : 0) + (pw.kind === 'jet' ? (pw.length || 1) * 0.5 : 0.9);
@@ -654,20 +724,24 @@ function tickFx(sim, dt, flying) {
   const ac = sim.aircraft;
   const burning = W.fire.on && flying;
   // After the handle: thin smoke for as long as FIRE OUT is shown.
-  const smoke = !burning && flying && W.E.t < W.fire.outUntil;
-  const rate = burning ? 26 : smoke ? 6 : 0;
+  const smoke = !burning && flying && W.E.t < Math.max(W.fire.outUntil, W.fire.smokeUntil);
+  const calm = FLASH.reduce ? FX_CALM : 1;
+  const rate = (burning ? 26 : smoke ? 6 : 0) * calm;
+  if (calm > 1) FX.near.value.set(FX_NEAR[0], FX_NEAR[1]);
+  else FX.near.value.set(0, 0);
   if (rate > 0 && ac && ac.pos && ac.quat) {
     FX.acc += dt * rate;
     if (FX.acc >= 1) enginePoint(ac, FX.v);
     const vel = ac.vel;
+    const jit = calm > 1 ? FX_CALM_JITTER : 1;
     while (FX.acc >= 1) {
       FX.acc -= 1;
       const i = FX.next;
       FX.next = (FX.next + 1) % FX_N;
       const j = FX.acc / rate; // spread the puffs over the frame
-      FX.pos[i * 3] = FX.v.x - (vel ? vel.x * j : 0) + (Math.random() - 0.5) * 0.6;
-      FX.pos[i * 3 + 1] = FX.v.y - (vel ? vel.y * j : 0) + (Math.random() - 0.5) * 0.6;
-      FX.pos[i * 3 + 2] = FX.v.z - (vel ? vel.z * j : 0) + (Math.random() - 0.5) * 0.6;
+      FX.pos[i * 3] = FX.v.x - (vel ? vel.x * j : 0) + (Math.random() - 0.5) * 0.6 * jit;
+      FX.pos[i * 3 + 1] = FX.v.y - (vel ? vel.y * j : 0) + (Math.random() - 0.5) * 0.6 * jit;
+      FX.pos[i * 3 + 2] = FX.v.z - (vel ? vel.z * j : 0) + (Math.random() - 0.5) * 0.6 * jit;
       // A little of the aeroplane's speed, a little of its own, and it rises.
       FX.vel[i * 3] = (vel ? vel.x * 0.12 : 0) + (Math.random() - 0.5) * 2;
       FX.vel[i * 3 + 1] = (vel ? vel.y * 0.12 : 0) + 1.2 + Math.random();
@@ -701,7 +775,7 @@ function tickFx(sim, dt, flying) {
     FX.vel[p] *= damp;
     FX.vel[p + 2] *= damp;
     const f = a / L;
-    if (FX.flame[i] && a < 0.25) {
+    if (FX.flame[i] && a < (calm > 1 ? FLAME_TURN : 0.25)) {
       // Flame: yellow at the engine, orange a moment later.
       const k = a / 0.25;
       FX.col[c] = 1;
@@ -717,9 +791,25 @@ function tickFx(sim, dt, flying) {
       FX.col[c + 2] = g * 0.92;
       FX.col[c + 3] = (FX.flame[i] ? 0.8 : 0.45) * (1 - f) * (1 - f * 0.3);
       FX.size[i] = (FX.flame[i] ? 3.2 : 2) + f * (FX.flame[i] ? 11 : 7);
+      if (calm > 1 && FX.flame[i] && a < 0.25) {
+        // Reduce flashing: the flame turns to smoke over its last 0.15 s, not in one frame.
+        const k = a / 0.25;
+        const t = (a - FLAME_TURN) / (0.25 - FLAME_TURN);
+        const w = 1 - t * t * (3 - 2 * t);
+        FX.col[c] += (1 - FX.col[c]) * w;
+        FX.col[c + 1] += (0.75 - k * 0.45 - FX.col[c + 1]) * w;
+        FX.col[c + 2] += (0.2 - k * 0.15 - FX.col[c + 2]) * w;
+        FX.col[c + 3] += (0.95 - FX.col[c + 3]) * w;
+        FX.size[i] += (1.6 + k * 1.6 - FX.size[i]) * w;
+      }
     }
   }
   FX.alive = alive;
+  if (calm > 1) {
+    // The same cover from `calm` overlapping puffs as from one: 1 - (1 - a)^(1/calm).
+    const e = 1 / calm;
+    for (let i = 0; i < FX_N; i++) if (FX.life[i] > 0) FX.col[i * 4 + 3] = 1 - Math.pow(1 - FX.col[i * 4 + 3], e);
+  }
   // Not from inside the cockpit: a nose fire's smoke is a grey wall there.
   const show = alive > 0 && !(sim.rig && sim.rig.mode === 'cockpit');
   if (FX.pts.visible !== show) FX.pts.visible = show;
@@ -1261,6 +1351,10 @@ function resetAll(sim) {
   R.resetEngine(W.E);
   W.fire.on = false;
   W.fire.outUntil = -1;
+  W.fire.hold = false;
+  W.fire.side = -1;
+  W.fire.smokeUntil = -1;
+  W.fire.at = null;
   W.birdWas = false;
   W.terrainS = Infinity;
   W.shoalS = Infinity;
@@ -1395,7 +1489,12 @@ registerExtension({
       showing: () => !!(W.ui && W.ui.panel && !W.ui.panel.hidden),
       acknowledge: () => acknowledge(),
       trafficLevel: (e) => R.tcasLevelOf(W.tcasOut, e),
-      startFire: () => startFire(),
+      startFire: (o) => startFire(o),
+      putOutFire: (o) => putOutFire(sim, o),
+      /** Has the fire handle been pulled (R, or a tap on the light) since this fire started? */
+      get fireHandle() {
+        return !!(W.fire.on && W.fire.acked);
+      },
       get terrainAheadS() {
         return W.terrainS;
       },

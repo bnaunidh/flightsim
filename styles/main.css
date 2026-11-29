@@ -1320,6 +1320,12 @@ button.primary.big { width: 100%; padding: 14px; font-size: 16px; margin-top: 10
   transition: border-color 0.2s ease, transform 0.2s ease;
 }
 .map-card.is-current { border-color: var(--accent); }
+/* The World Map's stand-in until features/world-preview.js brings the real card (ui/menus.js buildMaps). */
+.wp-stub { position: relative; border-color: var(--accent); }
+.wp-stub-art { position: relative; height: 140px; border-radius: 10px; background: linear-gradient(160deg, #1f5f8f, #2f86b8 55%, #3d9a6a); }
+.wp-stub-badge { position: absolute; top: 10px; left: 10px; font: 700 11px/1 var(--font, system-ui), sans-serif; letter-spacing: 0.08em;
+  padding: 5px 8px; border-radius: 6px; background: #ffd166; color: #23180a; }
+.wp-stub[hidden] { display: none; }
 .map-card:hover { transform: translateY(-2px); }
 .map-art { display: flex; justify-content: center; }
 .map-thumb {
@@ -5919,7 +5925,7 @@ html.hud-photo :is(.fun-chip, .fun-side, .hsk-panel, .hsk-seeker, .hsk-lock, .hs
 [data-screen="pause"] .pause-actions .primary { grid-column: 1 / -1; min-height: 60px; font: 700 26px/1 var(--mono); text-transform: uppercase; }
 [data-screen="pause"] button { min-height: 48px; font-size: 15px; }
 [data-screen="pause"] .pause-actions button:not(.primary), .pause-switch { justify-content: flex-start; padding: 8px 12px; }
-.pause-actions button:where(:not(.primary)), .pause-switch, .pause-more, .pause-item > button {
+.pause-actions button:where(:not(.primary)), .pause-switch, .pause-more, .pause-item > button, .sz-pause .sz-pbtns button {
   background: rgba(255, 255, 255, 0.08); border: 1px solid transparent; border-radius: var(--r-0); color: var(--text); }
 .pause-switch { display: flex; align-items: center; width: 100%; margin-top: 8px; font-weight: 600; cursor: pointer; }
 .pause-switch.is-on { color: var(--game-accent); }
@@ -6043,9 +6049,9 @@ html.is-touch-device .cc-foot::before { content: 'Tap to close'; font-size: 14px
 .board-mini + .board-mini { border-left-color: rgba(160, 195, 240, 0.12); }
 
 /* Pause buttons: the old soft glass buttons. */
-.pause-actions button:where(:not(.primary)), .pause-switch, .pause-more, .pause-item > button, .pause-tab, .pause-sheet-head .ghost {
+.pause-actions button:where(:not(.primary)), .pause-switch, .pause-more, .pause-item > button, .pause-tab, .pause-sheet-head .ghost, .sz-pause .sz-pbtns button {
   background: rgba(255, 255, 255, 0.07); border: 1px solid var(--panel-line); border-radius: var(--r-1); }
-.pause-actions button:where(:not(.primary)):hover, .pause-switch:hover, .pause-more:hover, .pause-item > button:hover {
+.pause-actions button:where(:not(.primary)):hover, .pause-switch:hover, .pause-more:hover, .pause-item > button:hover, .sz-pause .sz-pbtns button:hover {
   background: rgba(88, 198, 255, 0.16); border-color: rgba(88, 198, 255, 0.5); }
 .pause-tab.is-on { background: var(--game-accent); color: var(--on-accent, #05101c); border-color: transparent; }
 .pause-mission { border-bottom-color: var(--glass-line); }

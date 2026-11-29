@@ -371,17 +371,37 @@ export async function check(sim, r, say) {
       s = st();
       ok('out of the town\'s reach: a rescue helicopter, no road vehicles', how === 'remote' && !!s.heli && s.units.length === 0, how);
       let low = 0;
+      // Under its rotor (the highest ground 14 m round it), and on the way in: 60 m over the ground until it
+      // is near the scene (the red helicopter in the hillside, v81.9: it flew 24-70 m over the point under it).
+      const rotorGround = (h) => Math.max(...[[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].map(([dx, dz]) => Math.max(0, T.heightAt(h.x + dx, h.z + dz))));
+      let worstRotor = Infinity;
+      let worstWay = Infinity;
+      let wayAt = '';
+      const watch = (h, leaving) => {
+        const clr = h.y - rotorGround(h);
+        if (clr < worstRotor) worstRotor = clr;
+        if (clr < 18) low++;
+        const dScene = Math.hypot(h.x - hill.x, h.z - hill.z);
+        if (dScene > 700 && clr < worstWay) {
+          worstWay = clr;
+          wayAt = `${clr.toFixed(0)} m over the ground ${dScene.toFixed(0)} m from the scene${leaving ? ' (leaving)' : ''}`;
+        }
+      };
       for (let t = 0; t < 50 && !st().heli.here; t += 0.1) {
         sim.cityEmergency.tick(0.1);
-        const h = st().heli;
-        if (h.y < Math.max(0, T.heightAt(h.x, h.z)) + 18) low++;
+        watch(st().heli, false);
       }
       s = st();
       const hd = Math.hypot(s.heli.x - hill.x, s.heli.z - hill.z);
       ok('...overhead inside 45 s, off to one side, never under 18 m', s.heli.here && s.t <= 45 && low === 0 && hd > 10 && hd < 60, `${s.t.toFixed(0)} s, ${hd.toFixed(0)} m off, ${low} low samples`);
       ok('...a real helicopter model, and the words', s.heli.model && s.said.some((w) => /Rescue helicopter overhead/.test(w)));
-      for (let t = 0; t < 70 && !st().heli.gone; t += 0.1) sim.cityEmergency.tick(0.1);
+      for (let t = 0; t < 70 && !st().heli.gone; t += 0.1) {
+        sim.cityEmergency.tick(0.1);
+        if (!st().heli.gone) watch(st().heli, true);
+      }
       ok('...which leaves again with everyone aboard', st().heli.gone && st().said.some((w) => /heading back/.test(w)));
+      ok('...never under 20 m over the ground under its rotor, coming or going', worstRotor >= 20, `least ${worstRotor.toFixed(1)} m`);
+      ok('...and 60 m over the ground on its way, away from the scene', worstWay >= 60, wayAt || 'never more than 700 m off');
       sim.cityEmergency.clear();
     }
 

@@ -175,6 +175,10 @@ export function applyEvent(store, type, payload = {}) {
       if (style.includes('low-road')) unlock(store, 'story-low-road', out);
       if (payload.chapter === 'ch04-low-water') unlock(store, 'story-low-water', out);
       if (style.includes('short-cut')) unlock(store, 'story-short-cut', out);
+      if (payload.chapter === 'ch05-the-bridge') unlock(store, 'story-red-flag', out);
+      if (style.includes('bridge-run')) unlock(store, 'story-bridge-run', out);
+      if (payload.chapter === 'ch06-mayday') unlock(store, 'story-two-bottles', out);
+      if (style.includes('one-engine-greaser')) unlock(store, 'story-one-engine-greaser', out);
       break;
     }
 

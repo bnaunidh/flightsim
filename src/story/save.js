@@ -45,7 +45,7 @@ export function blank() {
     elapsed: 0,
     pose: null,
     beatState: null,
-    flags: { files: [], secrets: [], seat_ch5: null, skipCinematics: false, knowsFlying: false, firstSeen: 0 },
+    flags: { files: [], secrets: [], seat_ch5: null, skipCinematics: false, knowsFlying: false, firstSeen: 0, paidFiles: [] },
     chapters: {},
     playTime: 0,
     savedAt: 0,
@@ -92,6 +92,8 @@ export function migrate(raw) {
     skipCinematics: f.skipCinematics === true,
     knowsFlying: f.knowsFlying === true,
     firstSeen: Math.max(0, num(f.firstSeen)),
+    // The Kittiwake Files the credits have paid for (story/credits.js), so none pays twice.
+    paidFiles: strList(f.paidFiles),
   };
   out.chapters = {};
   if (isObj(raw.chapters)) {
@@ -104,6 +106,8 @@ export function migrate(raw) {
         score: Math.max(0, Math.min(100, Math.round(num(c.score)))),
         bestTime: Number.isFinite(c.bestTime) && c.bestTime > 0 ? c.bestTime : null,
         style: strList(c.style),
+        // The credits this chapter has paid so far (story/credits.js): a replay pays only a better medal's difference.
+        paid: Math.max(0, Math.round(num(c.paid))),
       };
     }
   }
@@ -316,6 +320,7 @@ export function recordChapter(data, id, { medal = null, score = 0, time = 0, sty
     score: Math.max(prev.score || 0, Math.round(score || 0)),
     bestTime: prev.bestTime === null || (time > 0 && time < prev.bestTime) ? (time > 0 ? time : prev.bestTime) : prev.bestTime,
     style: [...new Set([...(prev.style || []), ...(style || [])])],
+    paid: prev.paid || 0,
   };
   return data.chapters[id];
 }

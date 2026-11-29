@@ -147,6 +147,32 @@ function surface(x, z) {
   return h > 0 ? h : 0;
 }
 
+/** Metres a landing helicopter keeps over the ground between it and its pad (LAND_NEAR from the pad, nothing: it is landing). */
+export const LAND_CLEAR = 25;
+export const LAND_NEAR = 60;
+
+/**
+ * The lowest a helicopter on its way down to a pad at (px, pz) may be at
+ * (x, z): LAND_CLEAR over the highest ground still between it and the pad,
+ * the last LAND_NEAR metres excepted (the pad and its own ground), so the
+ * descent stays over a hill in front of the pad until the hill is passed.
+ */
+export function landClearance(x, z, px, pz) {
+  const dx = px - x;
+  const dz = pz - z;
+  const d = Math.hypot(dx, dz);
+  let top = -Infinity;
+  if (d <= LAND_NEAR) return top;
+  const n = Math.max(2, Math.min(24, Math.ceil(d / 20)));
+  for (let k = 0; k <= n; k++) {
+    const t = k / n;
+    if (d * (1 - t) < LAND_NEAR) break;
+    const g = surface(x + dx * t, z + dz * t);
+    if (g > top) top = g;
+  }
+  return top + LAND_CLEAR;
+}
+
 /** Inside (or within `pad` metres of) either approach corridor box. */
 export function inCorridor(x, z, pad = 0) {
   const rw = AIRPORT && AIRPORT.runway;
@@ -624,12 +650,23 @@ export class HeliFlyer {
       const v = Math.min(this.speed, Math.max(2, d * 0.25));
       this.speed += (v - this.speed) * Math.min(1, dt * 1.5);
       const h = this.heading * D2R;
-      const dyWant = padY - this.pos.y;
-      const vs = Math.max(-4, Math.min(2, dyWant * 0.3 * Math.min(1, 120 / Math.max(1, d))));
+      // Down to the pad, but never into the ground on the way: a pad at the foot of a slope had the
+      // medevac sink through the hill in front of it (the owner, "this helicopter bruh": a red
+      // helicopter inside the mountain by the airfield). It keeps over the highest ground still
+      // between it and the pad until that ground is behind it.
+      const ridge = landClearance(this.pos.x, this.pos.z, L.x, L.z);
+      const target = ridge > padY ? ridge : padY;
+      const dyWant = target - this.pos.y;
+      const vs = Math.max(-4, Math.min(ridge > padY ? 7 : 2, dyWant * (ridge > padY ? 0.8 : 0.3 * Math.min(1, 120 / Math.max(1, d)))));
       this.vel.set(Math.sin(h) * this.speed, vs, -Math.cos(h) * this.speed);
       this.pos.x += this.vel.x * dt;
       this.pos.y += this.vel.y * dt;
       this.pos.z += this.vel.z * dt;
+      const hold = landClearance(this.pos.x, this.pos.z, L.x, L.z);
+      if (this.pos.y < hold) {
+        this.pos.y = hold;
+        if (this.vel.y < 0) this.vel.y = 0;
+      }
       if (this.pos.y < padY) this.pos.y = padY;
       if (d < 3 && Math.abs(this.pos.y - padY) < 0.5) {
         this.mode = 'down';

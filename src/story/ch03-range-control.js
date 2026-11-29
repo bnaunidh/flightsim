@@ -1074,8 +1074,9 @@ function apronScene(api) {
   const p0 = ac.pos.clone();
   const fwd = ac.forward(new THREE.Vector3()).setY(0).normalize();
   const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const from = p0.clone().addScaledVector(fwd, 26).addScaledVector(right, 10).add(new THREE.Vector3(0, 3.2, 0));
-  const to = p0.clone().addScaledVector(fwd, 8).addScaledVector(right, 18).add(new THREE.Vector3(0, 5.5, 0));
+  // A slow arc from off the nose round to the wing: it moved 20 m in 18 s before and read as a still (2026-11-28).
+  const from = p0.clone().addScaledVector(fwd, 34).addScaledVector(right, 6).add(new THREE.Vector3(0, 2.6, 0));
+  const to = p0.clone().addScaledVector(fwd, 5).addScaledVector(right, 22).add(new THREE.Vector3(0, 6.5, 0));
   const look0 = p0.clone().add(new THREE.Vector3(0, 1.8, 0));
   const look1 = p0.clone().addScaledVector(fwd, 2).add(new THREE.Vector3(0, 9, 0)); // up, to the sky where it went
   const tmp = new THREE.Vector3();

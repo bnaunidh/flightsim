@@ -40,6 +40,7 @@ import { clamp } from '../core/noise.js';
 import { kbd, bindingsVersion } from '../flight/input.js';
 import { boatRoute, resetBoatRoute, warmBoatRoute, hideStrayAirfield, restoreStrayAirfield } from '../game/missions-boat.js';
 import { provide } from '../core/late.js';
+import { conditionsWords } from './conditions.js';
 import * as self from './hud-boat.js';
 // main.js startDrive reads this through core/late.js: it arrives with features/index.js (v81.8).
 provide('hud-boat', self);
@@ -763,6 +764,15 @@ export class BoatHud {
       if (lv.wx !== wx) {
         h.weatherText.textContent = wx;
         lv.wx = wx;
+      }
+      // The folded weather card's plain words: hud.update() writes them in the air, but the boat's frame
+      // never reaches it, so on the water it kept the menu's "Midday · clear skies" under a sunset (story ch4).
+      if (h.wxChip) {
+        const words = conditionsWords({ timeLabel: w.timeInfo.label, condLabel: w.cond.label, windKts: Math.round((w.windSpeedKts || 0) / 5) * 5 });
+        if (lv.wxWords !== words) {
+          h.wxChip.textContent = words;
+          lv.wxWords = words;
+        }
       }
     }
   }

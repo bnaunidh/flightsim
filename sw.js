@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v81.9';
+const CACHE_VERSION = 'island-flight-v82.0';
 
 const PRECACHE = [
   './',
@@ -398,8 +398,11 @@ const PRECACHE = [
   'src/story/ch02-fire-line.js',
   'src/story/ch03-range-control.js',
   'src/story/ch04-low-water.js',
+  'src/story/ch05-the-bridge.js',
+  'src/story/ch06-mayday.js',
   'src/story/chapters.js',
   'src/story/cinema.js',
+  'src/story/credits.js',
   'src/story/director.js',
   'src/story/index.js',
   'src/story/lessons.js',

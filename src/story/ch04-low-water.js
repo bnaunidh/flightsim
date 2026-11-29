@@ -762,7 +762,7 @@ export const BANK = {
     {
       id: 'case',
       text: 'Hold E to free the flight case from the cockpit.',
-      hint: 'Stand by the case, look at it, and hold the key until the bar fills.',
+      hint: 'Stand by the case, look at it, and hold E until the bar fills.',
       hintEvery: 15,
       checkpoint: 'Case in hand',
       targetLabel: 'The flight case',

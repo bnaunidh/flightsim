@@ -33,6 +33,8 @@ import * as Save from './save.js';
 import * as Cinema from './cinema.js';
 import { registerBeats, resumeAt, isStoryDef, craftOf } from './beats.js';
 import { RECAPS, FILES } from './script.js';
+import { chapterPayout, filesPayout } from './credits.js';
+import * as Prog from '../game/progression.js';
 
 export const ROLLING_SAVE_SECONDS = 30;
 /** The authoring rule: a checkpoint at least this often (seconds of play). */
@@ -208,7 +210,7 @@ export function newGame(difficulty = 'pilot') {
   const fresh = Save.blank();
   fresh.difficulty = Save.DIFFICULTIES.includes(difficulty) ? difficulty : 'pilot';
   fresh.chapters = keep.chapters;
-  fresh.flags = { ...fresh.flags, files: keep.flags.files, secrets: keep.flags.secrets, skipCinematics: keep.flags.skipCinematics, knowsFlying: keep.flags.knowsFlying, firstSeen: keep.flags.firstSeen || Date.now() };
+  fresh.flags = { ...fresh.flags, files: keep.flags.files, secrets: keep.flags.secrets, skipCinematics: keep.flags.skipCinematics, knowsFlying: keep.flags.knowsFlying, firstSeen: keep.flags.firstSeen || Date.now(), paidFiles: keep.flags.paidFiles || [] };
   fresh.playTime = keep.playTime;
   fresh.chapter = CHAPTERS[0].id;
   D.data = fresh;
@@ -470,7 +472,9 @@ async function finishChapter() {
   verdict.time = round1(D.playT);
   const ch = D.chapter;
   const next = Save.nextChapter(ch.id, CHAPTERS);
+  verdict.paid = payChapter(ch, verdict);
   Save.recordChapter(D.data, ch.id, { medal: verdict.medal, score: verdict.score, time: verdict.time, style: verdict.style });
+  if (verdict.paid) D.data.chapters[ch.id].paid = verdict.paid.paidTotal;
   if (!D.replay) {
     D.data.chapter = next ? next.id : ch.id;
     D.data.beat = null;
@@ -487,13 +491,17 @@ async function finishChapter() {
 
   D.phase = 'cutscene';
   if (D.mod.finale) {
+    Cinema.keepHoldAfter(true);
     try {
       await D.mod.finale(D.api);
     } catch (e) {
       console.warn('[story] the finale threw; going to the debrief', e);
     }
   }
-  if (!D.active) return;
+  if (!D.active) {
+    Cinema.keepHoldAfter(false);
+    return;
+  }
   D.phase = 'debrief';
   sim.state = 'debrief';
   sim.hud.setVisible(false);
@@ -508,6 +516,41 @@ async function finishChapter() {
       replay: () => restartChapter(),
       menu: () => quitToStory(),
     });
+  }
+  // The missions' notice ("+145 credits · 2,300 total"), once the card is up: the HUD places it clear of the card.
+  const paid = verdict.paid;
+  if (paid && paid.credits > 0 && sim.hud && typeof sim.hud.notify === 'function') {
+    sim.hud.notify(`+${Prog.formatCredits(paid.credits)} credits · ${Prog.formatCredits(paid.total)} total`, 'good', 4);
+  }
+}
+
+/**
+ * The credits for a finished chapter (story/credits.js): the medal in full the
+ * first time, the difference for a better one, a tenth for a replay, and 50
+ * for each of its Kittiwake Files not paid for before. Paid into the same
+ * wallet the missions pay into (game/progression.js), and remembered in the
+ * story save so a replay cannot pay twice. Null if there is no wallet.
+ */
+function payChapter(ch, verdict) {
+  const sim = D.sim;
+  const p = sim && (sim.prog || (sim.menus && sim.menus.prog));
+  if (!p || !Number.isFinite(p.credits)) return null;
+  try {
+    const prev = D.data.chapters[ch.id];
+    const pay = chapterPayout(prev ? prev.paid || 0 : 0, verdict.medal, D.data.difficulty);
+    const fileIds = Object.keys(FILES).filter((id) => FILES[id].chapter === ch.id);
+    const paidFiles = D.data.flags.paidFiles || (D.data.flags.paidFiles = []);
+    const files = filesPayout(fileIds, D.data.flags.files, paidFiles);
+    paidFiles.push(...files.ids);
+    const credits = pay.credits + files.credits;
+    p.credits += credits;
+    p.earned = (Number(p.earned) || 0) + credits;
+    Prog.save(p);
+    if (sim.menus && typeof sim.menus.syncProgression === 'function') sim.menus.syncProgression(p);
+    return { credits, medalCredits: pay.credits, why: pay.why, files: files.ids.length, filesCredits: files.credits, paidTotal: pay.paid, total: p.credits };
+  } catch (e) {
+    console.warn('[story] could not pay the chapter', e);
+    return null;
   }
 }
 
@@ -561,6 +604,8 @@ function onBeatFail(f) {
   // The retry is instant, so the screen is small and kind.
   sim.state = 'debrief';
   sim.hud.setVisible(false);
+  // The flight's tips ("To report your intentions: press fn F8…") must not sit under the card, as on the debrief.
+  if (typeof sim.hud.clearTransient === 'function') sim.hud.clearTransient();
   Cinema.hideAll();
   if (D.ui) {
     D.ui.showTracker(false);
@@ -666,12 +711,14 @@ function teardown(why) {
 
 export function onUpdate(sim, dt) {
   Cinema.update(sim, dt);
+  playingClass(D.active && D.phase === 'playing' && !D.ready && sim.state === 'flying');
   if (!D.active) return;
   if (D.phase === 'playing' || D.phase === 'cutscene') D.playT += dt;
   // READY: frozen until the recap and the READY card have cleared.
   if (D.ready) {
     const st = Cinema.cinemaState();
-    if (!st.card && st.queued === 0) {
+    // The cards only: a line queued behind the recap is read after it, with the controls back.
+    if (!st.card && st.cardsQueued === 0) {
       D.ready = null;
       Cinema.holdStill(false);
     }
@@ -688,6 +735,19 @@ export function onUpdate(sim, dt) {
   }
   safe(() => D.mod && D.mod.update && D.mod.update(D.api, dt));
   if (D.ui) D.ui.tickTracker(dt);
+}
+
+/*
+ * html.sz-playing while a chapter is being flown: the chapters' tap buttons
+ * (PHOTO, CALL, the drill's) show only then. Each chapter hid its own from its
+ * step tick, which stops when the beat ends or fails, so chapter 5's CALL sat
+ * on the fail card, over the finale and on the debrief.
+ */
+let wasPlaying = null;
+function playingClass(on) {
+  if (on === wasPlaying || typeof document === 'undefined' || !document.documentElement) return;
+  wasPlaying = on;
+  document.documentElement.classList.toggle('sz-playing', !!on);
 }
 
 function safeToSave(sim) {

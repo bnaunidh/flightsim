@@ -20,16 +20,26 @@
 
 import { GAME_UI } from '../ui/game-ui.js';
 import { MAPS } from '../world/maps.js';
-import { CHAPTERS, STORY_CHAPTER_COUNT, chapterLabel, chapterById, TITLE, chapterOffered, devOn } from './chapters.js';
+import { CHAPTERS, STORY_CHAPTER_COUNT, chapterLabel, chapterById, TITLE, chapterOffered, devOn, loadModule } from './chapters.js';
+
+/** "New: Chapters 1–6 are out now", from the chapters that have shipped (was a fixed "Chapter 1"). */
+function shippedLine() {
+  const n = CHAPTERS.filter((c) => c.available && !c.epilogue).length;
+  return n > 1 ? `New: Chapters 1–${n} are out now` : 'New: Chapter 1 is out now';
+}
 import { CAST, FILES } from './script.js';
 import { portrait } from './portraits.js';
 import * as Save from './save.js';
 import { D, newGame, continueGame, replayChapter, setSkipCinematics, setDifficulty, retryFromCheckpoint, restartChapter, quitToStory } from './director.js';
 import { extLayer } from '../game/extensions.js';
 import { touchWording } from '../ui/touch-words.js';
+import { payNote } from './credits.js';
+import { formatCredits } from '../game/progression.js';
 
 /** A tablet or a phone: no space bar to hold, and the briefing's lines name the pads (ui/touch-words.js). */
 const onTouch = () => typeof document !== 'undefined' && document.documentElement.classList.contains('is-touch-device');
+/** The tracker's lines on a tablet name the pads, not the keys ("take the photo (Space)" on an iPad). */
+const touchText = (t) => (onTouch() ? touchWording(String(t || '')).replace(/<\/?kbd>/g, '') : t);
 const briefCount = (left) => (onTouch() ? `Tap GO · starts on its own in ${left} s` : `Hold SPACE to skip · starts on its own in ${left} s`);
 
 const NEW_RIBBON_DAYS = 7;
@@ -94,10 +104,141 @@ const CSS = /* css */ `
 .sz-rows { list-style: none; padding: 0; margin: 10px 0; }
 .sz-rows li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--panel-line); font-size: 14px; }
 .sz-rows li b { color: #ffd98a; }
+/* The credits the chapter paid (story/credits.js), in the missions' debrief colours. */
+.sz-rows li.sz-pay { align-items: baseline; }
+.sz-rows li.sz-pay b { color: #ffd98a; font-size: 16px; text-align: right; }
+.sz-rows li.sz-pay small { display: block; font-size: 11.5px; font-weight: 500; color: var(--text-dim); margin-top: 1px; }
 .sz-tbc { text-align: center; padding: 26px 10px; }
 .sz-tbc h2 { font-size: clamp(30px, 6vw, 52px); letter-spacing: 0.18em; text-transform: uppercase; margin: 10px 0 6px; font-weight: 850; }
 .sz-tbc p { color: var(--text-dim); font-size: 15px; }
 
+/* ---- The hub, "Cinematic" (mockup A). The front page's tokens; scoped to the hub screen. ---- */
+.sz-screen[data-screen="story"] { --szh-hit: 40px; }
+html.is-touch-device .sz-screen[data-screen="story"] { --szh-hit: 44px; }
+.sz-screen[data-screen="story"] .screen-head { margin-bottom: 12px; grid-template-columns: auto auto 1fr; gap: 18px; }
+.szh-word { display: inline-flex; align-items: center; gap: 14px; font: 700 34px/1 var(--font); letter-spacing: .14em; text-transform: uppercase; }
+.szh-word .sz-o { color: var(--attn); }
+.szh-out { justify-self: end; text-align: right; }
+.szh-out strong { display: block; font-size: var(--t-lead); font-weight: 600; }
+.szh-out > span { font-size: var(--t-small); color: var(--ink-2); }
+.szh-num { font-family: var(--mono); font-weight: 700; }
+.szh-out .szh-num { color: var(--go); font-size: 20px; }
+.szh { display: flex; flex-direction: column; gap: 16px; }
+.sz-screen[data-screen="story"] { padding-bottom: 16px; }
+.szh-hero { display: grid; grid-template-columns: 1fr 300px; gap: 18px; }
+.szh-cap { font-size: var(--t-cap); font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); display: flex; gap: 10px; align-items: center; }
+.szh-chip { display: inline-flex; align-items: center; height: 24px; padding: 0 9px; border-radius: 99px; font-size: 12px; font-weight: 600; letter-spacing: .04em; }
+.szh-chip.is-new { background: var(--sky); color: var(--on-sky); }
+.szh-chip.is-attn { background: rgba(255,194,71,.16); color: var(--attn); border: 1px solid rgba(255,194,71,.4); }
+.szh-now { position: relative; border-radius: var(--r-3); overflow: hidden; border: 1px solid var(--line-2); box-shadow: var(--shadow); display: flex; flex-direction: column; justify-content: flex-end; padding: 24px 32px; min-height: 280px;
+  background: linear-gradient(90deg, rgba(7,12,21,.92) 0%, rgba(7,12,21,.72) 42%, rgba(7,12,21,.05) 78%), var(--szh-img) center 60% / cover, #0b1220; }
+.szh-now .szh-cap { color: var(--attn); text-shadow: 0 1px 8px rgba(0,0,0,.85); }
+.szh-now .szh-chip.is-attn { background: rgba(7,12,21,.6); }
+.szh-title { font: 700 64px/1 var(--font); letter-spacing: -.01em; margin: 10px 0 12px; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
+.szh-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--t-body); color: var(--ink-2); }
+.szh-meta b { color: var(--ink-1); font-weight: 600; }
+.szh-meta .szh-num { font-size: 18px; color: var(--ink-1); }
+.szh-blurb { max-width: 470px; margin: 14px 0 22px; font-size: var(--t-body); line-height: 1.45; color: var(--ink-2); }
+.szh-go { display: flex; align-items: center; gap: 22px; flex-wrap: wrap; }
+.sz-screen .szh-cta { display: inline-flex; align-items: center; gap: 18px; height: 64px; padding: 0 26px 0 30px; border: 0; border-radius: 16px; background: linear-gradient(180deg, var(--sky-hi), var(--sky-lo)); color: var(--on-sky); font-size: 26px; font-weight: 700; box-shadow: 0 10px 30px rgba(58,168,232,.35); }
+.sz-screen .szh-cta:hover { transform: translateY(-2px); }
+.szh-cta[aria-busy="true"] { opacity: .7; }
+.szh-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.szh-ckpt { min-width: 200px; flex: 1; max-width: 320px; }
+.szh-row { display: flex; justify-content: space-between; gap: 10px; font-size: var(--t-small); color: var(--ink-2); margin-bottom: 7px; }
+.szh-row b { color: var(--ink-1); font-weight: 600; }
+.szh-segs { display: flex; gap: 4px; }
+.szh-segs i { flex: 1; height: 6px; border-radius: 99px; background: rgba(255,255,255,.16); }
+.szh-segs i.on { background: var(--sky); }
+.szh-cpname { margin-top: 6px; font-size: var(--t-small); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.szh-run { padding: 20px 20px 16px; display: flex; flex-direction: column; gap: 14px; background: var(--glass-sheet); border: 1px solid var(--line); border-radius: var(--r-3); box-shadow: var(--shadow), var(--glass-hi); }
+.szh-big { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; }
+.szh-big .szh-num { font-size: 52px; line-height: .9; }
+.szh-big > span:last-child { color: var(--ink-2); font-size: var(--t-body); }
+.szh-track { display: grid; grid-template-columns: repeat(13, 1fr); gap: 3px; }
+.szh-track i { height: 8px; border-radius: 3px; background: rgba(255,255,255,.1); }
+.szh-track i.d { background: var(--go); } .szh-track i.c { background: var(--sky); } .szh-track i.o { background: rgba(126,232,178,.28); }
+.szh-key { display: flex; justify-content: space-between; font-size: var(--t-cap); color: var(--ink-3); margin-top: 6px; }
+.szh-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.szh-stats > span { display: flex; align-items: center; gap: 8px; font-size: var(--t-small); color: var(--ink-2); }
+.szh-stats .szh-num { font-size: 22px; color: var(--ink-1); }
+.szh-hook { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: var(--r-2); background: rgba(255,194,71,.08); border: 1px solid rgba(255,194,71,.28); font-size: var(--t-small); line-height: 1.35; color: var(--ink-2); }
+.szh-hook b { display: block; color: var(--ink-1); font-weight: 600; font-size: var(--t-body); }
+.szh-hook svg { color: var(--attn); flex: none; margin-top: 2px; }
+.szh-hook > span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+@media (max-height: 960px) { .szh-diff { display: none; } }
+.szh-diff { font-size: var(--t-small); color: var(--ink-3); margin-top: auto; }
+.szh-diff b { color: var(--ink-2); font-weight: 600; }
+.szh-strip-head { display: flex; align-items: center; gap: 12px; }
+.szh-strip-head h3 { margin: 0; font-size: var(--t-title); font-weight: 600; }
+.szh-hint { margin-left: auto; font-size: var(--t-small); color: var(--ink-3); }
+.szh-strip { display: flex; gap: 12px; }
+.sz-screen .szh-tile { position: relative; flex: 1 1 0; min-width: 0; padding: 0; text-align: left; border-radius: var(--r-2); overflow: hidden; background: var(--glass-sheet); border: 1px solid var(--line); box-shadow: var(--glass-hi); color: var(--ink-1); display: flex; flex-direction: column; }
+.sz-screen .szh-tile:not([aria-disabled]):hover { border-color: var(--sky); }
+.szh-img { display: block; height: 84px; background-size: cover; background-position: center; }
+.szh-body { display: block; padding: 9px 12px 11px; min-height: 64px; }
+.szh-n { display: block; font-family: var(--mono); font-weight: 700; font-size: 13px; letter-spacing: .08em; color: var(--ink-3); }
+.szh-h { display: block; font-size: 16px; font-weight: 600; margin-top: 1px; }
+.szh-sub { display: block; font-size: 12px; color: var(--ink-3); margin-top: 2px; }
+.szh-medal { position: absolute; top: 8px; right: 8px; line-height: 0; }
+.szh-medal .sz-medal { width: 22px; height: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.sz-screen .szh-tile.is-cur { border: 2px solid var(--sky); }
+.szh-tag { position: absolute; top: 8px; left: 8px; }
+.sz-screen .szh-tile.is-ahead { cursor: default; }
+.szh-tile.is-ahead .szh-img { filter: saturate(.25) brightness(.55); }
+.szh-tile.is-ahead .szh-h { color: var(--ink-2); }
+.szh-lock { position: absolute; top: 25px; left: 50%; transform: translateX(-50%); width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: rgba(7,12,21,.7); border: 1px solid var(--line-2); }
+.szh-tile.is-soon { flex: 0 0 206px; padding: 10px 12px; gap: 7px; background: rgba(10,17,30,.45); border: 1px dashed var(--line-2); box-shadow: none; }
+.szh-tile.is-soon .szh-body { padding: 0; min-height: 0; }
+.szh-tile.is-soon .szh-h { color: var(--ink-3); font-weight: 500; }
+.szh-nums { display: flex; align-items: center; gap: 5px; }
+.szh-nums span { width: 30px; height: 26px; border-radius: 7px; display: grid; place-items: center; font-family: var(--mono); font-weight: 700; font-size: 14px; color: var(--ink-3); background: rgba(255,255,255,.05); border: 1px solid var(--line); }
+.szh-nums em { font-style: normal; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 600; color: var(--ink-3); width: 72px; white-space: nowrap; }
+.szh-nums.is-fin em { color: var(--attn); opacity: .85; } .szh-nums.is-fin span { border-color: rgba(255,194,71,.3); }
+.szh-nums.is-first { padding-left: 77px; }
+.szh-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.sz-screen .szh-pill { display: inline-flex; align-items: center; gap: 8px; min-height: var(--szh-hit); padding: 0 14px; border-radius: var(--r-1); background: var(--glass-strong); border: 1px solid var(--line); color: var(--ink-1); font-size: 14px; font-weight: 500; white-space: nowrap; }
+.szh-pill b { font-family: var(--mono); font-size: 16px; color: var(--sky-ink); }
+.szh-pill svg { color: var(--sky-ink); }
+.szh-alt { margin-left: auto; }
+.sz-screen .szh-all { font-size: 13px; }
+.szh-note { margin-top: 10px; }
+@media (max-height: 820px) {
+  .sz-screen[data-screen="story"] .screen-head { margin-bottom: 12px; }
+  .szh { gap: 14px; }
+  .szh-now { padding: 22px 24px; min-height: 0; }
+  .szh-title { font-size: 48px; margin: 6px 0 8px; }
+  .szh-blurb { margin: 8px 0 14px; }
+  .sz-screen .szh-cta { height: 56px; font-size: 22px; }
+  .szh-big .szh-num { font-size: 42px; }
+  .szh-img { height: 72px; } .szh-lock { top: 19px; }
+  .szh-hero { grid-template-columns: 1fr 260px; }
+  .szh-diff, .szh-hook { display: none; }
+  .szh-tile.is-soon { flex-basis: 190px; } .szh-nums span { width: 27px; }
+}
+@media (max-width: 900px) {
+  .sz-screen[data-screen="story"] .screen-head { grid-template-columns: auto 1fr; gap: 8px 14px; }
+  .szh-word { font-size: 28px; }
+  .szh-out { grid-column: 1 / -1; justify-self: start; text-align: left; }
+  .szh-hero { grid-template-columns: 1fr; }
+  .szh-now { min-height: 300px; padding: 22px 26px; background: linear-gradient(0deg, rgba(7,12,21,.94) 0%, rgba(7,12,21,.7) 48%, rgba(7,12,21,0) 80%), var(--szh-img) center / cover, #0b1220; }
+  .szh-title { font-size: 52px; }
+  .szh-run { display: grid; grid-template-columns: auto 1fr; gap: 12px 24px; align-items: center; padding: 16px 20px; }
+  .szh-stats { grid-column: 1 / -1; grid-template-columns: repeat(4, auto); justify-content: space-between; }
+  .szh-hint, .szh-run .szh-hook, .szh-run .szh-diff { display: none; }
+  .szh-strip { display: grid; grid-template-columns: repeat(4, 1fr); }
+  .szh-tile.is-soon { grid-column: span 2; flex-direction: row; flex-wrap: wrap; align-items: center; }
+  .szh-tile.is-soon .szh-body { flex-basis: 100%; }
+  .szh-nums.is-first { padding-left: 0; }
+  .szh-nums em { width: auto; margin: 0 2px 0 8px; }
+  .szh-img { height: 78px; }
+}
+/* The story screens' head: Back left, the title truly centred (an empty spacer used to push it right), and the
+   result cards centred under it; the fail and debrief cards carry their own title, so the head's is not repeated. */
+.sz-screen .screen-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; }
+.sz-screen .screen-head > :first-child { justify-self: start; }
+.sz-screen .sz-body > .debrief-card { margin-left: auto; margin-right: auto; }
+.sz-screen[data-screen="story-fail"] .screen-head h2, .sz-screen[data-screen="story-debrief"] .screen-head h2 { visibility: hidden; }
 .sz-pause { text-align: left; margin-bottom: 10px; }
 .sz-pause[hidden] { display: none; }
 .sz-pause .sz-ptitle { font: 700 18px/1.1 var(--mono); text-transform: uppercase; color: var(--game-accent); }
@@ -140,6 +281,11 @@ html.is-touch-device .sz-pset select { font-size: 16px; }
 `;
 
 const KITTIWAKE = (size = 24) => `<svg class="sz-mark" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12.5c3.2-3.4 6.4-4.2 9.5-1.1 3.1-3.1 6.3-2.3 9.5 1.1"/><path d="M12 11.4c-.6 2.6-1.6 4.9-3.1 7"/><path d="M12 11.4c.6 2.6 1.6 4.9 3.1 7"/><circle cx="12" cy="9.2" r="0.6" fill="currentColor"/></svg>`;
+
+const FILE_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 4h11l5 5v11H4z"/><path d="M15 4v5h5"/></svg>';
+const CAST_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.3-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.4 0 4 1.5 4.5 4"/></svg>';
+const ACH_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="9" r="5.5"/><path d="M8.5 13.5L7 21l5-2.5 5 2.5-1.5-7.5"/></svg>';
+const LOCK_ICON = '<svg width="14" height="16" viewBox="0 0 14 16" fill="none" stroke="#b6c6dc" stroke-width="1.8" aria-hidden="true"><rect x="1.5" y="7" width="11" height="8" rx="2"/><path d="M4 7V5a3 3 0 0 1 6 0v2"/></svg>';
 
 function h(html) {
   const t = document.createElement('template');
@@ -187,7 +333,7 @@ export function installStoryUi(sim) {
   for (const g of ['flight', 'heli', 'boat', 'car', 'rocket']) {
     const def = GAME_UI[g];
     if (!def || !def.cards || def.cards.some((c) => c.to === 'story')) continue;
-    def.cards.unshift({ to: 'story', icon: 'target', title: 'Story — Signal Zero', sub: 'Chapter 1 is out now, more on the way' });
+    def.cards.unshift({ to: 'story', icon: 'target', title: 'Story — Signal Zero', sub: `${shippedLine().replace(/^New: /, '')}, more on the way` });
   }
   const applyGameUi = menus.applyGameUi;
   menus.applyGameUi = function storyApplyGameUi() {
@@ -202,6 +348,9 @@ export function installStoryUi(sim) {
     if (name === 'story-chapters') renderChapters();
     if (name === 'story-extras') renderExtras();
     if (name !== 'story-briefing') clearBriefing();
+    // The briefing and the result cards belong to the chapter, as cards over the flight, like the game's own debrief (menus.js show): no game
+    // switcher one tap from leaving the chapter mid-debrief.
+    if ((name === 'story-debrief' || name === 'story-fail' || name === 'story-briefing') && menus.bar) menus.bar.hidden = true;
   };
   if (menus.screens.main && !menus._storyActBound) {
     menus._storyActBound = true;
@@ -227,7 +376,7 @@ export function installStoryUi(sim) {
         const ch = chapterById(data.chapter);
         line = ch ? (chapterOffered(ch) ? chapterLabel(ch) : `${done} of ${STORY_CHAPTER_COUNT} chapters done · more coming`) : 'Continue your story';
       } else {
-        line = 'New: Chapter 1 is out now';
+        line = shippedLine();
       }
       const pct = Math.round((done / STORY_CHAPTER_COUNT) * 100);
       em.innerHTML = `${esc(line)}<span class="sz-prog"><i style="width:${pct}%"></i></span>`;
@@ -250,7 +399,9 @@ export function installStoryUi(sim) {
         <div class="sz-body">${bodyHtml}</div>
       </section>`);
     s.addEventListener('click', (e) => {
-      if (e.target.closest('[data-back]')) menus.show(typeof back === 'function' ? back() : back);
+      if (!e.target.closest('[data-back]')) return;
+      const to = typeof back === 'function' ? back() : back;
+      if (to) menus.show(to);
     });
     menus.layer.appendChild(s);
     menus.screens[id] = s;
@@ -258,36 +409,194 @@ export function installStoryUi(sim) {
   }
 
   // The hub.
-  const hub = screen('story', 'Story', `
-    <div class="sz-word">${KITTIWAKE(44)}<div><h2>SIGNAL ZER<span class="sz-o">O</span></h2><p>Chapter 1 is out now, more on the way. A story across every vehicle. Leave whenever: it saves at every checkpoint.</p></div></div>
-    <div class="sz-hub" data-hub></div>
-    <p class="sz-note" data-hub-note></p>`, 'main');
+  /*
+   * The hub, "Cinematic" (the owner picked mockup A, 2026-11-28: "i like cinema
+   * lol"): the chapter you are on as a poster over its own map still, a "Your
+   * story" card, a strip of chapter tiles and small buttons for the rest. Built
+   * from the save on every show (renderHub); the stills are the loading
+   * screens' (assets/loading), already in the offline copy.
+   */
+  const hub = screen('story', 'Story', `<div class="szh" data-hub></div><p class="sz-note szh-note" data-hub-note></p>`, 'main');
+  {
+    const head = hub.querySelector('.screen-head');
+    head.querySelector('h2').innerHTML = `<span class="szh-word">${KITTIWAKE(40)}<span>SIGNAL ZER<span class="sz-o">O</span></span></span>`;
+    head.lastElementChild.className = 'szh-out';
+    head.lastElementChild.setAttribute('data-hub-out', '');
+  }
   hub.addEventListener('click', (e) => {
+    const tile = e.target.closest('[data-hub-tile]');
+    if (tile) {
+      // A tile opens that chapter's card, on the Chapters screen as before.
+      if (tile.getAttribute('aria-disabled') === 'true') return;
+      U.chapterOpen = tile.dataset.hubTile;
+      menus.show('story-chapters');
+      return;
+    }
+    if (e.target.closest('[data-open-ach]')) {
+      if (menus.screens.achievements) menus.show('achievements');
+      return;
+    }
     const b = e.target.closest('[data-story]');
     if (!b) return;
     const act = b.dataset.story;
-    if (act === 'continue') continueGame();
+    if (act === 'continue') {
+      if (busy(b)) return;
+      continueGame().finally(() => unbusy(b));
+    }
     else if (act === 'chapters') menus.show('story-chapters');
     else if (act === 'new') menus.show('story-new');
     else if (act === 'extras') menus.show('story-extras');
   });
 
+  /*
+   * A chapter loads on demand (chapters.js loadModule), so on school wifi a tap
+   * on Continue did nothing you could see for a few seconds: the fade it plays
+   * is under the menu. The button says it is loading, and a second tap does
+   * not start the chapter twice. Back as it was once the briefing (or an
+   * error) is up.
+   */
+  function busy(btn) {
+    if (btn.getAttribute('aria-busy') === 'true') return true;
+    btn.setAttribute('aria-busy', 'true');
+    const em = btn.querySelector('em');
+    if (em) {
+      btn.dataset.was = em.innerHTML;
+      em.textContent = 'Loading the chapter…';
+    } else {
+      btn.dataset.was = btn.innerHTML;
+      btn.textContent = 'Loading the chapter…';
+    }
+    return false;
+  }
+  function unbusy(btn) {
+    if (btn.getAttribute('aria-busy') !== 'true') return;
+    btn.removeAttribute('aria-busy');
+    const em = btn.querySelector('em');
+    if (btn.dataset.was != null) {
+      if (em) em.innerHTML = btn.dataset.was;
+      else btn.innerHTML = btn.dataset.was;
+    }
+    delete btn.dataset.was;
+  }
+
   function renderHub() {
     const data = D.data || Save.blank();
     const host = hub.querySelector('[data-hub]');
     const plan = Save.resumePlan(data, CHAPTERS);
-    let cont = '';
-    if (plan.kind === 'resume' || plan.kind === 'start' || plan.kind === 'tbc') {
-      const ch = chapterById(data.chapter);
-      const where = plan.kind === 'resume' ? `checkpoint: ${data.checkpoint || 'where you left off'}` : plan.kind === 'tbc' ? 'the next chapter is coming' : 'chapter start';
-      const label = ch ? `${ch.epilogue ? ch.title : `Chapter ${ch.n} · ${ch.title}`} — ${where}` : 'Continue';
-      cont = `<button class="sz-opt is-primary sz-big" data-story="continue"><span class="sz-ico">${KITTIWAKE(26)}</span><span><strong>Continue</strong><em>${esc(label)} · ${esc(Save.agoLabel(data.savedAt))}</em></span></button>`;
+    const story = CHAPTERS.filter((c) => !c.epilogue);
+    const shipped = CHAPTERS.filter((c) => chapterOffered(c));
+    const lastShipped = shipped.length ? shipped[shipped.length - 1].n : 1;
+    const isDone = (c) => !!(data.chapters[c.id] && data.chapters[c.id].done);
+    const reached = data.chapter ? (chapterById(data.chapter) || { n: 1 }).n : 1;
+    const doneN = shipped.filter(isDone).length;
+    const resumable = plan.kind === 'resume' || plan.kind === 'start' || plan.kind === 'tbc';
+    // The poster: the chapter you are on; a new player's is chapter 1; past the last shipped one, the last one played.
+    const cur = (data.chapter && chapterById(data.chapter)) || CHAPTERS[0];
+    const posterCh = plan.kind === 'tbc' ? chapterById(plan.last) || cur : cur;
+    const img = (c) => `assets/loading/${c.map}.jpg`;
+    const gameWord = { flight: 'aeroplane', heli: 'helicopter', boat: 'boat', car: 'van', rocket: 'rocket' };
+    // Its checkpoints (the module is fetched in the background if it is not in yet: Continue wants it anyway).
+    const cps = [];
+    if (posterCh.module) {
+      (posterCh.module.beats || []).forEach((b, bi) => (b.steps || []).forEach((st, si) => {
+        if (typeof st.checkpoint === 'string') cps.push({ bi, si, label: st.checkpoint });
+      }));
+    } else if (chapterOffered(posterCh)) {
+      loadModule(posterCh).then(() => {
+        if (menus.current === 'story') renderHub();
+      }).catch(() => {});
     }
-    const done = CHAPTERS.filter((c) => data.chapters[c.id] && data.chapters[c.id].done).length;
-    host.innerHTML = `${cont}
-      <button class="sz-opt" data-story="chapters"><span class="sz-ico">▦</span><span><strong>Chapters</strong><em>${done ? `${done} finished — replay for gold and the Files` : 'Chapter 1 is ready; the rest unlock in order'}</em></span></button>
-      <button class="sz-opt${cont ? '' : ' is-primary'}" data-story="new"><span class="sz-ico">▶</span><span><strong>${cont ? 'New game' : 'Start the story'}</strong><em>Pick a difficulty. Chapter 1 opens in the air.</em></span></button>
-      <button class="sz-opt" data-story="extras"><span class="sz-ico">✦</span><span><strong>Extras</strong><em>Kittiwake Files, the cast, achievements</em></span></button>`;
+    let cpAt = 0;
+    if (plan.kind === 'resume' && cps.length) {
+      const bi = plan.beatIndex;
+      cpAt = cps.filter((c) => c.bi < bi || (c.bi === bi && c.si <= plan.step)).length;
+    }
+    const where = plan.kind === 'resume' ? 'Where you left off' : plan.kind === 'tbc' ? 'Up to date' : resumable ? 'Up next' : 'Start here';
+    const ctaWord = !resumable ? 'Start the story' : plan.kind === 'tbc' ? 'What’s next' : plan.kind === 'resume' ? 'Continue' : 'Start chapter';
+    const ctaAct = resumable ? 'continue' : 'new';
+    const ckpt = cps.length && plan.kind !== 'tbc' && resumable
+      ? `<div class="szh-ckpt"><div class="szh-row"><span>Checkpoint <b>${cpAt} of ${cps.length}</b></span><span>${esc(plan.kind === 'resume' ? Save.agoLabel(data.savedAt) : 'not started')}</span></div><div class="szh-segs">${cps.map((_, i) => `<i${i < cpAt ? ' class="on"' : ''}></i>`).join('')}</div>${plan.kind === 'resume' && data.checkpoint ? `<div class="szh-cpname">${esc(data.checkpoint)}</div>` : ''}</div>`
+      : plan.kind === 'tbc' ? `<div class="szh-ckpt"><div class="szh-row"><span>Chapter <b>${lastShipped + 1}</b> arrives in an update</span></div></div>` : '';
+    // What a screen reader (and the old hub's Continue) says: the chapter, the checkpoint and when it was saved.
+    const label = `${posterCh.epilogue ? posterCh.title : `Chapter ${posterCh.n} · ${posterCh.title}`}${plan.kind === 'resume' ? `, checkpoint: ${data.checkpoint || 'where you left off'}, ${Save.agoLabel(data.savedAt)}` : ''}`;
+    const now = `
+      <article class="szh-now" style="--szh-img:url('${img(posterCh)}')">
+        <div class="szh-cap">${posterCh.epilogue ? 'Epilogue' : `Chapter ${posterCh.n} of ${STORY_CHAPTER_COUNT}`} <span class="szh-chip is-attn">${where}</span></div>
+        <h3 class="szh-title">${esc(posterCh.title)}</h3>
+        <div class="szh-meta"><b>${esc(posterCh.place)}</b><span class="szh-num">${esc(posterCh.when)}</span><span>${esc(posterCh.vehicle)} · ${gameWord[posterCh.game] || 'aeroplane'}</span><span>about <span class="szh-num">${posterCh.minutes}</span> min</span></div>
+        <p class="szh-blurb">${esc(posterCh.blurb)}</p>
+        <div class="szh-go">
+          <button class="szh-cta" data-story="${ctaAct}">${ctaWord}<span class="szh-sr"> — ${esc(label)}</span><svg viewBox="0 0 12 20" width="12" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2l8 8-8 8"/></svg></button>
+          ${ckpt}
+        </div>
+      </article>`;
+    // "Your story": the track, the medals, the next File.
+    const track = CHAPTERS.map((c) => {
+      const cls = isDone(c) ? 'd' : c.id === data.chapter && chapterOffered(c) ? 'c' : chapterOffered(c) ? 'o' : '';
+      return `<i${cls ? ` class="${cls}"` : ''} title="${c.epilogue ? 'Epilogue' : `Chapter ${c.n}`}"></i>`;
+    }).join('');
+    const medals = { gold: 0, silver: 0, bronze: 0 };
+    for (const c of CHAPTERS) if (isDone(c) && medals[data.chapters[c.id].medal] != null) medals[data.chapters[c.id].medal]++;
+    const fileIds = Object.keys(FILES);
+    const got = fileIds.filter((id) => data.flags.files.includes(id)).length;
+    const nextFile = fileIds.find((id) => !data.flags.files.includes(id) && chapterOffered(chapterById(FILES[id].chapter)) && chapterById(FILES[id].chapter).n <= Math.max(1, reached));
+    const nf = nextFile ? FILES[nextFile] : null;
+    const nfCh = nf ? chapterById(nf.chapter) : null;
+    const hook = nf
+      ? `<div class="szh-hook">${FILE_ICON}<span><b>File ${nextFile.slice(1)} is out there · ${esc(nfCh.title)}</b>${esc(nf.where)}</span></div>`
+      : got ? `<div class="szh-hook">${FILE_ICON}<span><b>${got === fileIds.length ? 'Every File found' : 'Files found so far: ' + got}</b>${got === fileIds.length ? 'The whole case, in Extras.' : 'The next one is in a chapter you have not reached.'}</span></div>` : '';
+    const diffName = { story: 'Story', pilot: 'Pilot', ace: 'Ace' }[data.difficulty] || 'Pilot';
+    const run = `
+      <aside class="szh-run">
+        <div><div class="szh-cap">Your story</div><div class="szh-big"><span class="szh-num">${doneN}</span><span>of ${shipped.length} chapters done</span></div></div>
+        <div><div class="szh-track">${track}</div><div class="szh-key"><span>1</span><span>out now · ${lastShipped}</span><span>${CHAPTERS.length}</span></div></div>
+        <div class="szh-stats">
+          <span>${medalHtml('gold')}<span class="szh-num">${medals.gold}</span> gold</span>
+          <span>${medalHtml('silver')}<span class="szh-num">${medals.silver}</span> silver</span>
+          <span>${medalHtml('bronze')}<span class="szh-num">${medals.bronze}</span> bronze</span>
+          <span><span class="szh-num">${got}/${fileIds.length}</span> files</span>
+        </div>
+        ${hook}
+        <div class="szh-diff">Difficulty <b>${diffName}</b> · gold on every chapter for the full set</div>
+      </aside>`;
+    // The strip: the shipped chapters, then 7-13 folded into one "Coming soon".
+    const tiles = shipped.map((c) => {
+      const st = data.chapters[c.id];
+      const done = !!(st && st.done);
+      const open = done || c.n <= Math.max(1, reached) || devOn();
+      const isCur = c.id === data.chapter && !done && resumable;
+      const sub = isCur && plan.kind === 'resume' && cps.length && c.id === posterCh.id ? `Checkpoint ${cpAt} of ${cps.length}` : open ? c.place : `Out · finish ${c.n - 1} first`;
+      return `<button class="szh-tile${isCur ? ' is-cur' : ''}${open ? '' : ' is-ahead'}" data-hub-tile="${c.id}"${open ? '' : ' aria-disabled="true"'}>
+        <span class="szh-img" style="background-image:url('${img(c)}')"></span>
+        ${done ? `<span class="szh-medal">${medalHtml(st.medal || 'bronze')}</span>` : ''}${isCur ? '<span class="szh-chip is-new szh-tag">NOW</span>' : ''}${open ? '' : `<span class="szh-lock">${LOCK_ICON}</span>`}
+        <span class="szh-body"><span class="szh-n">${String(c.n).padStart(2, '0')} · ${esc(c.when)}</span><span class="szh-h">${esc(c.title)}</span><span class="szh-sub">${esc(sub)}</span></span>
+      </button>`;
+    }).join('');
+    const soon = CHAPTERS.filter((c) => !chapterOffered(c));
+    const nums = (list) => list.map((c) => `<span>${c.epilogue ? '✦' : String(c.n).padStart(2, '0')}</span>`).join('');
+    const early = soon.filter((c) => !c.epilogue && c.n < 10);
+    const finale = soon.filter((c) => !c.epilogue && c.n >= 10);
+    const epi = soon.filter((c) => c.epilogue);
+    const soonTile = soon.length ? `<div class="szh-tile is-soon">
+        <span class="szh-body"><span class="szh-n">${String(soon[0].n).padStart(2, '0')} – ${String(soon[soon.length - 1].n).padStart(2, '0')}</span><span class="szh-h">Coming soon</span></span>
+        ${early.length ? `<span class="szh-nums is-first">${nums(early)}</span>` : ''}${finale.length ? `<span class="szh-nums is-fin"><em>The finale</em>${nums(finale)}</span>` : ''}${epi.length ? `<span class="szh-nums"><em>Epilogue</em>${nums(epi)}</span>` : ''}
+      </div>` : '';
+    const castSeen = Object.values(CAST).filter((c) => c.firstSeen <= Math.max(1, data.chapter ? reached : 0) || Object.keys(data.chapters).length >= c.firstSeen).length;
+    host.innerHTML = `
+      <section class="szh-hero">${now}${run}</section>
+      <div class="szh-strip-head"><h3>Chapters</h3><span class="szh-chip is-new">1–${lastShipped} OUT</span><span class="szh-hint">Replays keep your place · medals and files still count</span><button class="szh-pill szh-all" data-story="chapters">All chapters</button></div>
+      <div class="szh-strip">${tiles}${soonTile}</div>
+      <footer class="szh-foot">
+        <button class="szh-pill" data-story="extras">${FILE_ICON}Kittiwake Files <b>${got}/${fileIds.length}</b></button>
+        <button class="szh-pill" data-story="extras">${CAST_ICON}Cast <b>${castSeen}/${Object.keys(CAST).length}</b></button>
+        <button class="szh-pill" data-open-ach>${ACH_ICON}Achievements</button>
+        <button class="szh-pill szh-alt" data-story="new">${resumable ? 'New game' : 'Pick a difficulty'}</button>
+      </footer>`;
+    const out = hub.querySelector('[data-hub-out]');
+    if (out) {
+      const later = CHAPTERS.filter((c) => !chapterOffered(c));
+      out.innerHTML = `<strong>${esc(shippedLine().replace(/^New: /, '')).replace(/(\d+–\d+|\d+)/, '<span class="szh-num">$1</span>')}</strong><span>${later.length ? `${later[0].n}–${later[later.length - 2] ? later[later.length - 2].n : later[0].n} and the epilogue are on the way · ` : ''}saves at every checkpoint</span>`;
+    }
     hub.querySelector('[data-hub-note]').textContent = D.storageOk
       ? 'Voices are text and subtitles. Cutscenes are short and skippable. Reduce flashing is respected.'
       : 'Progress cannot be saved on this device (storage is blocked). The story still plays.';
@@ -304,7 +613,8 @@ export function installStoryUi(sim) {
     }
     const play = e.target.closest('[data-play]');
     if (play) {
-      replayChapter(play.dataset.play);
+      if (busy(play)) return;
+      Promise.resolve(replayChapter(play.dataset.play)).finally(() => unbusy(play));
       return;
     }
     if (e.target.closest('[data-close-card]')) {
@@ -477,7 +787,12 @@ export function installStoryUi(sim) {
   }
 
   // The debrief.
-  const debrief = screen('story-debrief', 'Debrief', `<div class="pause-card debrief-card sz-debrief" data-debrief></div>`);
+  // Back on a result card is its "Story menu" / "Quit to Story menu": it went to the hub with the chapter
+  // still running underneath (the flight, the runner, the save's pointer half-moved).
+  const debrief = screen('story-debrief', 'Debrief', `<div class="pause-card debrief-card sz-debrief" data-debrief></div>`, () => {
+    if (debriefActs && debriefActs.menu) debriefActs.menu();
+    return null;
+  });
   let debriefActs = null;
   debrief.addEventListener('click', (e) => {
     const b = e.target.closest('[data-dact]');
@@ -495,7 +810,7 @@ export function installStoryUi(sim) {
     debrief.querySelector('[data-debrief]').innerHTML = `
       <h2 class="debrief-title is-good">Chapter ${ch.n} complete — ${esc(ch.title)}</h2>
       <div class="sz-top">${medalHtml(verdict.medal, true)}<div><div class="sz-score">${verdict.score}<span>/100</span></div><div class="sz-note">${esc(String(verdict.medal || '').toUpperCase())} medal${D.data.difficulty === 'ace' ? ' · ACE' : ''}${best && best.medal && best.medal !== verdict.medal ? ` · best ${esc(best.medal)}` : ''}</div></div></div>
-      <ul class="sz-rows">${rows}<li><span>Time</span><b>${fmtTime(verdict.time)}</b></li>${files.length ? `<li><span>Kittiwake File</span><b>${gotFiles}/${files.length}${gotFiles < files.length ? ' — still out there' : ''}</b></li>` : ''}</ul>
+      <ul class="sz-rows">${rows}<li><span>Time</span><b>${fmtTime(verdict.time)}</b></li>${files.length ? `<li><span>Kittiwake File</span><b>${gotFiles}/${files.length}${gotFiles < files.length ? ' — still out there' : ''}</b></li>` : ''}${verdict.paid && verdict.paid.credits > 0 ? `<li class="sz-pay" data-story-credits><span>Credits</span><b>+${formatCredits(verdict.paid.credits)}<small>${esc(payNote(verdict.paid, verdict.medal))}</small></b></li>` : ''}</ul>
       ${style ? `<p>${style}</p>` : ''}
       <p class="sz-note">${esc(verdict.note || '')}</p>
       <div class="pause-actions">
@@ -507,7 +822,10 @@ export function installStoryUi(sim) {
   }
 
   // Failed: a kind line, then Retry from checkpoint.
-  const fail = screen('story-fail', 'Not this time', `<div class="pause-card debrief-card" data-fail></div>`);
+  const fail = screen('story-fail', 'Not this time', `<div class="pause-card debrief-card" data-fail></div>`, () => {
+    if (failActs && failActs.quit) failActs.quit();
+    return null;
+  });
   let failActs = null;
   fail.addEventListener('click', (e) => {
     const b = e.target.closest('[data-fact]');
@@ -582,7 +900,7 @@ export function installStoryUi(sim) {
           const ch = D.chapter;
           const route = (D.mod && D.mod.briefing && D.mod.briefing.route) || [];
           drawRouteMap(block.querySelector('[data-pmap-canvas]'), ch, route, sim.aircraft ? sim.aircraft.pos : null);
-          block.querySelector('[data-pmap-list]').innerHTML = U.trackerItems.map((it) => `<li class="${it.state === 'done' ? 'is-done' : ''}" style="${it.state === 'done' ? 'opacity:.55;text-decoration:line-through' : it.state === 'active' ? 'color:#fff;font-weight:650' : ''}">${esc(it.text)}</li>`).join('');
+          block.querySelector('[data-pmap-list]').innerHTML = U.trackerItems.map((it) => `<li class="${it.state === 'done' ? 'is-done' : ''}" style="${it.state === 'done' ? 'opacity:.55;text-decoration:line-through' : it.state === 'active' ? 'color:#fff;font-weight:650' : ''}">${esc(touchText(it.text))}</li>`).join('');
         }
       } else if (a === 'retry') {
         sim.wakeAudio && sim.wakeAudio();
@@ -644,7 +962,7 @@ export function installStoryUi(sim) {
       if (stack && el.parentNode === stack.el) stack.poke(el);
     }
     el.querySelector('[data-ttitle]').textContent = U.trackerTitle || (D.chapter ? `Chapter ${D.chapter.n} · ${D.chapter.title}` : '');
-    el.querySelector('[data-tlist]').innerHTML = U.trackerItems.map((it) => `<li class="is-${it.state || 'todo'}"><span class="sz-dot"></span><span style="flex:1;min-width:0">${esc(it.text)}${it.note ? `<span class="sz-note">${esc(it.note)}</span>` : ''}${it.meter != null ? `<span class="sz-meter"><i style="width:${Math.round(Math.max(0, Math.min(1, it.meter)) * 100)}%"></i></span>` : ''}</span></li>`).join('');
+    el.querySelector('[data-tlist]').innerHTML = U.trackerItems.map((it) => `<li class="is-${it.state || 'todo'}"><span class="sz-dot"></span><span style="flex:1;min-width:0">${esc(touchText(it.text))}${it.note ? `<span class="sz-note">${esc(it.note)}</span>` : ''}${it.meter != null ? `<span class="sz-meter"><i style="width:${Math.round(Math.max(0, Math.min(1, it.meter)) * 100)}%"></i></span>` : ''}</span></li>`).join('');
   }
   function showTracker(on) {
     const el = tracker();
@@ -726,6 +1044,32 @@ export function installStoryUi(sim) {
       route.forEach((p, i) => (i ? g.lineTo(px(p[0]), pz(p[1])) : g.moveTo(px(p[0]), pz(p[1]))));
       g.stroke();
       g.setLineDash([]);
+      // The labels: kept inside the chart and off one another (chapter 3's "runway 27" sat on "the fjord",
+      // and "air start" ran off the right edge as "ai"). Each tries right, left, above and below its mark.
+      const placed = route.map((p) => ({ x: px(p[0]) - 8, y: pz(p[1]) - 8, w: 16, h: 16 }));
+      const hits = (r) => placed.some((q) => r.x < q.x + q.w && r.x + r.w > q.x && r.y < q.y + q.h && r.y + r.h > q.y);
+      g.font = '600 10px "Jost", Arial, sans-serif';
+      const labelAt = route.map((p) => {
+        if (!p[2]) return null;
+        const x = px(p[0]);
+        const y = pz(p[1]);
+        const w = Math.ceil(g.measureText(p[2]).width) + 2;
+        const tries = [[x + 10, y - 6], [x - 10 - w, y - 6], [x - w / 2, y - 22], [x - w / 2, y + 10], [x + 8, y - 20], [x + 8, y + 8], [x - 8 - w, y - 20], [x - 8 - w, y + 8]];
+        const inside = (r) => r.x >= 4 && r.y >= 4 && r.x + r.w <= W - 4 && r.y + r.h <= H - 18;
+        let best = null;
+        for (const [tx, ty] of tries) {
+          const r = { x: tx, y: ty, w, h: 12 };
+          if (inside(r) && !hits(r)) {
+            best = r;
+            break;
+          }
+          if (!best && inside(r)) best = { ...r, fallback: true };
+        }
+        if (!best) best = { x: Math.max(4, Math.min(W - 4 - w, x + 10)), y: Math.max(4, Math.min(H - 30, y - 6)), w, h: 12 };
+        delete best.fallback;
+        placed.push(best);
+        return best;
+      });
       route.forEach((p, i) => {
         g.fillStyle = '#ffbf47';
         g.beginPath();
@@ -736,11 +1080,16 @@ export function installStoryUi(sim) {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
         g.fillText(String(i + 1), px(p[0]), pz(p[1]) + 0.5);
-        if (p[2]) {
-          g.fillStyle = '#eaf1fb';
+        const at = labelAt[i];
+        if (p[2] && at) {
           g.font = '600 10px "Jost", Arial, sans-serif';
           g.textAlign = 'left';
-          g.fillText(p[2], px(p[0]) + 10, pz(p[1]));
+          g.textBaseline = 'middle';
+          // A dark backing so a label over an island still reads.
+          g.fillStyle = 'rgba(11,26,44,0.72)';
+          g.fillRect(at.x - 2, at.y, at.w + 2, at.h);
+          g.fillStyle = '#eaf1fb';
+          g.fillText(p[2], at.x, at.y + at.h / 2 + 0.5);
         }
       });
     }

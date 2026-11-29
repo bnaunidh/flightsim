@@ -994,7 +994,9 @@ export const LINE = adapt(BASE, {
     {
       id: 'photo',
       get text() {
-        return `Hover over it and take the photo — press ${keyName('storyPhoto') || 'SPACE'}.`;
+        // A tablet has the PHOTO button, not a key ("press the controls" was what it read on an iPad).
+        const sim = K.api && K.api.sim;
+        return sim && sim.touch ? 'Hover over it and take the photo — tap PHOTO.' : `Hover over it and take the photo — press ${keyName('storyPhoto') || 'SPACE'}.`;
       },
       hint: 'Stop over it, come down low, then take the picture.',
       hintEvery: 20,

@@ -16,7 +16,7 @@ import { ACTIONS, keyLabel, groupedActions } from '../flight/input.js';
 import { CREDITS_HTML } from './credits.js';
 import { MAPS } from '../world/maps.js';
 import { extDevActions, extCode } from '../game/extensions.js';
-import { loadFreePresets, saveFreePresets, MAX_FREE_PRESETS } from '../core/storage.js';
+import { loadFreePresets, saveFreePresets, MAX_FREE_PRESETS, WORLD_MAP, WORLD_MAP_TITLE } from '../core/storage.js';
 import * as Prog from '../game/progression.js';
 import { isHiddenAircraft, visibleAircraftId } from '../core/edition.js';
 import { LIVERIES, schemeFor } from '../aircraft/liveries.js';
@@ -865,6 +865,28 @@ export class Menus {
   }
 
   buildMaps() {
+    /*
+     * The World Map's card is features/world-preview.js's, and the features
+     * arrive after the menu (main.js loadFeatures): on a tablet that is many
+     * seconds, and on every reload or update the picker had no World Map in it
+     * until they did (the owner: "world map button going away"). This stands
+     * in for it, at the top where the real one goes, and the real card takes
+     * its place (world-preview.js buildCard). Its Fly here waits for them.
+     */
+    const worldStub = `
+      <article class="map-card wp-stub" data-world-preview-stub>
+        <div class="map-art wp-stub-art" aria-hidden="true"><span class="wp-stub-badge">PREVIEW</span></div>
+        <div class="map-text">
+          <h3>${WORLD_MAP_TITLE}</h3>
+          <span class="map-sub">One sea · every island · many airports</span>
+          <span class="map-diff diff-2">●●○○○ Open sea</span>
+          <p data-wp-stub-line>The whole world in one map. Getting it ready…</p>
+        </div>
+        <div class="map-foot">
+          <span class="map-current" data-wp-stub-current hidden>Your map: it loads when you fly</span>
+          <button class="primary" type="button" data-wp-stub-fly>Fly here</button>
+        </div>
+      </article>`;
     const cards = MAPS.map(
       (m) => `
       <article class="map-card" data-map-card="${m.id}">
@@ -891,7 +913,7 @@ export class Menus {
         </header>
         <p class="hint">Every map has its own airfield, and everything you have learned works on each of them.
         What changes is the runway, the land around it — and how much room it leaves you.</p>
-        <div class="map-grid">${cards}</div>
+        <div class="map-grid">${worldStub}${cards}</div>
       </section>
     `);
     // A little painted preview of each map's shape, drawn from the same island
@@ -902,6 +924,22 @@ export class Menus {
     }
     s.addEventListener('click', (e) => {
       if (e.target.closest('[data-back]')) return this.show('main');
+      const stubFly = e.target.closest('[data-wp-stub-fly]');
+      if (stubFly) {
+        // Wait for the features, then press the real card's Fly here (it has replaced this one by then).
+        stubFly.disabled = true;
+        stubFly.textContent = 'Loading…';
+        const ready = this.hooks.featuresReady ? this.hooks.featuresReady() : Promise.resolve();
+        Promise.resolve(ready).then(() => {
+          const real = s.querySelector('[data-world-preview-card] [data-wp-fly]');
+          if (real && this.current === 'maps') real.click();
+          else {
+            stubFly.disabled = false;
+            stubFly.textContent = 'Fly here';
+          }
+        });
+        return;
+      }
       const pick = e.target.closest('[data-choose-map]');
       if (pick) {
         this.hooks.onClick && this.hooks.onClick('map');
@@ -931,12 +969,24 @@ export class Menus {
 
   /** Highlight the map currently loaded, everywhere it is mentioned. */
   syncMap(id) {
-    const def = MAPS.find((m) => m.id === id) || MAPS[0];
-    for (const el of this.root.querySelectorAll('[data-map-name]')) el.textContent = def.name;
-    for (const el of this.root.querySelectorAll('[data-map-blurb]')) {
-      el.textContent = `Now flying ${def.name} — ${def.subtitle}`;
+    // The World Map before features/world-preview.js is here to say so (its own syncMap wrapper takes over then).
+    if (id === WORLD_MAP) {
+      for (const el of this.root.querySelectorAll('[data-map-name]')) el.textContent = WORLD_MAP_TITLE;
+      for (const el of this.root.querySelectorAll('[data-map-blurb]')) el.textContent = `Now flying ${WORLD_MAP_TITLE}`;
+    } else {
+      const def = MAPS.find((m) => m.id === id) || MAPS[0];
+      for (const el of this.root.querySelectorAll('[data-map-name]')) el.textContent = def.name;
+      for (const el of this.root.querySelectorAll('[data-map-blurb]')) {
+        el.textContent = `Now flying ${def.name} — ${def.subtitle}`;
+      }
     }
     if (!this.screens.maps) return;
+    const stub = this.screens.maps.querySelector('[data-world-preview-stub]');
+    if (stub) {
+      const on = id === WORLD_MAP;
+      stub.classList.toggle('is-current', on);
+      stub.querySelector('[data-wp-stub-current]').hidden = !on;
+    }
     for (const m of MAPS) {
       const tag = this.screens.maps.querySelector(`[data-map-current="${m.id}"]`);
       const card = this.screens.maps.querySelector(`[data-map-card="${m.id}"]`);

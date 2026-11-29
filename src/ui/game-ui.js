@@ -298,6 +298,9 @@ export function installGameUi(menus, hooks = {}) {
 
     const maps = menus.screens.maps;
     if (maps) {
+      // The World Map's stand-in, like its real card (world-preview.js syncCardForGame): the games that fly.
+      const stub = maps.querySelector('[data-world-preview-stub]');
+      if (stub) stub.hidden = !(game === 'flight' || game === 'heli');
       const allowed = menus._gameMaps && menus._gameMaps[game];
       for (const m of MAPS) {
         const card = maps.querySelector(`[data-map-card="${m.id}"]`);

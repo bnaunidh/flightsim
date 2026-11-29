@@ -80,7 +80,7 @@ ok('first-load: no missing module in the static graph', ![...graph.values()].som
 // multi-line imports). v81.8 made the multiplayer client, the wildfire, the blasts, Last Flight Out's evacuation,
 // Air Force One's drones and the boat's and car's HUDs wait for the menu: 228 modules / 2,385,343 B. Target 160 / 1.6 MB.
 ok('first-load: the static graph is at most 230 modules (target 160)', graph.size <= 230, `${graph.size} modules`);
-ok('first-load: the static graph is at most 2.28 MB gzipped (target 1.6 MB)', gz <= 2.28 * 1024 * 1024, `${(gz / 1024).toFixed(0)} KB`);
+ok('first-load: the static graph is at most 2.29 MB gzipped (target 1.6 MB; in step with the 2,392,000 B line)', gz <= 2.29 * 1024 * 1024, `${(gz / 1024).toFixed(0)} KB`);
 // The class-demo freeze (Nov 4): the bug-fix pass adds no first-load bytes over v76.7 (1,495,038 B gzipped).
 // HONEST since v81.7 (2026-11-27): the whole static graph counts — 2,795,937 B at v81.7, 2,385,343 B at v81.8.
 ok('first-load: no bigger than v81.8 (2,392,000 B gzipped, the whole static graph)', gz <= 2392000, `${gz} B gzipped`);

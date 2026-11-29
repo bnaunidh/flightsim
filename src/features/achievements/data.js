@@ -112,6 +112,10 @@ export const ACHIEVEMENTS = [
   { id: 'story-low-road', name: 'Low Road', how: 'Chapter 3: never above 500 ft over the ground through the fjord.', glyph: 'wing', group: 'story', tier: 'silver' , later: true },
   { id: 'story-low-water', name: 'Out Before the Tide', how: 'Finish Chapter 4 of Signal Zero: bring Gannet Two’s flight case off Longbank.', glyph: 'anchor', group: 'story', tier: 'bronze' , later: true },
   { id: 'story-short-cut', name: 'Short Cut', how: 'Chapter 4: straight across the bank instead of down the channel.', glyph: 'boat', group: 'story', tier: 'silver' , later: true },
+  { id: 'story-red-flag', name: 'Red Flag', how: 'Finish Chapter 5 of Signal Zero: keep the truck in sight until the police box it in on Gateway Bridge.', glyph: 'flag', group: 'story', tier: 'bronze', later: true },
+  { id: 'story-bridge-run', name: 'Bridge Run', how: 'Chapter 5: fly under Gateway Bridge’s deck, between the towers, while tracking the truck.', glyph: 'rotor', group: 'story', tier: 'silver', later: true },
+  { id: 'story-two-bottles', name: 'Two Bottles', how: 'Finish Chapter 6 of Signal Zero: put out the engine fire and land at Ironhead on one engine.', glyph: 'flame', group: 'story', tier: 'bronze', later: true },
+  { id: 'story-one-engine-greaser', name: 'One-Engine Greaser', how: 'Chapter 6: touch down at Ironhead on one engine, under 1.5 m/s.', glyph: 'wing', group: 'story', tier: 'silver', later: true },
 
   /* ---- Milestones ---------------------------------------------------------*/
   { id: 'rank-pilot', name: 'Pilot', how: 'Reach the rank of Pilot.', glyph: 'seal', group: 'progress', tier: 'bronze' },

@@ -29,7 +29,7 @@
  */
 
 import { extLayer } from '../game/extensions.js';
-import { isKey } from '../flight/input.js';
+import { isKey, keyName } from '../flight/input.js';
 import { CAST, LINES } from './script.js';
 import { portrait } from './portraits.js';
 
@@ -101,6 +101,13 @@ html.ui-clean #sz-cinema .sz-chip, html.ui-clean #sz-cinema .sz-third { opacity:
 #sz-cinema .sz-skip:focus-visible { outline: 2px solid #fff; }
 @media (max-width: 720px) { #sz-cinema .sz-dlg { gap: 8px; } #sz-cinema .sz-dlg .sz-por { width: 56px; height: 56px; } #sz-cinema .sz-dlg .sz-text { font-size: 15px; } }
 @media (max-width: 480px) { #sz-cinema .sz-dlg .sz-por { width: 44px; height: 44px; } #sz-cinema .sz-dlg .sz-box { padding: 7px 10px 9px; } #sz-cinema .sz-dlg .sz-text { font-size: 14px; } }
+/* The chapters' tap buttons (PHOTO, CALL, the drill) only while a chapter is being flown (director.js playingClass). */
+html:not(.sz-playing) .sz-tapphoto { display: none !important; }
+/* A card up: the HUD's words (the objective, the coach, the radio line, the on-foot prompt) step out of its way. */
+html.sz-carded #ui .hud-objective, html.sz-carded #ui .hud-coach, html.sz-carded #ui .hud-subtitle, html.sz-carded .of-prompt {
+  opacity: 0 !important; visibility: hidden; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
+/* A finale that hides the HUD hides the minimap too: it sat on the scene's picture, the one HUD piece left. */
+html.sz-scene #ui > .minimap { opacity: 0 !important; visibility: hidden; transition: opacity 0.5s ease, visibility 0s linear 0.5s; }
 @media (prefers-reduced-motion: reduce) { #sz-cinema .sz-bar, #sz-cinema .sz-card, #sz-cinema .sz-chip, #sz-cinema .sz-third, #sz-cinema .sz-dlg, #sz-cinema .sz-fade { transition: none; } }
 `;
 
@@ -118,12 +125,53 @@ const C = {
   hold: null, // { pos, quat, vel } the aircraft is held at
   fade: 0, // seconds of black left (0 = none)
   skipCinematics: false,
+  clock: 0, // game seconds since the page loaded (when a line was said, for the cutscene's flush)
   log: [], // what was shown, for the tests
 };
 
+/*
+ * A cutscene's own lines (2026-11-28, the owner: "so now the plane's frozen").
+ * A finale used to queue its lines behind whatever the flight had left in the
+ * dialogue queue — Aurora's "Straight in, runway two seven" and "cleared to
+ * land" were still being read out on the apron — and at its end it dropped
+ * every line of its own that had not been reached. Chapter 3's apron scene
+ * showed NONE of its five: the player sat behind the bars, the aeroplane held,
+ * the radio repeating the approach, and called it a freeze.
+ *
+ * Now a scene that holds the aircraft clears the stale radio first (the line
+ * said as it began, the chapter's "talk to me", stays as its lead-in, at most
+ * LEAD_IN_MAX s of it), its lines go to the front of the queue, each holds for
+ * a scene reading time, and the scene runs until its last line has been read
+ * (planned up front, so the camera rail spans all of it), never more than
+ * SCENE_STRETCH_MAX s past its authored length.
+ */
+const LEAD_IN_MAX = 3.5;
+const LEAD_IN_AGE = 0.6;
+export const SCENE_STRETCH_MAX = 10;
+
+function words(text) {
+  return String(text || '').trim().split(/\s+/).filter(Boolean).length;
+}
+
+/** How long a cutscene's line holds: a touch quicker than a flight line (nothing else to watch), never under 2.6 s. */
+export function sceneLineSeconds(text) {
+  return Math.max(2.6, 1.1 + words(text) * 0.32);
+}
+
+/** The scene's planned length: its lines one after another from their `at`, after the lead-in. */
+export function planScene(def, leadIn = 0) {
+  const dur = def.dur || 10;
+  let cursor = Math.max(0, leadIn);
+  const lines = (def.beats || []).filter((b) => b.line && LINES[b.line]).sort((a, b) => (a.at || 0) - (b.at || 0));
+  for (const b of lines) {
+    const start = Math.max(b.at || 0, cursor);
+    cursor = start + (b.dur || sceneLineSeconds(LINES[b.line].text));
+  }
+  return Math.min(dur + SCENE_STRETCH_MAX, Math.max(dur, lines.length ? cursor + 0.8 : dur));
+}
+
 function readSeconds(text) {
-  const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
-  return 1.4 + words * 0.36;
+  return 1.4 + words(text) * 0.36;
 }
 
 function build() {
@@ -240,6 +288,19 @@ function showNextCard() {
   const e = build();
   if (!e || C.card || !C.cardQueue.length) return;
   const c = C.cardQueue.shift();
+  /*
+   * A card and the dialogue box never share the screen: where the HUD's
+   * bottom lane is high (the helicopter's panel, a tablet's pads) the box
+   * sat across the middle of the card (chapter 5's title under Mara's first
+   * line). A line that was up goes back to the front of the queue and is
+   * read in full once the card has gone.
+   */
+  if (C.dlg) {
+    const { left, ...line } = C.dlg;
+    C.dlgQueue.unshift(line);
+    clearLine();
+  }
+  cardedHud(c.kind || 'title');
   C.card = { ...c, left: c.dur };
   e.over.textContent = c.over || '';
   e.over.style.display = c.over ? '' : 'none';
@@ -263,9 +324,34 @@ function showNextCard() {
 function clearCard() {
   const e = C.el;
   C.card = null;
+  if (!C.cardQueue.length) cardedHud(null);
   if (!e) return;
   e.card.classList.remove('on');
   if (!C.cutscene && !C.cardQueue.length) bars(null);
+}
+
+/*
+ * While a card is up the HUD's own words step out of its way: the title card
+ * sat across the objective box, the coach line and the "Tap here to get out"
+ * prompt (chapter 5 on an iPad), and the recap printed over all of them and
+ * the tower's line. The recap is a frozen moment, so the whole HUD goes for
+ * it, as for a cutscene; a title card is flown through, so only the words
+ * fade (html.sz-carded), the instruments and the controls stay.
+ */
+function cardedHud(kind) {
+  if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.toggle('sz-carded', !!kind);
+  const sim = C.sim;
+  const hud = sim && sim.hud;
+  if (!hud || typeof hud.setHidden !== 'function') return;
+  if (kind === 'recap' && !C.cardHidHud && !C.cutscene) {
+    C.cardHidHud = { was: !!hud.hidden };
+    hud.setHidden(true);
+    sceneClass(true);
+  } else if (kind !== 'recap' && C.cardHidHud) {
+    if (!C.cardHidHud.was && !C.cutscene) hud.setHidden(false);
+    C.cardHidHud = null;
+    if (!C.cutscene) sceneClass(false);
+  }
 }
 
 /* ------------------------------------------------------- chip and third */
@@ -296,22 +382,30 @@ export function lowerThird(text, dur = 4) {
  * through the game's radio as chatter, with the HUD's own subtitle off so the
  * line is not shown twice.
  */
-export function say(idOrLine, { dur = null, urgency = 0 } = {}) {
+export function say(idOrLine, { dur = null, urgency = 0, scene = false } = {}) {
   const l = typeof idOrLine === 'string' ? LINES[idOrLine] : idOrLine;
   if (!l || !l.text) return;
-  if (C.dlgQueue.length > 8) C.dlgQueue.shift();
-  C.dlgQueue.push({ id: typeof idOrLine === 'string' ? idOrLine : null, who: l.who, text: l.text, radio: l.radio !== false, dur, urgency });
+  const item = { id: typeof idOrLine === 'string' ? idOrLine : null, who: l.who, text: l.text, radio: l.radio !== false, dur, urgency, scene, at: C.clock };
+  if (scene) {
+    // A scene's line goes ahead of anything the flight queued, behind the scene's earlier lines.
+    let i = 0;
+    while (i < C.dlgQueue.length && C.dlgQueue[i].scene) i++;
+    C.dlgQueue.splice(i, 0, item);
+  } else {
+    if (C.dlgQueue.length > 8) C.dlgQueue.shift();
+    C.dlgQueue.push(item);
+  }
   showNextLine();
 }
 
 function showNextLine() {
   const e = build();
-  if (!e || C.dlg || !C.dlgQueue.length) return;
+  if (!e || C.dlg || C.card || !C.dlgQueue.length) return;
   const l = C.dlgQueue.shift();
   const who = CAST[l.who] || CAST.lark;
-  const dur = Math.max(2.6, l.dur || readSeconds(l.text));
+  const dur = l.scene ? l.dur || sceneLineSeconds(l.text) : Math.max(2.6, l.dur || (C.cutscene && C.cutscene.def.hold ? Math.min(LEAD_IN_MAX, readSeconds(l.text)) : readSeconds(l.text)));
   C.dlg = { ...l, left: dur };
-  C.log.push({ t: performance.now(), kind: 'line', id: l.id, who: l.who });
+  C.log.push({ t: performance.now(), kind: 'line', id: l.id, who: l.who, scene: !!l.scene });
   e.por.innerHTML = '';
   try {
     e.por.appendChild(portrait(l.who, 152));
@@ -323,6 +417,7 @@ function showNextLine() {
   e.dlg.classList.toggle('is-range', l.who === 'range');
   e.dlg.classList.toggle('is-room', !l.radio);
   e.dlg.classList.add('on');
+  fitDialogue();
   // While a story line is up it IS the subtitle: the HUD's radio line (the
   // tower, say) steps out rather than print a second line under the box.
   if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.add('sz-talking');
@@ -337,6 +432,37 @@ function showNextLine() {
       /* silence is fine */
     }
   }
+}
+
+/*
+ * The box keeps clear of the HUD's right-hand column (the tracker, the tips,
+ * the wind card): centred at its full width it ran 4 px into the wind card
+ * on a laptop and 95 px across the tips on an iPad on its side. Where the
+ * column's cards reach down past the box's top, the box is narrowed and
+ * moved left of it. Measured when a line goes up and twice a second while
+ * one is showing, never per frame.
+ */
+function fitDialogue() {
+  const e = C.el;
+  if (!e || typeof document === 'undefined' || !e.dlg.getBoundingClientRect) return;
+  const box = e.dlg;
+  box.style.removeProperty('left');
+  box.style.removeProperty('width');
+  const col = document.querySelector('.hud-rstack');
+  if (!col || !col.getClientRects().length) return;
+  const cr = col.getBoundingClientRect();
+  let bottom = 0;
+  for (const k of col.children) {
+    if (!k.getClientRects().length) continue;
+    const r = k.getBoundingClientRect();
+    if (r.width > 4 && r.height > 4) bottom = Math.max(bottom, r.bottom);
+  }
+  const br = box.getBoundingClientRect();
+  if (!(bottom > br.top) || br.right <= cr.left - 10) return;
+  const right = cr.left - 12;
+  const w = Math.max(280, right - 12);
+  box.style.width = `${Math.round(w)}px`;
+  box.style.left = `${Math.round(right - w / 2)}px`;
 }
 
 function clearLine() {
@@ -370,18 +496,49 @@ export function playCutscene(def) {
     return Promise.resolve('skipped-setting');
   }
   return new Promise((resolve) => {
-    C.cutscene = { def, t: 0, fired: new Set(), resolve, hudWasHidden: false };
+    let leadIn = 0;
+    if (def.hold) leadIn = flushForScene();
+    C.cutscene = { def, t: 0, fired: new Set(), resolve, hudWasHidden: false, total: planScene(def, leadIn) };
     C.log.push({ t: performance.now(), kind: 'cutscene', id: def.id });
     bars(def.bars || 'big');
     show();
     if (def.hideHud && sim && sim.hud) {
       C.cutscene.hudWasHidden = !!sim.hud.hidden;
       sim.hud.setHidden(true);
+      sceneClass(true);
     }
     if (def.hold) holdStill(true);
     const e = C.el;
-    if (e) e.skip.classList.add('on');
+    if (e) {
+      // Say which key skips (the button worked, the key was a secret); a touch screen has only the button.
+      const touch = typeof document !== 'undefined' && document.documentElement.classList.contains('is-touch-device');
+      const k = touch ? '' : keyName('eventSkip', sim);
+      e.skip.textContent = k && k !== '—' ? `Skip ▸  ${k}` : 'Skip ▸';
+      e.skip.classList.add('on');
+    }
   });
+}
+
+/**
+ * A held scene is starting: the radio the flight left queued is stale (an
+ * approach call on the apron). Keep only what was said as the scene began —
+ * the chapter's lead-in — and at most LEAD_IN_MAX s of it. Returns how long
+ * the lead-in still holds.
+ */
+function flushForScene() {
+  const fresh = (l) => l && C.clock - (l.at || 0) <= LEAD_IN_AGE;
+  const keep = C.dlgQueue.filter((l) => l.scene || fresh(l));
+  const dropped = C.dlgQueue.length - keep.length;
+  C.dlgQueue.length = 0;
+  C.dlgQueue.push(...keep);
+  if (C.dlg && !fresh(C.dlg) && !C.dlg.scene) {
+    C.log.push({ t: performance.now(), kind: 'line-cut', id: C.dlg.id });
+    clearLine();
+  }
+  if (dropped) C.log.push({ t: performance.now(), kind: 'lines-flushed', n: dropped });
+  if (!C.dlg) showNextLine();
+  if (C.dlg) C.dlg.left = Math.min(C.dlg.left, LEAD_IN_MAX);
+  return C.dlg ? C.dlg.left + C.dlgQueue.filter((l) => !l.scene).reduce((a, l) => a + Math.min(LEAD_IN_MAX, Math.max(2.6, l.dur || readSeconds(l.text))), 0) : 0;
 }
 
 function endCutscene(how) {
@@ -393,12 +550,17 @@ function endCutscene(how) {
   C.dlgQueue.length = 0;
   clearLine();
   if (cs.def.hideHud && sim && sim.hud && !cs.hudWasHidden) sim.hud.setHidden(false);
-  if (cs.def.hold) holdStill(false);
+  sceneClass(false);
+  if (cs.def.hold && !C.keepHold) holdStill(false);
   const e = C.el;
   if (e) e.skip.classList.remove('on');
   if (!C.card && !C.cardQueue.length) bars(null);
   C.log.push({ t: performance.now(), kind: 'cutscene-end', id: cs.def.id, how });
   safe(() => cs.resolve(how));
+}
+
+function sceneClass(on) {
+  if (typeof document !== 'undefined' && document.documentElement) document.documentElement.classList.toggle('sz-scene', !!on);
 }
 
 /** The Skip key or button: clears whatever is up right now. */
@@ -441,6 +603,9 @@ export function holdStill(on) {
     return;
   }
   C.hold = { pos: ac.pos.clone(), quat: ac.quat.clone(), vel: ac.vel.clone(), onGround: ac.onGround };
+  // On the ground the scene is the aeroplane parked: held at a roll it kept its 30 m/s (the wheels
+  // turning, the roll's sound) under a still picture, which read as the game frozen mid-landing.
+  if (ac.onGround) C.hold.vel.set(0, 0, 0);
 }
 
 function applyHold() {
@@ -453,6 +618,9 @@ function applyHold() {
   ac.vel.copy(h.vel);
   if (ac.omega) ac.omega.set(0, 0, 0);
   ac.onGround = h.onGround;
+  // Parked (vel zeroed above, holdStill): the physics' one step from rest left a sideslip of up to its clamp
+  // (0.45 rad) on an aeroplane that is not moving, which the instruments and the chapter 6 robot then read.
+  if (h.onGround && h.vel.lengthSq() === 0 && Number.isFinite(ac.beta)) ac.beta = 0;
 }
 
 /* ----------------------------------------------------------------- fade */
@@ -471,18 +639,20 @@ export function fadeBlack(seconds = 1.2) {
 export function update(sim, dt) {
   if (!(dt > 0)) return;
   dt = Math.min(dt, 0.1);
+  C.clock += dt;
   const cs = C.cutscene;
   if (cs) {
     cs.t += dt;
     for (const b of cs.def.beats || []) {
       if (cs.fired.has(b) || cs.t < (b.at || 0)) continue;
       cs.fired.add(b);
-      if (b.line) say(b.line, { dur: b.dur || null });
+      if (b.line) say(b.line, { dur: b.dur || null, scene: true });
       if (b.caption) caption(b.caption, b.dur || 2.2);
       if (b.third) lowerThird(b.third, b.dur || 4);
       if (b.fn) safe(() => b.fn(sim));
     }
-    if (cs.t >= (cs.def.dur || 10)) endCutscene('ended');
+    // The planned length (planScene): every line of the scene read, the rail spanning it.
+    if (cs.t >= (cs.total || cs.def.dur || 10)) endCutscene('ended');
   }
   if (C.hold) applyHold();
   if (C.card) {
@@ -507,6 +677,11 @@ export function update(sim, dt) {
     }
   }
   if (C.dlg) {
+    C.fitT = (C.fitT || 0) + dt;
+    if (C.fitT > 0.5) {
+      C.fitT = 0;
+      fitDialogue();
+    }
     C.dlg.left -= dt;
     if (C.dlg.left <= 0) {
       clearLine();
@@ -524,7 +699,7 @@ export function update(sim, dt) {
 export function cameraHook(sim, dt, camera) {
   const cs = C.cutscene;
   if (!cs || typeof cs.def.camera !== 'function') return false;
-  const t01 = Math.min(1, cs.t / Math.max(0.01, cs.def.dur || 10));
+  const t01 = Math.min(1, cs.t / Math.max(0.01, cs.total || cs.def.dur || 10));
   try {
     cs.def.camera(t01, camera, sim, cs.t);
   } catch (e) {
@@ -555,7 +730,9 @@ export function hideAll() {
   C.chip = null;
   C.third = null;
   C.hold = null;
+  C.keepHold = false;
   C.fade = 0;
+  cardedHud(null);
   bars(null);
   const e = C.el;
   if (e) {
@@ -575,6 +752,16 @@ export function setSuspended(on) {
   else if (C.bars || C.card || C.dlg || C.cutscene || C.chip || C.third) e.root.hidden = false;
 }
 
+/**
+ * A chapter's finale: the aeroplane stays held after the scene until the
+ * debrief takes over (hideAll lets it go). Let go at the scene's end it rolled
+ * on for the frames before the card, and parked it read the crosswind as a
+ * 0.45 rad sideslip (chapter 6's robot check).
+ */
+export function keepHoldAfter(on) {
+  C.keepHold = !!on;
+}
+
 export function setSkipCinematics(on) {
   C.skipCinematics = !!on;
 }
@@ -587,8 +774,13 @@ export function cinemaState() {
     cardKind: C.card ? C.card.kind : null,
     line: C.dlg ? C.dlg.id || C.dlg.text : null,
     cutscene: C.cutscene ? C.cutscene.def.id : null,
+    sceneT: C.cutscene ? Math.round(C.cutscene.t * 10) / 10 : null,
+    sceneTotal: C.cutscene ? Math.round(C.cutscene.total * 10) / 10 : null,
+    sceneLines: C.cutscene ? (C.cutscene.def.beats || []).filter((b) => b.line).map((b) => b.line) : null,
+    sceneCamera: C.cutscene ? typeof C.cutscene.def.camera === 'function' : null,
     hold: !!C.hold,
     queued: C.cardQueue.length + C.dlgQueue.length,
+    cardsQueued: C.cardQueue.length,
     log: C.log.slice(-60),
   };
 }

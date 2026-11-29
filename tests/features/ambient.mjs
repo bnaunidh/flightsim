@@ -30,7 +30,8 @@
  *      300 m of the player, no NaN anywhere, no flyer under its floor
  *      (150 m AGL; 600 m over the field inside the approach corridors) —
  *      except a medevac on final to its own pad, which only happens with the
- *      player 1.5 km away.
+ *      player 1.5 km away — and that one is never inside the ground, and keeps
+ *      LAND_CLEAR (25 m) over the ground until LAND_NEAR (60 m) from its pad.
  *   7. GROUND SOAK: 10 simulated minutes per map (2 with --quick) of the real
  *      CarLayer on the real lanes at High: no vehicle ever within 5 m of a
  *      runway strip, and the ones on lanes drive.
@@ -405,6 +406,10 @@ for (const m of maps) {
   const elev = TR.AIRPORT.elev;
   let nan = 0;
   let floorBreach = 0;
+  let groundBreach = 0;
+  let worstGround = '';
+  let landBreach = 0;
+  let worstLand = '';
   let corridorBreach = 0;
   let minSep = Infinity;
   let minAgl = Infinity;
@@ -454,6 +459,19 @@ for (const m of maps) {
       if (landing) landings++;
       const ground = Math.max(0, TR.heightAt(p.x, p.z));
       const agl = p.y - ground;
+      // Never inside the ground, landing or not; and on the way down to a pad, LAND_CLEAR over the ground
+      // until the last LAND_NEAR metres (the owner's red medevac went into the hill in front of its pad).
+      if (agl < -0.5) {
+        groundBreach++;
+        if (!worstGround) worstGround = `${f.role} ${(-agl).toFixed(0)} m inside the ground (${f.mode || 'fly'}) at ${p.x.toFixed(0)},${p.z.toFixed(0)}, t=${(s * DT).toFixed(0)} s`;
+      }
+      if (landing && f.land && FL.LAND_CLEAR) {
+        const dPad = Math.hypot(p.x - f.land.x, p.z - f.land.z);
+        if (dPad > FL.LAND_NEAR + 5 && agl < FL.LAND_CLEAR - 1) {
+          landBreach++;
+          if (!worstLand) worstLand = `${f.role} at ${agl.toFixed(0)} m over the ground ${dPad.toFixed(0)} m from its pad (${f.mode}), t=${(s * DT).toFixed(0)} s`;
+        }
+      }
       if (!landing) {
         if (agl < minAgl) minAgl = agl;
         if (agl < FL.FLOOR_AGL - 1) {
@@ -471,6 +489,8 @@ for (const m of maps) {
   ok(`${m.id}: soak ${SOAK_S / 60} min with ${built.join(', ')} (${secs} s)`, true);
   ok(`${m.id}: no NaN in any flyer`, nan === 0, `${nan}`);
   ok(`${m.id}: no flyer under its floor (150 m AGL)`, floorBreach === 0, `${floorBreach} steps; least ${minAgl.toFixed(0)} m; ${worstFloor}`);
+  ok(`${m.id}: no flyer ever inside the ground (landing included)`, groundBreach === 0, `${groundBreach} steps; ${worstGround}`);
+  if (landings) ok(`${m.id}: a helicopter on its way down keeps ${FL.LAND_CLEAR} m over the ground until ${FL.LAND_NEAR} m from its pad`, landBreach === 0, `${landBreach} steps; ${worstLand}`);
   ok(`${m.id}: no flyer under 600 m inside the player's corridors`, corridorBreach === 0, `${corridorBreach} steps; ${worstFloor}`);
   ok(`${m.id}: no flyer within 300 m of the player`, minSep >= FL.SEP, `nearest ${minSep.toFixed(0)} m`);
   // The overflights (2026-11-25) keep well clear of every other flyer; the map's own fly as they always did (reported).

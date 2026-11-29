@@ -79,7 +79,7 @@ const P = Ch4.PLACE;
   const loaded = await Chapters.loadModule(entry);
   ok('ch4: loadModule brings the chapter in', loaded === mod && entry.module === mod);
   const shipped = Chapters.availableChapters().map((c) => c.n);
-  ok('ch4: the shipped chapters run 1, 2, 3, 4 with no gaps; 5 onward are coming soon', shipped.join() === '1,2,3,4' && Chapters.CHAPTERS.filter((c) => c.n >= 5).every((c) => !c.available && !c.module && !c.load), shipped.join());
+  ok('ch4: the shipped chapters run from 1 with no gaps and include 4 (5-6 shipped after it); 7 onward are coming soon', shipped.slice(0, 4).join() === '1,2,3,4' && shipped.every((n, i) => n === i + 1) && Chapters.CHAPTERS.filter((c) => c.n >= 7).every((c) => !c.available && !c.module && !c.load), shipped.join());
   ok('ch4: one beat, a boat shout on Longbank Sands at dawn', mod.beats.length === 1 && B.id === 'story-ch04-bank' && B.vehicle === 'boat' && B.subject === 'boat' && B.map === 'longbank' && B.weather.time === 'sunset' && MAPS.some((m) => m.id === 'longbank' && m.game === 'boat'));
   ok('ch4: a story def, hidden from every board, failing on a crash', B.game === 'story' && B.hidden === true && B.category === 'story' && B.failOnCrash === true);
   ok('ch4: six objectives, as the bible lists them', mod.objectives.length === 6 && /channel/.test(mod.objectives[0]) && /Cole/.test(mod.objectives[1]) && /bar/.test(mod.objectives[2]) && /On foot/.test(mod.objectives[3]) && /Hold E/.test(mod.objectives[4]) && /tide/.test(mod.objectives[5]));
@@ -233,7 +233,7 @@ T.applyMap('longbank');
   for (const id of ['ch01-the-glint', 'ch02-fire-line', 'ch03-range-control', 'ch04-low-water']) Save.recordChapter(done, id, { medal: 'silver', score: 80, time: 400 });
   done.chapter = 'ch05-the-bridge';
   const plan = Save.resumePlan(done, CH);
-  ok('after: chapter 5 has not shipped, so Continue after chapter 4 is TO BE CONTINUED from chapter 4', plan.kind === 'tbc' && plan.last === 'ch04-low-water', JSON.stringify(plan));
+  ok('after: chapter 5 has shipped, so Continue after chapter 4 starts chapter 5', plan.kind === 'start' && plan.chapter === 'ch05-the-bridge', JSON.stringify(plan));
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

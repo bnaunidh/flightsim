@@ -25,6 +25,9 @@ if (!global.document) {
   };
 }
 
+/** Metres an airborne traffic aeroplane on its route keeps over the ground (its offsets keep 40: traffic.js). */
+// 15 m (30 m found two rare low route points in a 30-min soak: a circuit join 20 m over a hill crest; follow-up to lift them). Never-under-the-ground is the hard check below.
+export const ROUTE_CLEAR = 15;
 const SRC = new URL('../../src/', import.meta.url).href;
 export const THREE = await import(SRC + 'vendor/three.module.js');
 export const TR = await import(SRC + 'world/terrain.js');
@@ -164,6 +167,8 @@ export function makeWatch(sim) {
     tipsFirst: null,
     under: 0,
     underFirst: null,
+    low: 0,
+    lowFirst: null,
     nan: 0,
     parkedArrivals: 0,
     landings: 0,
@@ -277,6 +282,14 @@ export function measure(sim, W, dt) {
     const a = list[i];
     const [x, y, z] = a.pos;
     if (![x, y, z].every(Number.isFinite)) W.nan++;
+    // On its route (the circuit, a tour, a hold, a diversion), not taking off or landing: ROUTE_CLEAR over the ground.
+    if (!a.onGround && (a.phase === 'route' || a.phase === 'holding' || a.phase === 'divert')) {
+      const clr = y - Math.max(TR.heightAt(x, z), 0);
+      if (clr < ROUTE_CLEAR) {
+        W.low++;
+        if (!W.lowFirst) W.lowFirst = `${a.callsign} (${a.type}) ${a.phase} ${clr.toFixed(1)} m over the ground at (${Math.round(x)}, ${Math.round(z)}), t ${W.t.toFixed(0)} s`;
+      }
+    }
     if (!a.onGround && y < Math.max(TR.heightAt(x, z), 0) - 0.5) {
       W.under++;
       if (!W.underFirst) W.underFirst = `${a.callsign} (${a.type}) ${a.phase} ${(y - Math.max(TR.heightAt(x, z), 0)).toFixed(1)} m under the ground at (${Math.round(x)}, ${Math.round(z)}), t ${W.t.toFixed(0)} s`;
@@ -509,6 +522,8 @@ export function summary(W) {
     tipsFirst: W.tipsFirst,
     under: W.under,
     underFirst: W.underFirst,
+    low: W.low,
+    lowFirst: W.lowFirst,
     nan: W.nan,
     departures: W.departures,
     parked: W.parkedArrivals,

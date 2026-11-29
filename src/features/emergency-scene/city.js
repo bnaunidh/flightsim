@@ -846,6 +846,29 @@ function stepBoat(R, sim, dt) {
   }
 }
 
+/** Metres the rescue helicopter keeps over the ground on its way (HELI_LOW within HELI_NEAR of where it is going). */
+export const HELI_CRUISE = 90;
+export const HELI_LOW = 24;
+export const HELI_NEAR = 450;
+
+/**
+ * The lowest the rescue helicopter may be at (x, z), on its line to `to` (`dist` metres off): HELI_CRUISE
+ * over the highest ground under its rotor and along the next 700 m of the line (bar the last 120 m, where it
+ * comes down to the scene), easing to HELI_LOW over the ground as it gets within HELI_NEAR. `hard`: only
+ * what is under the rotor and HELI_LOW (the floor nothing may push it under).
+ */
+export function heliFloor(x, z, to, dist, hard = false) {
+  const g = (px, pz) => Math.max(0, heightAt(px, pz));
+  let top = g(x, z);
+  for (const [dx, dz] of [[14, 0], [-14, 0], [0, 14], [0, -14]]) top = Math.max(top, g(x + dx, z + dz));
+  if (hard) return top + HELI_LOW;
+  const ux = dist > 1 ? (to.x - x) / dist : 0;
+  const uz = dist > 1 ? (to.z - z) / dist : 0;
+  const look = Math.max(0, Math.min(700, dist - 120));
+  for (let d = 50; d <= look; d += 50) top = Math.max(top, g(x + ux * d, z + uz * d));
+  return top + HELI_LOW + (HELI_CRUISE - HELI_LOW) * Math.min(1, dist / HELI_NEAR);
+}
+
 function stepHeli(R, sim, dt) {
   const h = R.heli;
   if (h.gone) return;
@@ -874,10 +897,18 @@ function stepHeli(R, sim, dt) {
   const oz = -Math.cos((hdg + 90) * D2R) * 26;
   const x = from.x + (to.x - from.x) * e + ox;
   const z = from.z + (to.z - from.z) * e + oz;
-  // Seventy metres over the ground on the way, down to a hover 24 m over the aeroplane.
+  // A hover 24 m over the aeroplane; on the way, HELI_CRUISE over the highest ground on the next stretch of
+  // its line, not just the ground under it: it used to fly 24-70 m over the point beneath it, and on a slope
+  // that is the red helicopter in the hillside and the trees (the owner, "this helicopter bruh").
   const hover = Math.max(0, inc.y) + 24;
-  const high = leaving ? Math.min(1, e * 3) : 1 - e;
-  const y = Math.max(hover, Math.max(0, heightAt(x, z)) + 24 + high * 46) + Math.sin(R.t * 0.8) * 0.4;
+  const dist = Math.hypot(to.x - x, to.z - z);
+  const want = Math.max(hover, heliFloor(x, z, to, dist));
+  // Climbs and descends at a helicopter's rate, never under its floor where it now is.
+  const prev = Number.isFinite(h.y) && dt > 0 ? h.y : want;
+  const step = want - prev;
+  const eased = prev + Math.max(-6 * dt, Math.min(9 * dt, step));
+  const floorHere = Math.max(hover, heliFloor(x, z, to, dist, true));
+  const y = Math.max(eased, floorHere) + Math.sin(R.t * 0.8) * 0.4;
   h.x = x;
   h.z = z;
   h.y = y;

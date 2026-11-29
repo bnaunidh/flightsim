@@ -1217,6 +1217,9 @@ function buildCard(sim) {
       <span class="map-current" data-wp-current hidden>Currently flying here</span>
       <button class="primary" type="button" data-wp-fly>Fly here</button>
     </div>`;
+  // The menu's stand-in (ui/menus.js buildMaps) held this place while the features were on their way.
+  const stub = grid.querySelector('[data-world-preview-stub]');
+  if (stub) stub.remove();
   grid.insertBefore(card, grid.firstChild);
   drawSketch(card.querySelector('canvas'));
   card.addEventListener('click', (e) => {

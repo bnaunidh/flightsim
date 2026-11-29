@@ -94,6 +94,15 @@ export const TOUCH_PHRASES = [
   [/Landing gear! Press <kbd>G<\/kbd> before you land/g, 'Landing gear! Tap GEAR before you land'],
   [/Press <kbd>F<\/kbd> for flaps/g, 'Tap FLAPS for flaps'],
   [/Ease back on <kbd>S<\/kbd>/g, 'Ease the stick back'],
+  // The story's hints (src/story/ch0N, the story QA pass 2026-11-28): bare key letters with no <kbd>.
+  [/ease back on S\b/g, 'ease the stick back'],
+  [/\b([Gg])ear G, flaps F\b/g, (m, g) => `${g}ear: tap GEAR, flaps: tap FLAPS`],
+  [/Shift steps the lever up: Slow, Half, Full\. A and D steer\./g, 'The lever steps up: Slow, Half, Full. Steer with the STEER strip.'],
+  [/Ctrl steps the lever down to Astern\./g, 'The lever steps down to Astern.'],
+  [/W A S D to run, the mouse or arrows to look\./g, 'The thumb-stick runs; drag the look pad to look.'],
+  [/\bO, or the button\b/g, 'tap the button'],
+  [/Walk up to her and press <kbd>O<\/kbd>\./g, "Walk up to her and tap the button."],
+  [/hold <kbd>E<\/kbd> until the bar fills/g, 'hold the button until the bar fills'],
   // The single keys that are left, as the control that stands in for each.
   [/(?:Hold|hold) <kbd>Shift<\/kbd>/g, 'slide the throttle up'],
   [/(?:Hold|hold) <kbd>Ctrl<\/kbd>/g, 'slide the throttle down'],
@@ -116,7 +125,7 @@ export const TOUCH_PHRASES = [
 /** Is there a key named in this line at all? */
 export function hasKeyWords(text) {
   // …or a key written bare, the way the hints are ("with Ctrl", "(Space)", "W A S D", "The I key").
-  return typeof text === 'string' && /<kbd>|\b(?:Press|press|Hold|hold|Tap|tap) (?:Shift|Ctrl|Space|Esc|Enter|[A-Z0-9])(?![\w'’])|\b(?:Shift|Ctrl)\b|\bSpace is\b|\((?:Space|G|A and D)\)|W A S D|\bpress SPACE\b|\bwith (?:Space|[ADSQEWF])\b|\bS pulls\b|\bThe I key\b|\bQ and E\b|\bA and D\b|\bon S\b/.test(text);
+  return typeof text === 'string' && /<kbd>|\b(?:Press|press|Hold|hold|Tap|tap) (?:Shift|Ctrl|Space|Esc|Enter|[A-Z0-9])(?![\w'’])|\b(?:Shift|Ctrl)\b|\bSpace is\b|\((?:Space|G|A and D)\)|W A S D|\bpress SPACE\b|\bwith (?:Space|[ADSQEWF])\b|\bS pulls\b|\bThe I key\b|\bQ and E\b|\bA and D\b|\bon S\b|\b[Gg]ear G\b|\bO, or the button\b/.test(text);
 }
 
 /**

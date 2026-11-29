@@ -325,7 +325,7 @@ const DREAMLIFTER = {
     alongNose: 0.17,
     bellyY: -1.9,
     laps: [2.25, -1.3],
-    cheat: { y0: -0.95, y1: -0.55, z0: -27.0, z1: 31.0 },
+    cheat: { y0: -1.8, y1: -1.42, z0: -27.0, z1: 31.0 },
     reg: { z: 26.5, y: 0.45, w: 3.0 },
     windows: [],
     doors: [{ id: '#1', z: -22.3, y: 0.465, w: 1.07, h: 1.93, kind: 'passenger', sill: -0.5 }],

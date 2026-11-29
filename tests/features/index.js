@@ -11,6 +11,7 @@ import { check as aircrew } from './aircrew.browser.js';
 import { check as atcPopup } from './atc-popup.browser.js';
 import { check as atcPlus } from './atc-plus.browser.js';
 import { check as photoMode } from './photo-mode.browser.js';
+import { check as worldCardEarly } from './world-card-early.browser.js';
 import { check as photoStudio } from './photo-studio.browser.js';
 import { check as airFuel } from './air-fuel.browser.js';
 import { check as airport } from './airport.browser.js';
@@ -246,6 +247,7 @@ export const CHECKS = [
   // More ATC: clearance to landing with readbacks, ILS vectors, MAYDAY holding the traffic, the touch buttons.
   { id: 'atc-plus', check: atcPlus },
   { id: 'photo-mode', check: photoMode },
+  { id: 'world-card-early', check: worldCardEarly },
   { id: 'photo-studio', check: photoStudio },
   // After aircrew: the walking pilot knocked down by anything that moves (the pilot brief).
   { id: 'pilot', check: pilot },

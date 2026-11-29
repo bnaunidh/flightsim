@@ -197,9 +197,9 @@ const CH = Chapters.CHAPTERS.map((c) => ({ id: c.id, available: c.available, bea
   const MAPS = (await imp('src/world/maps.js')).MAPS;
   ok('chapters: every map id is a real map', C.every((c) => MAPS.some((m) => m.id === c.map)), C.filter((c) => !MAPS.some((m) => m.id === c.map)).map((c) => c.map).join());
   ok('chapters: chapter 1 is available with its module; later shipped ones load lazily; every locked one is "coming soon" with neither', C[0].available && C[0].module && C[1].available && typeof C[1].load === 'function' && !C[1].module && C.every((c) => (c.available ? !!(c.module || c.load) : !c.module && !c.load)));
-  // Chapters 2-4 were dev-only for the class demo; released to everyone 2026-11-27. Dev mode off, they are offered all the same.
+  // Chapters 2-4 were dev-only for the class demo; released to everyone 2026-11-27, and 5-6 shipped released 2026-11-28. Dev mode off, they are offered all the same.
   Chapters.setDevCheck(() => false);
-  ok('released: with Dev mode off, chapters 1-4 are offered and playable (no longer dev-only)', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4' && [1, 2, 3].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.CHAPTERS.slice(1, 4).every((c) => !c.dev));
+  ok('released: with Dev mode off, chapters 1-6 are offered and playable (none dev-only)', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4,5,6' && [1, 2, 3, 4, 5].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.CHAPTERS.slice(1, 6).every((c) => !c.dev));
   {
     const one = Save.blank();
     Save.recordChapter(one, 'ch01-the-glint', { medal: 'gold', score: 90, time: 380 });
@@ -208,7 +208,7 @@ const CH = Chapters.CHAPTERS.map((c) => ({ id: c.id, available: c.available, bea
     ok('released: with Dev mode off, chapter 1 done → Continue starts chapter 2', plan.kind === 'start' && plan.chapter === 'ch02-fire-line', JSON.stringify(plan));
   }
   Chapters.setDevCheck(() => true);
-  ok('dev: with Dev mode on, chapters 1-4 are offered and playable', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4' && [1, 2, 3].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.offeredChapters()[1].available === true);
+  ok('dev: with Dev mode on, chapters 1-6 are offered and playable', Chapters.availableChapters().map((c) => c.n).join() === '1,2,3,4,5,6' && [1, 2, 3, 4, 5].every((i) => Chapters.chapterPlayable(C[i])) && Chapters.offeredChapters()[1].available === true);
   ok('chapters: a lazily loaded chapter imports to a module with beats, and is remembered', await (async () => {
     const m = await Chapters.loadModule(C[1]);
     return !!(m && Array.isArray(m.beats) && m.beats.length >= 1 && C[1].module === m && Chapters.availableChapters().length >= 2);
@@ -220,7 +220,7 @@ const CH = Chapters.CHAPTERS.map((c) => ({ id: c.id, available: c.available, bea
     const plan = Save.resumePlan(one, Chapters.offeredChapters());
     ok('dev: with Dev mode on, chapter 1 done → Continue starts chapter 2', plan.kind === 'start' && plan.chapter === 'ch02-fire-line', JSON.stringify(plan));
   }
-  ok('dev: chapters 5 onward are coming soon in both modes', Chapters.CHAPTERS.filter((c) => c.n >= 5).every((c) => !Chapters.chapterOffered(c)));
+  ok('dev: chapters 7 onward are coming soon in both modes', Chapters.CHAPTERS.filter((c) => c.n >= 7).every((c) => !Chapters.chapterOffered(c)));
   ok('chapters: the shipped ones come first, in order (no gaps in the story)', C.findIndex((c) => !c.available) === -1 || C.slice(C.findIndex((c) => !c.available)).every((c) => !c.available));
   ok('chapters: chapterLabel reads "Chapter 1 of 12: The Glint"', Chapters.chapterLabel(C[0]) === 'Chapter 1 of 12: The Glint');
   ok('chapters: every chapter has a recap for "Previously on…"', C.filter((c) => !c.epilogue).every((c) => Array.isArray(Script.RECAPS[c.id]) && Script.RECAPS[c.id].filter(Boolean).length >= 2));

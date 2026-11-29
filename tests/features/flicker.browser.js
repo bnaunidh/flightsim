@@ -13,6 +13,7 @@
  *        high and far             Kestrel, 45,000 ft, chase, diving    6.80%
  *        the cockpit              Kestrel, 27,000 ft, level            5.26%
  *        the aurora               Nunatak, 3,000 ft, night, facing N   4.30%
+ *        the helicopter start     Kestrel hospital pad, the town behind (z-fight guard; see SPOTS)
  *      (the share of the screen flickering more than three times a second
  *      by the probe's perceptual measure, 0.05 of display brightness).
  *      Each must now stay under FLICKER_MAX of the screen, and the worst
@@ -77,6 +78,18 @@ export const SPOTS = [
   // The night sky over Nunatak, facing the northern lights (world/features.js AURORA): the old 100 m striations
   // stacked to white and shimmered — 4.3% of the screen, WCAG window 10%, before the realism pass.
   { name: 'the Nunatak night sky: the aurora and the cloud, 3,000 ft, chase, facing north', map: 'nunatak', altFt: 3000, view: 'chase', look: 'level', time: 'night', heading: 0, was: 0.043 },
+  /*
+   * The helicopter Free Flight start: Kestrel's Cottage Hospital roof pad, the Skyhook parked (speed 0), calm,
+   * the Follow view looking over the town's roofs 50-60 m behind the pad (2026-11-28). The heli sweep flagged the
+   * town here at WCAG 1.45% / window 11.3% — with the probe's ground roll (setupScenario's 5 m/s at altFt 0)
+   * gliding the machine off the deck: that was the houses' windows and shutters sliding across the screen, not a
+   * flash (no z-fight on any ray, no coplanar faces in any building — buildings.mjs; the same frames averaged over
+   * 8 px blocks 0.06%, over 32 px and over WCAG's own 10-degree field nothing at all). Parked, as the game starts,
+   * it is 0.01% flickering / WCAG window 0.01%. A copy of the town's roofs and walls 0.3 mm off them (a real
+   * z-fight, injected) reads 0.8% / 4.2% here from the camera's own sway, failing both checks: this is the spot
+   * that catches one coming back.
+   */
+  { name: 'the helicopter Free Flight start: the Kestrel Cottage Hospital roof pad, the town behind, chase', map: 'kestrel', aircraft: 'harrier', altFt: 0, speed: 0, windKts: 0, view: 'chase', look: 'level', was: null },
 ];
 
 export async function check(sim, r, say = () => {}) {
@@ -126,7 +139,7 @@ export async function check(sim, r, say = () => {}) {
     for (const s of SPOTS) {
       say(`flicker: ${s.name}`);
       const m = await P.runScenario(sim, s, { frames: 60, fps: 30, raycast: false });
-      r.ok(`flicker: ${s.name} — under ${pct(FLICKER_MAX)} of the screen flickers (was ${pct(s.was)})`, m.percArea <= FLICKER_MAX,
+      r.ok(`flicker: ${s.name} — under ${pct(FLICKER_MAX)} of the screen flickers${s.was != null ? ` (was ${pct(s.was)})` : ''}`, m.percArea <= FLICKER_MAX,
         `${pct(m.percArea)}, worst window ${pct(m.percWindow)}`);
       r.ok(`flicker: ${s.name} — WCAG flashing under ${pct(WCAG_WINDOW_MAX)} of any 10-degree field`, m.wcagWindow <= WCAG_WINDOW_MAX,
         `${pct(m.wcagWindow)} (area ${pct(m.wcagArea)})`);

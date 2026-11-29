@@ -104,6 +104,20 @@ registerExtension({
       },
     },
     {
+      label: 'Story: play chapter 6',
+      hint: 'Starts Signal Zero chapter 6, Mayday (the engine fire and the escort), in replay mode (your place in the story is kept).',
+      run(sim) {
+        import('./director.js').then((m) => m.replayChapter('ch06-mayday')).catch((e) => console.error('[story] could not start', e));
+      },
+    },
+    {
+      label: 'Story: play chapter 5',
+      hint: 'Starts Signal Zero chapter 5, The Bridge (the truck chase), in replay mode (your place in the story is kept).',
+      run(sim) {
+        import('./director.js').then((m) => m.replayChapter('ch05-the-bridge')).catch((e) => console.error('[story] could not start', e));
+      },
+    },
+    {
       label: 'Story: play chapter 2',
       hint: 'Starts Signal Zero chapter 2, Fire Line, in replay mode (your place in the story is kept).',
       run(sim) {
