@@ -1,10 +1,12 @@
 /**
  * The aeroplane's door at the end of a jet bridge.
  *
- * Standing in the cab's mouth there is a small menu — Fly as pilot, and
- * Co-pilot and Passenger greyed out ("coming soon": the owner wants them
- * later) — and one thing to do, on E (or a tap on the prompt, the Use button,
- * or the menu's own button) and on O like every other way of getting in:
+ * Standing in the cab's mouth there is a small menu — Fly as pilot, Fly as
+ * co-pilot (features/copilot: the right-hand seat, an AI captain flying a
+ * short trip; greyed "single pilot" in a type flown by one), and Passenger
+ * greyed out ("coming soon": the next lane) — and one thing to do as pilot,
+ * on E (or a tap on the prompt, the Use button, or the menu's own button) and
+ * on O like every other way of getting in:
  *
  *   YOUR OWN AEROPLANE, docked here: back into its seat by onFoot's own
  *   hand-back (onFoot.end), so every rule about that still holds.
@@ -24,6 +26,7 @@ import { inGame } from '../mpplay/shared.js';
 import { extLayer } from '../../game/extensions.js';
 import { spawnFuel } from '../spawns.js';
 import { CAB_MOUTH } from './shape.js';
+import { seatWhy, flyAsCopilot } from '../copilot/hook.js';
 
 /** Metres from the cab's mouth: the door can be used. */
 const REACH = 2.2;
@@ -230,19 +233,27 @@ async function takeParked(sim, A) {
   return true;
 }
 
-/** Fly as pilot. Returns a line to say, or ''. */
-export function board(sim, A) {
+/** Fly as pilot — or, with `seat` 'copilot', as the first officer. Returns a line to say, or ''. */
+export function board(sim, A, seat = 'pilot') {
   if (B.busy || !A || !A.who) return '';
+  const copilot = seat === 'copilot';
+  if (copilot) {
+    const no = seatWhy(sim, typeAt(sim, A));
+    if (no) return no === 'single pilot' ? 'This aeroplane is flown by one pilot' : no;
+  }
   hideMenu();
   if (A.who === 'player') {
     // onFoot's own hand-back (the one O beside the aeroplane ends in): brakes, override, engines, the touch layer.
     B.stats.own++;
     onFoot.end(sim);
+    if (copilot) flyAsCopilot(sim, { from: 'door' });
     return '';
   }
   const why = whyNot(sim, A);
   if (why) return why;
-  takeParked(sim, A).catch((e) => {
+  takeParked(sim, A).then((ok) => {
+    if (ok && copilot) flyAsCopilot(sim, { from: 'door' });
+  }).catch((e) => {
     console.warn('[jetway] could not put you in that seat', e);
     if (sim.hud && sim.hud.notify) sim.hud.notify('That aeroplane will not start just now', 'warn', 3);
   });
@@ -293,11 +304,18 @@ const CSS = `
 @media (max-height: 520px) { .jw-menu { bottom: auto; top: 64px; } }
 `;
 
-function build() {
-  if (B.el || typeof document === 'undefined' || !document.createElement) return B.el;
+/** The door menu's look, once: the terminal's departures menu (terminal/activities.js) is the same card. */
+export function addMenuCss() {
+  if (typeof document === 'undefined' || !document.head || document.getElementById('jw-menu-css')) return;
   const style = document.createElement('style');
+  style.id = 'jw-menu-css';
   style.textContent = CSS;
   document.head.appendChild(style);
+}
+
+function build() {
+  if (B.el || typeof document === 'undefined' || !document.createElement) return B.el;
+  addMenuCss();
   const el = document.createElement('div');
   el.className = 'jw-menu';
   el.setAttribute('role', 'group');
@@ -308,9 +326,9 @@ function build() {
   el.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (!btn || btn.disabled || btn.dataset.seat !== 'pilot') return;
+    if (!btn || btn.disabled || (btn.dataset.seat !== 'pilot' && btn.dataset.seat !== 'copilot')) return;
     ev.preventDefault();
-    const fn = B.onPilot;
+    const fn = btn.dataset.seat === 'copilot' ? B.onCopilot : B.onPilot;
     if (fn) fn();
   });
   B.el = el;
@@ -327,11 +345,16 @@ export function atDoor(sim, A, w) {
   const t = typeAt(sim, A);
   const why = whyNot(sim, A);
   const key = sim.touch ? '' : keyName('interact', sim);
-  const sig = `${A.i}|${t ? t.id : ''}|${why}|${key}`;
+  const no = why || seatWhy(sim, t);
+  const sig = `${A.i}|${t ? t.id : ''}|${why}|${key}|${no}`;
   const el = build();
   if (!el) return;
   B.onPilot = () => {
     const say = board(sim, A);
+    if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'info', 2.8);
+  };
+  B.onCopilot = () => {
+    const say = board(sim, A, 'copilot');
     if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'info', 2.8);
   };
   if (B.shown === sig) return;
@@ -339,7 +362,7 @@ export function atDoor(sim, A, w) {
   const name = t ? t.name : 'aircraft';
   el.innerHTML = `<h4>Board the ${name}</h4><div class="row">`
     + `<button type="button" data-seat="pilot"${why ? ' disabled' : ''}>Fly as pilot${key && !why ? `<kbd>${key}</kbd>` : ''}${why ? `<small>${why}</small>` : ''}</button>`
-    + '<button type="button" data-seat="copilot" disabled>Co-pilot<small>coming soon</small></button>'
+    + `<button type="button" data-seat="copilot"${no ? ' disabled' : ''}>Fly as co-pilot<small>${no || 'the captain flies, you help'}</small></button>`
     + '<button type="button" data-seat="passenger" disabled>Passenger<small>coming soon</small></button></div>';
   el.classList.add('on');
 }
@@ -348,6 +371,7 @@ export function hideMenu() {
   if (B.el && B.shown) B.el.classList.remove('on');
   B.shown = '';
   B.onPilot = null;
+  B.onCopilot = null;
 }
 
 export function menuState() {

@@ -492,8 +492,9 @@ function jet(cp, parts, E, hit) {
       parts.note('canopy lock');
     }
   }
-  // Two grab rails on the coaming, either side of the HUD: what a hand finds under g.
-  if (hudMesh) {
+  // Two grab rails on the coaming, either side of the HUD: what a hand finds under g. (Not on the racer's low
+  // hood: two black hooks standing on it, the first thing the eye found.)
+  if (hudMesh && cp.userData.family !== 'racer') {
     const b = boxOf(cp, hudMesh);
     const z = (b.min.z + b.max.z) / 2;
     for (const s of [-1, 1]) {

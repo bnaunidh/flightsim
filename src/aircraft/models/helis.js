@@ -108,6 +108,34 @@ function deckAndMast(b, { z0, z1, w, roofY, topY, hubY, hubZ, mastR = 0.09, exha
   b.put(new THREE.CylinderGeometry(mastR * 2.4, mastR * 2.4, 0.06, 14), m.grey, { p: [0, hubY - 0.2, hubZ] });
 }
 
+/**
+ * A helicopter's nose, as the real ones are drawn: NOT a bullet (roundNose grows top and bottom alike about the
+ * centre, which made every cabin here a capsule with a hemisphere on its front). The windscreen rakes back in a
+ * long shallow curve from a low tip to the roof; the chin turns down to the belly within the first third; in plan
+ * it is round. `tipTop`/`tipBot`: the tip's height span; `rake` > 1 keeps the windscreen low for longer;
+ * `chin` > 1 rounds the chin off sooner.
+ */
+function heliNose(z0, len, to, { tipTop, tipBot, rake = 1.7, chin = 2.6, plan = 0.6, steps = 9 } = {}) {
+  const out = [];
+  for (let i = 0; i <= steps; i++) {
+    const t = 1 - Math.cos(((i / steps) * Math.PI) / 2); // dense at the tip
+    const u = 1 - t;
+    const top = tipTop + (to.top - tipTop) * (1 - u ** rake);
+    const bot = to.bot + (tipBot - to.bot) * u ** chin;
+    out.push({
+      z: z0 + len * t,
+      w: to.w * Math.max(0, 1 - u * u) ** plan,
+      top,
+      bot,
+      yc: lerpN(tipBot + (tipTop - tipBot) * 0.5, to.yc ?? (to.top + to.bot) / 2, Math.min(1, t * 1.6)),
+      nT: lerpN(2.0, to.nT ?? 2.4, t),
+      nB: lerpN(2.2, to.nB ?? 2.4, t),
+    });
+  }
+  return out;
+}
+const lerpN = (a, b, t) => a + (b - a) * t;
+
 /** A fin with a leading-edge sweep, from the boom at `zBase` up `height`. */
 function fin(b, { zBase, baseY, height, rootChord, tipChord, sweep = 0.4, lean = 0, mat = null, t = 0.12 }) {
   const f = wing({
@@ -286,15 +314,18 @@ function hoist(b, { x, y, z }) {
 function doorSeam(b, h, { z0, z1, yTop, yBot, sides = [1, -1] }) {
   const { m } = b;
   if (low()) return;
+  // By angle on the steep side (by height it ran off the belly).
   for (const side of sides) {
     for (const z of [z0, z1]) {
+      const aTop = Math.max(h.angleAt(z, yTop), 0.5);
+      const aBot = Math.min(h.angleAt(z, yBot), 2.45);
+      if (!(aBot > aTop + 0.1)) continue;
       const pts = [];
-      for (let k = 0; k <= 5; k++) {
-        const y = yBot + ((yTop - yBot) * k) / 5;
-        const p = h.point(z, h.angleAt(z, y));
-        pts.push([side * (Math.abs(p.x) + 0.006), p.y, z]);
+      for (let k = 0; k <= 7; k++) {
+        const p = h.point(z, aTop + ((aBot - aTop) * k) / 7);
+        pts.push([side * (Math.abs(p.x) + 0.012), p.y, z]);
       }
-      b.put(tubePath(pts, 0.012, 4), m.dark);
+      b.put(tubePath(pts, 0.011, 4), m.dark);
     }
   }
 }
@@ -318,14 +349,15 @@ function buildBell407(b) {
   // flat-sided cabin) into a slim round boom.
   const h = hull({
     stations: [
-      ...roundNose(nz, 1.15, { w: 0.7, top: 0.78, bot: -0.95, yc: -0.08, nT: 2.3, nB: 2.5 }, { y: -0.36 }, 7, 0.85),
-      { z: -2.5, w: 0.76, top: 0.86, bot: -1.0, yc: -0.06, nT: 2.6, nB: 2.8 },
-      { z: -0.7, w: 0.76, top: 0.87, bot: -1.0, yc: -0.05, nT: 2.6, nB: 2.8 },
-      { z: 0.35, w: 0.68, top: 0.84, bot: -0.8, yc: 0.0, nT: 2.5, nB: 2.5 },
-      { z: 1.2, w: 0.36, top: 0.66, bot: -0.12, yc: 0.28, nT: 2.2, nB: 2.2 },
-      { z: 1.9, w: 0.2, top: 0.54, bot: 0.12, yc: 0.33, nT: 2.0, nB: 2.0 },
-      { z: 5.5, w: 0.12, top: 0.46, bot: 0.2, yc: 0.33, nT: 2.0, nB: 2.0 },
-      { z: 6.2, w: 0.07, top: 0.43, bot: 0.26, yc: 0.34, nT: 2.0, nB: 2.0 },
+      // The windscreen rakes from a low nose up to the roof over 1.5 m, the chin turns to the belly early.
+      ...heliNose(nz, 1.55, { w: 0.76, top: 0.86, bot: -1.0, yc: -0.06, nT: 2.6, nB: 2.8 }, { tipTop: -0.26, tipBot: -0.7, rake: 1.9, chin: 2.4, plan: 0.36 }),
+      { z: -0.7, w: 0.77, top: 0.87, bot: -1.0, yc: -0.05, nT: 2.6, nB: 2.8 },
+      { z: 0.35, w: 0.7, top: 0.85, bot: -0.84, yc: 0.0, nT: 2.5, nB: 2.6 },
+      // The pod tapers up and in to a boom half a metre through at its root (it was a pole 40 cm across).
+      { z: 1.2, w: 0.42, top: 0.75, bot: -0.12, yc: 0.31, nT: 2.3, nB: 2.2 },
+      { z: 2.0, w: 0.27, top: 0.66, bot: 0.07, yc: 0.36, nT: 2.0, nB: 2.0 },
+      { z: 5.5, w: 0.15, top: 0.5, bot: 0.2, yc: 0.35, nT: 2.0, nB: 2.0 },
+      { z: 6.2, w: 0.09, top: 0.45, bot: 0.26, yc: 0.355, nT: 2.0, nB: 2.0 },
     ],
     radial: radial(),
     maxStep: 0.45,
@@ -338,7 +370,21 @@ function buildBell407(b) {
     ],
   });
   b.addHull(h);
-  deckAndMast(b, { z0: -2.0, z1: 1.55, w: 0.46, roofY: 0.78, topY: 1.4, hubY: Gm.hubY, hubZ: Gm.hubZ, exhausts: 1, exhaustZ: 0.95, rearRoof: 0.6 });
+  // The cowling the width of the roof, from behind the windscreen over the transmission and the engine, and down
+  // along the boom's top (it was a pill set on the roof, ending in mid-air ahead of the boom).
+  deckAndMast(b, {
+    z0: -2.35, z1: 2.4, w: 0.52, roofY: 0.78, topY: 1.42, hubY: Gm.hubY, hubZ: Gm.hubZ, exhausts: 1, exhaustZ: 0.75,
+    cowl: [
+      { z: -2.4, w: 0.06, top: 0.88, bot: 0.8, yc: 0.84, nT: 2.4, nB: 2.2 },
+      { z: -2.1, w: 0.42, top: 1.1, bot: 0.78, yc: 0.92, nT: 2.6, nB: 2.2 },
+      { z: -1.55, w: 0.52, top: 1.36, bot: 0.76, yc: 0.98, nT: 2.7, nB: 2.2 },
+      { z: -0.6, w: 0.54, top: 1.42, bot: 0.76, yc: 1.0, nT: 2.8, nB: 2.2 },
+      { z: 0.3, w: 0.5, top: 1.38, bot: 0.72, yc: 0.98, nT: 2.8, nB: 2.2 },
+      { z: 1.1, w: 0.4, top: 1.18, bot: 0.56, yc: 0.86, nT: 2.6, nB: 2.2 },
+      { z: 1.8, w: 0.27, top: 0.9, bot: 0.46, yc: 0.68, nT: 2.4, nB: 2.2 },
+      { z: 2.45, w: 0.17, top: 0.68, bot: 0.46, yc: 0.57, nT: 2.2, nB: 2.2 },
+    ],
+  });
   b.addRotor({
     hub: [0, Gm.hubY, Gm.hubZ], radius: Gm.R, blades: 4, chord: 0.27, droop: -0.035, cone: 0.05, tilt: 0.09, hz: Gm.hz, dir: 1, hubR: 0.24, rootCut: 0.42,
     tail: { at: [-0.2, 0.62, 5.95], radius: Gm.tailR, blades: 2, chord: 0.15 },
@@ -359,7 +405,7 @@ function buildBell407(b) {
   b.lamp('strobeL', [-0.98, 0.56, 4.15]);
   b.lamp('strobeR', [0.98, 0.56, 4.15]);
   b.lamp('tail', [0, 1.44, 6.1]);
-  b.lamp('beacon', [0, 1.4, 1.3]);
+  b.lamp('beacon', [0, 1.2, 1.05]);
   b.lamp('beacon2', [0, -1.02, 0.5]);
   b.lamp('landing', [0, -0.95, -3.2]);
   return { spot: [0, -0.95, -3.3], hull: h };
@@ -374,14 +420,15 @@ function buildH145(b) {
   // the boom taken off its roof, rising a little to the fenestron fin.
   const h = hull({
     stations: [
-      ...roundNose(nz, 1.25, { w: 0.82, top: 0.82, bot: -1.04, yc: -0.1, nT: 2.5, nB: 2.7 }, { y: -0.4 }, 7, 0.85),
-      { z: -2.6, w: 0.9, top: 0.92, bot: -1.1, yc: -0.08, nT: 2.9, nB: 3.0 },
+      // The deep raked windscreen down to a short blunt chin (it was a capsule with a hemisphere on the front).
+      ...heliNose(nz, 1.6, { w: 0.9, top: 0.92, bot: -1.1, yc: -0.08, nT: 2.9, nB: 3.0 }, { tipTop: -0.24, tipBot: -0.82, rake: 1.8, chin: 2.2, plan: 0.3 }),
       { z: -0.4, w: 0.9, top: 0.94, bot: -1.1, yc: -0.07, nT: 3.0, nB: 3.0 },
-      { z: 1.55, w: 0.86, top: 0.9, bot: -1.0, yc: -0.05, nT: 2.9, nB: 2.9 },
-      { z: 2.05, w: 0.5, top: 0.86, bot: 0.05, yc: 0.45, nT: 2.4, nB: 2.4 },
-      { z: 2.8, w: 0.3, top: 0.8, bot: 0.3, yc: 0.56, nT: 2.1, nB: 2.1 },
-      { z: 5.6, w: 0.2, top: 0.8, bot: 0.42, yc: 0.62, nT: 2.0, nB: 2.0 },
-      { z: 6.15, w: 0.14, top: 0.82, bot: 0.5, yc: 0.66, nT: 2.0, nB: 2.0 },
+      { z: 1.55, w: 0.86, top: 0.92, bot: -1.0, yc: -0.05, nT: 2.9, nB: 2.9 },
+      // The clamshell end, then a boom 70 cm through at the root, off the roof.
+      { z: 2.05, w: 0.56, top: 0.9, bot: 0.0, yc: 0.45, nT: 2.4, nB: 2.4 },
+      { z: 2.8, w: 0.36, top: 0.86, bot: 0.27, yc: 0.57, nT: 2.1, nB: 2.1 },
+      { z: 5.6, w: 0.24, top: 0.84, bot: 0.42, yc: 0.63, nT: 2.0, nB: 2.0 },
+      { z: 6.15, w: 0.17, top: 0.86, bot: 0.5, yc: 0.68, nT: 2.0, nB: 2.0 },
     ],
     radial: radial(),
     maxStep: 0.45,
@@ -399,7 +446,20 @@ function buildH145(b) {
   b.put(new THREE.BoxGeometry(0.02, 1.2, 0.03), m.dark, { p: [0, -0.4, 1.85] });
   b.put(new THREE.BoxGeometry(1.5, 0.03, 0.02), m.dark, { p: [0, 0.25, 1.75] });
   doorSeam(b, h, { z0: -2.88, z1: -0.08, yTop: 0.7, yBot: -0.95 });
-  deckAndMast(b, { z0: -2.3, z1: 2.15, w: 0.56, roofY: 0.86, topY: 1.48, hubY: Gm.hubY, hubZ: Gm.hubZ, exhausts: 2, exhaustZ: 1.2 });
+  // The cowling as wide as the roof, from the windscreen's top back over the engines and down onto the boom.
+  deckAndMast(b, {
+    z0: -2.75, z1: 3.5, w: 0.64, roofY: 0.86, topY: 1.52, hubY: Gm.hubY, hubZ: Gm.hubZ, exhausts: 2, exhaustZ: 1.25,
+    cowl: [
+      { z: -2.8, w: 0.06, top: 0.96, bot: 0.86, yc: 0.91, nT: 2.4, nB: 2.2 },
+      { z: -2.45, w: 0.5, top: 1.2, bot: 0.84, yc: 1.0, nT: 2.6, nB: 2.2 },
+      { z: -1.75, w: 0.64, top: 1.46, bot: 0.84, yc: 1.08, nT: 2.8, nB: 2.2 },
+      { z: -0.2, w: 0.66, top: 1.52, bot: 0.84, yc: 1.1, nT: 2.9, nB: 2.2 },
+      { z: 1.2, w: 0.64, top: 1.48, bot: 0.84, yc: 1.1, nT: 2.9, nB: 2.2 },
+      { z: 2.1, w: 0.5, top: 1.28, bot: 0.72, yc: 0.98, nT: 2.7, nB: 2.2 },
+      { z: 2.9, w: 0.32, top: 0.99, bot: 0.64, yc: 0.8, nT: 2.4, nB: 2.2 },
+      { z: 3.55, w: 0.24, top: 0.9, bot: 0.64, yc: 0.76, nT: 2.2, nB: 2.2 },
+    ],
+  });
   b.addRotor({
     hub: [0, Gm.hubY, Gm.hubZ], radius: Gm.R, blades: 4, chord: 0.3, droop: -0.03, cone: 0.05, tilt: 0.09, hz: Gm.hz, dir: -1, hubR: 0.26, rootCut: 0.45,
     tail: { at: [0, 1.2, 6.45], radius: Gm.tailR, blades: Gm.tailBlades, chord: 0.09, fenestron: true, dir: -1 },
@@ -434,8 +494,8 @@ function buildR44(b) {
   // it, and the very slim tapered boom.
   const h = hull({
     stations: [
-      ...roundNose(nz, 1.2, { w: 0.62, top: 0.68, bot: -0.98, yc: -0.1, nT: 2.1, nB: 2.2 }, { y: -0.48 }, 7, 0.78),
-      { z: -2.0, w: 0.66, top: 0.76, bot: -1.0, yc: -0.08, nT: 2.2, nB: 2.4 },
+      // The bubble: glass from the roof down to a low, small chin, round in plan.
+      ...heliNose(nz, 1.45, { w: 0.66, top: 0.76, bot: -1.0, yc: -0.08, nT: 2.2, nB: 2.4 }, { tipTop: -0.24, tipBot: -0.66, rake: 1.45, chin: 2.1, plan: 0.34 }),
       { z: -1.15, w: 0.64, top: 0.74, bot: -1.0, yc: -0.08, nT: 2.3, nB: 2.4 },
       { z: -0.55, w: 0.5, top: 0.58, bot: -0.86, yc: -0.1, nT: 2.5, nB: 2.4 },
       { z: 0.35, w: 0.36, top: 0.42, bot: -0.5, yc: -0.02, nT: 2.4, nB: 2.3 },
@@ -506,14 +566,14 @@ function buildAW139(b) {
   // doors, and a boom that rises gently from its roof.
   const h = hull({
     stations: [
-      ...roundNose(nz, 1.7, { w: 0.92, top: 0.72, bot: -1.06, yc: -0.18, nT: 2.4, nB: 2.6 }, { y: -0.55 }, 7, 0.85),
-      { z: -3.5, w: 1.1, top: 0.98, bot: -1.15, yc: -0.08, nT: 2.8, nB: 2.9 },
+      // The long avionics nose: low and pointed, the windscreen rising off its top a metre and a half back.
+      ...heliNose(nz, 2.1, { w: 1.1, top: 0.98, bot: -1.15, yc: -0.08, nT: 2.8, nB: 2.9 }, { tipTop: -0.3, tipBot: -0.74, rake: 1.45, chin: 1.9, plan: 0.45 }),
       { z: -0.8, w: 1.12, top: 1.02, bot: -1.15, yc: -0.06, nT: 2.9, nB: 2.9 },
       { z: 1.2, w: 1.06, top: 1.0, bot: -1.05, yc: -0.04, nT: 2.8, nB: 2.8 },
-      { z: 2.4, w: 0.66, top: 0.94, bot: -0.35, yc: 0.32, nT: 2.4, nB: 2.4 },
-      { z: 3.5, w: 0.38, top: 0.88, bot: 0.2, yc: 0.54, nT: 2.1, nB: 2.1 },
-      { z: 7.1, w: 0.2, top: 0.84, bot: 0.44, yc: 0.64, nT: 2.0, nB: 2.0 },
-      { z: 7.95, w: 0.12, top: 0.9, bot: 0.56, yc: 0.73, nT: 2.0, nB: 2.0 },
+      { z: 2.4, w: 0.7, top: 0.96, bot: -0.35, yc: 0.32, nT: 2.4, nB: 2.4 },
+      { z: 3.5, w: 0.44, top: 0.9, bot: 0.18, yc: 0.54, nT: 2.1, nB: 2.1 },
+      { z: 7.1, w: 0.25, top: 0.86, bot: 0.43, yc: 0.64, nT: 2.0, nB: 2.0 },
+      { z: 7.95, w: 0.16, top: 0.9, bot: 0.56, yc: 0.73, nT: 2.0, nB: 2.0 },
     ],
     radial: radial(),
     maxStep: 0.5,
@@ -529,7 +589,19 @@ function buildAW139(b) {
   });
   b.addHull(h);
   doorSeam(b, h, { z0: -2.4, z1: 1.0, yTop: 0.82, yBot: -0.98 });
-  deckAndMast(b, { z0: -2.6, z1: 2.55, w: 0.66, roofY: 0.96, topY: 1.6, hubY: Gm.hubY, hubZ: Gm.hubZ, mastR: 0.11, exhausts: 2, exhaustZ: 1.55 });
+  deckAndMast(b, {
+    z0: -2.9, z1: 4.2, w: 0.72, roofY: 0.96, topY: 1.62, hubY: Gm.hubY, hubZ: Gm.hubZ, mastR: 0.11, exhausts: 2, exhaustZ: 1.6,
+    cowl: [
+      { z: -2.95, w: 0.06, top: 1.04, bot: 0.96, yc: 1.0, nT: 2.4, nB: 2.2 },
+      { z: -2.55, w: 0.56, top: 1.3, bot: 0.94, yc: 1.1, nT: 2.6, nB: 2.2 },
+      { z: -1.8, w: 0.72, top: 1.56, bot: 0.94, yc: 1.18, nT: 2.8, nB: 2.2 },
+      { z: 0.0, w: 0.74, top: 1.62, bot: 0.94, yc: 1.2, nT: 2.9, nB: 2.2 },
+      { z: 1.8, w: 0.7, top: 1.58, bot: 0.94, yc: 1.2, nT: 2.9, nB: 2.2 },
+      { z: 2.8, w: 0.52, top: 1.32, bot: 0.8, yc: 1.05, nT: 2.6, nB: 2.2 },
+      { z: 3.6, w: 0.38, top: 1.04, bot: 0.72, yc: 0.88, nT: 2.4, nB: 2.2 },
+      { z: 4.25, w: 0.3, top: 0.94, bot: 0.72, yc: 0.83, nT: 2.2, nB: 2.2 },
+    ],
+  });
   b.addRotor({
     hub: [0, Gm.hubY, Gm.hubZ], radius: Gm.R, blades: 5, chord: 0.36, droop: -0.03, cone: 0.05, tilt: 0.085, hz: Gm.hz, dir: 1, hubR: 0.3, rootCut: 0.6,
     tail: { at: [-0.3, 2.35, 7.85], radius: Gm.tailR, blades: 4, chord: 0.16 },
@@ -541,7 +613,7 @@ function buildAW139(b) {
   b.put(tubePath([[0, h.botAt(tz - 0.3) + 0.03, tz - 0.3], [0, 0.0, tz], [0, 0.15, tz + 0.3], [0, 0.32, tz + 0.4]], 0.03, 6), m.metal);
   // The sponsons: low fairings blended into the lower sides over the main
   // wheels (they fold up into them in flight on the real one).
-  pods(b, { x: 0.95, z0: S.main.z - 1.5, z1: S.main.z + 1.5, w: 0.48, top: -0.42, bot: -1.08, nose: 0.7, tail: 0.9, n: 3.0 });
+  pods(b, { x: 0.95, z0: S.main.z - 1.15, z1: S.main.z + 1.25, w: 0.5, top: -0.28, bot: -1.08, nose: 0.75, tail: 0.95, n: 2.8 });
   for (const side of [-1, 1]) {
     const x = side * S.main.x;
     wheelLeg(b, { top: [side * 1.25, -0.95, S.main.z], axle: [x, S.main.y + S.wheelR.main, S.main.z], R: S.wheelR.main, width: 0.24 });
@@ -852,8 +924,8 @@ function buildVH3D(b) {
   green.map = airframeTexture({ base: sch.base || '#22352a', plain: true });
   const h = hull({
     stations: [
-      ...roundNose(nz, 1.6, { w: 1.0, top: 0.75, bot: -1.2, yc: -0.25, nT: 2.5, nB: 2.2 }, { y: -0.45 }, 7, 0.85),
-      { z: -4.6, w: 1.18, top: 1.0, bot: -1.32, yc: -0.15, nT: 2.9, nB: 2.0 },
+      // The Sea King's short blunt nose under a raked windscreen, the boat hull's chin (it was a bullet).
+      ...heliNose(nz, 1.7, { w: 1.18, top: 1.0, bot: -1.32, yc: -0.15, nT: 2.9, nB: 2.0 }, { tipTop: -0.36, tipBot: -0.86, rake: 2.1, chin: 1.8, plan: 0.4 }),
       { z: -2.0, w: 1.22, top: 1.06, bot: -1.36, yc: -0.12, nT: 3.1, nB: 2.0 },
       { z: 1.0, w: 1.2, top: 1.06, bot: -1.34, yc: -0.12, nT: 3.1, nB: 2.0 },
       { z: 3.0, w: 1.08, top: 1.03, bot: -1.12, yc: -0.05, nT: 3.0, nB: 2.0 },

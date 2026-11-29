@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="robots" content="noindex">
+  <title>Island Flight Simulator — Demos</title>
+  <link rel="icon" href="../icons/icon-192.png" sizes="192x192" type="image/png">
+  <link rel="stylesheet" href="../styles/main.css">
+  <style>
+    /* The page has no world behind it: the home screen's dark, and the board in the middle. */
+    body { background: #0b1220 radial-gradient(120% 80% at 70% 0%, #1b2a40 0%, #0b1220 60%); overflow: auto; }
+    .dm-page .screen-main { grid-template-columns: minmax(0, 1fr); grid-template-areas: 'lead' 'board' 'foot'; max-width: 560px; margin: 0 auto; align-self: center; }
+    .dm-page .main-board { grid-template-columns: minmax(0, 1fr); padding-bottom: 14px; }
+    .dm-page .dm-pad { padding: 4px 16px 0; }
+    .dm-page .code-row input { min-height: 44px; font-size: 18px; }
+    .dm-page .code-row button { min-height: 44px; min-width: 96px; }
+    .dm-page .dm-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    .dm-page .dm-actions > * { min-height: 44px; display: inline-flex; align-items: center; }
+    .dm-page [data-dm-msg].is-bad { color: #ffb7ac; }
+  </style>
+</head>
+<body class="dm-page">
+  <div class="ui-root" data-on="main">
+    <div class="menu-layer">
+      <div></div>
+      <section class="screen screen-main" data-screen="main">
+        <div class="main-lead">
+          <div class="brand">
+            <div class="brand-mark" role="img" aria-label="Propeller">
+              <svg viewBox="0 0 64 64" width="40" height="40" aria-hidden="true">
+                <path d="M32 6 L36 24 L58 32 L36 40 L32 58 L28 40 L6 32 L28 24 Z" fill="currentColor"/>
+                <circle cx="32" cy="32" r="5" fill="#fff"/>
+              </svg>
+            </div>
+            <div>
+              <h1>Island Flight Simulator</h1>
+              <p class="tagline">Demos — features to try before they ship</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="main-board">
+          <div class="board-head"><span>Demos</span><span data-dm-state>Locked</span></div>
+          <div class="dm-pad" data-dm-locked>
+            <h3 class="fail-heading">Passcode</h3>
+            <form class="code-row" data-dm-form>
+              <input type="password" inputmode="numeric" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="20" placeholder="Passcode" aria-label="Demos passcode" data-dm-code>
+              <button class="primary" type="submit">Unlock</button>
+            </form>
+            <p class="hint" data-dm-msg>Type the passcode, then tap Unlock.</p>
+          </div>
+          <div class="dm-pad" data-dm-open hidden>
+            <h3 class="fail-heading">Demos are on</h3>
+            <p class="hint">A <b>Demos</b> row is on the game's front page now, on this device only. Nothing here is released.</p>
+            <div class="dm-actions">
+              <a class="ghost" href="../" data-dm-go>Open the game</a>
+              <button class="ghost" type="button" data-dm-leave>Leave demos</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="main-foot">
+          <div class="foot-links"><a class="ghost" href="../">&larr; Back to the game</a></div>
+          <p class="tiny copyright">&copy; thankdapro</p>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    /*
+     * A convenience gate, not security: the site is static, so anybody who reads
+     * the source can set the flag by hand. The passcode itself is not in this
+     * file, only its SHA-256 (made with the game's own codeHash, the way
+     * src/game/progression.js keeps the Dev door: tools/hash-code.mjs).
+     */
+    import { codeHash } from '../src/game/progression.js';
+    const DEMOS_HASH = 'b85bf0f7330be07933314afcfc04aa8e8bb33827eb03bdf2f65ff26fd32444f5';
+    const FLAG = 'ifs-demos';
+    const $ = (s) => document.querySelector(s);
+    const get = () => { try { return localStorage.getItem(FLAG) === '1'; } catch (e) { return false; } };
+    const set = (on) => { try { on ? localStorage.setItem(FLAG, '1') : localStorage.removeItem(FLAG); } catch (e) { /* private window */ } };
+    function paint() {
+      const on = get();
+      $('[data-dm-locked]').hidden = on;
+      $('[data-dm-open]').hidden = !on;
+      $('[data-dm-state]').textContent = on ? 'On' : 'Locked';
+    }
+    $('[data-dm-form]').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const box = $('[data-dm-code]');
+      const msg = $('[data-dm-msg]');
+      const ok = (await codeHash(box.value)) === DEMOS_HASH;
+      box.value = '';
+      if (!ok) {
+        msg.textContent = 'That is not the passcode.';
+        msg.classList.add('is-bad');
+        return;
+      }
+      set(true);
+      msg.classList.remove('is-bad');
+      paint();
+      // Straight back to the game, where the Demos row now is.
+      location.href = '../';
+    });
+    $('[data-dm-leave]').addEventListener('click', () => {
+      set(false);
+      paint();
+      $('[data-dm-msg]').textContent = 'Demos are off. The game is back to normal on this device.';
+    });
+    window.__devmode = { paint, flag: get };
+    paint();
+  </script>
+</body>
+</html>

@@ -277,7 +277,8 @@ function applyEngine(sim) {
     return;
   }
   const x = ENGINE_X * K.diff.yaw * (K.trimmed ? TRIM_LEFT : 1);
-  ac.lost = { engines: [{ x }], engineCount: 2 };
+  // `scripted`: the story owns this engine loss; the damage model (features/damage-model.js) leaves it to damage-handling.js.
+  ac.lost = { engines: [{ x }], engineCount: 2, scripted: true };
 }
 
 /* ====================================================================== */

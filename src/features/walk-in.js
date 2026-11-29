@@ -20,6 +20,8 @@ import { AIRPORT } from '../world/terrain.js';
 import { onFoot } from './onfoot.js';
 import { terminalSolids } from './life/plan.js';
 import { canWalkIn } from './terminal/plan.js';
+import { terminalDoors } from './life/doors.js';
+import { addInteractSource } from './interact.js';
 
 /** The one switch. */
 export const WALK_IN = true;
@@ -53,6 +55,29 @@ const W = {
   lit: null,
   /** Each of the walker's materials, in the building's light. */
   basic: new Map(),
+  /** A terminal that cannot be walked into (a compact field's): its doors, so they say so. */
+  locked: [],
+};
+
+/**
+ * The owner: "still cannot go inside". Where a building cannot be opened (a
+ * compact field's small terminal), its doors are clearly not a way in: E
+ * there says so, and where the open ones are. The open ones say "Enter the
+ * terminal" (terminal/activities.js).
+ */
+const LOCKED = {
+  id: 'terminal-locked',
+  list(sim, w, add) {
+    if (W.lay || !W.locked.length || w.y > AIRPORT.elev + 3) return;
+    for (const d of W.locked) {
+      if (Math.abs(d.x - w.x) > 5 || Math.abs(d.z - w.z) > 5) continue;
+      add({
+        id: `terminal-locked-${d.id}`, label: 'Terminal doors', short: 'Doors', x: d.x, z: d.z, reach: 4, look: 110,
+        why: 'Staff only here: the bigger airports\' terminals are open to walk into',
+      });
+      return;
+    }
+  },
 };
 
 const inRange = (rect, x, z) => Math.hypot(Math.max(rect.x0 - x, 0, x - rect.x1), Math.max(rect.z0 - z, 0, z - rect.z1));
@@ -179,6 +204,7 @@ registerExtension({
   install(sim) {
     W.sim = sim;
     onFoot.addProvider(PROVIDER);
+    addInteractSource(LOCKED);
     sim.walkIn = API;
   },
 
@@ -188,6 +214,14 @@ registerExtension({
     const lay = sim.apron && sim.apron.lay;
     kerbGrid(lay);
     W.lay = WALK_IN && canWalkIn(lay) ? lay : null;
+    W.locked = [];
+    if (!W.lay && lay) {
+      try {
+        W.locked = terminalDoors(lay);
+      } catch (e) {
+        W.locked = [];
+      }
+    }
   },
 
   startMode() {
@@ -262,6 +296,7 @@ const API = {
       steps: I ? I.stepsDone : 0,
       longestStep: I ? I.longestStep : 0,
       people: I ? I.people.length : 0,
+      busy: I && I.busy ? I.busy.kind : null,
       kerb: W.kerb.size,
     };
   },

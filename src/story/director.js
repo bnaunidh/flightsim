@@ -134,6 +134,7 @@ function pauseInfo() {
     chapter: D.chapter ? chapterLabel(D.chapter) : '',
     checkpoint: cp ? cp.label : 'Chapter start',
     storageOk: D.storageOk,
+    finale: !!D.finaleOn,
   };
 }
 
@@ -271,6 +272,8 @@ export async function startChapter(ch, { fresh = false, resume = null, replay = 
     if (!ch.module) return false;
   }
   if (D.active) teardown('restart');
+  D.chapterRun = (D.chapterRun || 0) + 1;
+  D.finaleOn = false;
   // The game the Story card was opened from (flight or heli): put back after a boat chapter.
   if (D.sim && D.sim.game !== 'boat' && D.sim.game !== 'car') D.gameBefore = D.sim.game || 'flight';
   D.active = true;
@@ -490,6 +493,11 @@ async function finishChapter() {
   if (D.ui) D.ui.refreshCard();
 
   D.phase = 'cutscene';
+  // The finale is playing: the chapter is already done, so the pause menu has
+  // no checkpoint to go back to (Retry restarted the landing under the still
+  // running scene, the aeroplane held, and the debrief came up over the flight).
+  D.finaleOn = true;
+  const run = D.chapterRun;
   if (D.mod.finale) {
     Cinema.keepHoldAfter(true);
     try {
@@ -498,10 +506,12 @@ async function finishChapter() {
       console.warn('[story] the finale threw; going to the debrief', e);
     }
   }
-  if (!D.active) {
-    Cinema.keepHoldAfter(false);
+  // Left (Restart, Save & quit) while the scene played: this chapter's debrief is not wanted any more.
+  if (!D.active || D.chapterRun !== run) {
+    if (!D.active) Cinema.keepHoldAfter(false);
     return;
   }
+  D.finaleOn = false;
   D.phase = 'debrief';
   sim.state = 'debrief';
   sim.hud.setVisible(false);
@@ -621,6 +631,12 @@ function onBeatFail(f) {
 export function retryFromCheckpoint() {
   const cp = D.checkpoint;
   if (!D.active) return Promise.resolve(false);
+  // During the finale the chapter is complete: nothing to retry, the scene plays on to the debrief (which offers Replay).
+  if (D.finaleOn) {
+    D.sim.menus.hide();
+    if (D.sim.state === 'paused' && typeof D.sim.resume === 'function') D.sim.resume();
+    return Promise.resolve(false);
+  }
   if (!cp || !cp.pose) return restartChapter();
   D.failInfo = null;
   D.sim.menus.hide();
@@ -701,6 +717,7 @@ function teardown(why) {
   D.pendingResume = null;
   D.ready = null;
   D.lastPlayTSaved = 0;
+  D.finaleOn = false;
   Cinema.hideAll();
   if (D.ui) {
     D.ui.showTracker(false);

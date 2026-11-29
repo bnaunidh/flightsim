@@ -80,7 +80,10 @@ const JET = {
   // under a conventional HUD, a centre stick, two throttles on the left
   // console, grey-green panels; a windscreen in its own heavy arch ahead of the canopy.
   // SR-71A: the 1960s tandem deck in black, a centre stick, two throttles; the RSO behind is not drawn.
-  sr71: { layout: 'hornet', bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#1d1f22', trim: '#2a2d31', frame: '#25282c' }, glassTint: 0xb4c2cc, title: 'SR-71A' },
+  // Round 3: steam, as the real deck is (a big attitude ball over the HSI, the speeds left, the heights right,
+  // the J58s' RPM / EGT / fuel flow in pairs); and NO head-up display -- the SR-71 never had one. It wore the
+  // Hornet's glass screens and HUD.
+  sr71: { layout: 'steam', noHud: true, bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#1d1f22', trim: '#2a2d31', frame: '#25282c' }, glassTint: 0xb4c2cc, title: 'SR-71A' },
   a10: { layout: 'hornet', bow: 0.4, rearArch: true, stick: 'centre', engines: 2, palette: { panel: '#2f3431', trim: '#3a403c', frame: '#3b403d' }, glassTint: 0xa8c4d6, title: 'A-10C' },
 };
 
@@ -144,6 +147,26 @@ function paintKeypad(panel, { u, top, w, h }) {
   });
 }
 
+/** A surface through rows of points (each row the same length), smooth-shaded. */
+function gridSurface(rows) {
+  const n = rows.length;
+  const m = rows[0].length;
+  const pos = [];
+  const idx = [];
+  for (const r of rows) for (const v of r) pos.push(v.x, v.y, v.z);
+  for (let i = 0; i < n - 1; i++) {
+    for (let j = 0; j < m - 1; j++) {
+      const p = i * m + j;
+      idx.push(p, p + 1, p + m, p + 1, p + m + 1, p + m);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Where the HUD's eye is in the realistic cockpit view (flight/camera.js REALISTIC_OFFSET). */
 const REALISTIC = new THREE.Vector3(0, -0.02, 0.16);
 
@@ -200,7 +223,9 @@ export function buildJetCockpit(ctx) {
   const zBack = zl(q.z1);
 
   /* ---- Reference heights and depths (cockpit metres) ---- */
-  const yGlare = E.y - 0.2;
+  // The racer's coaming sits low (a hand under the sill-to-eye line, 25 cm under the eye): the owner's shot had
+  // it a dark slab across half the picture.
+  const yGlare = E.y - (C.racer ? 0.25 : 0.2);
   const zPanel = E.z - (C.racer ? 0.66 : 0.72);
   const zLip = zPanel + 0.035;
   const yPanelTop = yGlare - 0.03;
@@ -219,7 +244,7 @@ export function buildJetCockpit(ctx) {
   // The racer's canopy runs 1.5 m ahead of the panel to a point: a coaming built out to where it met the
   // glass was a grey slab the length of a table, its sill rails two poles meeting through the HUD (the
   // owner: "what in the-"). It ends a forearm ahead of the panel, under a windscreen arch, and the nose shows.
-  if (C.racer) zMeet = Math.max(zMeet, zPanel - 0.34);
+  if (C.racer) zMeet = Math.max(zMeet, zPanel - 0.24);
 
   /* ================================================================ *
    * Canopy: sill rails, the bow and the rear arch
@@ -278,7 +303,8 @@ export function buildJetCockpit(ctx) {
     group.userData.bow = top;
   }
   if (C.rearArch) arch(E.z + 0.42, 0.03, 0.08, 'canopy rear arch');
-  if (C.racer) arch(zMeet - 0.03, 0.014, 0.05, 'windscreen arch');
+  // (The racer's windscreen arch is gone: a one-piece canopy has no frame ahead, and where the glass tapers to
+  // its point that arch was a little red hoop on the nose, under the HUD — the owner's "red canopy-rim arc".)
 
   /* ================================================================ *
    * The tub: sill walls, consoles, floor, front and back
@@ -334,7 +360,125 @@ export function buildJetCockpit(ctx) {
   /* ================================================================ *
    * Glareshield and coaming
    * ================================================================ */
-  {
+  /**
+   * The racer's coaming: a low, crowned hood the width of the panel, rolling down at its sides to the sill and
+   * at its front into the nose, with a slim rolled lip over the screens. Not the canopy's full section at the
+   * glareshield's height (a flat table the width of the glass).
+   */
+  function racerCoaming() {
+    const n = 14;
+    const m = 12;
+    const crown = 0.022;
+    const rows = [];
+    const zEnd = zLip - 0.012;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const z = lerp(zMeet, zEnd, t);
+      // Narrower than the glass (the hood rolls off to the sill), lower at the front (it falls into the nose).
+      const hw = Math.max(0.05, Math.min(glassHalf(z, yGlare) - 0.01, 0.24 + 0.06 * t));
+      const drop = 0.035 * (1 - t) ** 1.6;
+      const row = [];
+      for (let j = 0; j <= m; j++) {
+        const u = -1 + (2 * j) / m;
+        row.push(new THREE.Vector3(cx + u * hw, yGlare - drop + crown * (1 - u * u) - 0.012 * u * u * u * u, z));
+      }
+      rows.push(row);
+    }
+    part(group, gridSurface(rows), M.glare, 0, 0, 0, 'glareshield');
+    // The shoulders: from each edge of the hood down to the sill along the glass.
+    for (const s of [-1, 1]) {
+      const top = rows.map((r) => r[s > 0 ? m : 0]);
+      const bot = top.map((v) => new THREE.Vector3(cx + s * Math.max(0.05, rim(v.z) - 0.012), ySill - 0.01, v.z));
+      part(group, loft(s > 0 ? bot : top, s > 0 ? top : bot, true), M.glare, 0, 0, 0, 'coaming side');
+    }
+    // The front: the hood's leading edge turned down into the nose (no open edge with the ground under it).
+    {
+      const top = rows[0];
+      const bot = top.map((v) => new THREE.Vector3(cx + (v.x - cx) * 1.12, ySill - 0.01, zMeet - 0.05));
+      part(group, loft(top, bot, true), M.glare, 0, 0, 0, 'coaming nose');
+    }
+    // A slim rolled lip over the screens, on the hood's own crown.
+    const lipPts = rows[n].map((v) => new THREE.Vector3(v.x, v.y - 0.01, v.z + 0.004));
+    part(group, tubeAlong(lipPts, 0.012, 24, 8), M.glare, 0, 0, 0, 'glareshield lip');
+    const hwL = Math.abs(rows[n][m].x - cx);
+    const under = part(group, new THREE.PlaneGeometry(2 * hwL, 0.04), M.rubber, cx, yGlare - 0.03, zLip - 0.02);
+    under.rotation.x = Math.PI / 2;
+    group.userData.racerHood = (x) => {
+      const u = clamp((x - cx) / hwL, -1, 1);
+      return yGlare + crown * (1 - u * u);
+    };
+  }
+
+  /**
+   * The racer's head-up display: a tall frameless combiner, wide-angle style (only a hairline where its glass
+   * edge catches the light), standing in a slim mount on a low tapered projector that grows out of the hood.
+   * The symbology keeps its place at the eye; the clear glass runs on down to the mount, so nothing solid stands
+   * between the hood and the picture. Not a black picture frame on a box (the owner's shot).
+   */
+  function racerHud(x0, top, symBase, zH, wc, hc) {
+    const base = Math.min(symBase, yGlare + 0.05);
+    const gh = top - base;
+    const glass = part(group, new THREE.PlaneGeometry(wc, gh), M.glass, x0, (top + base) / 2, zH, 'HUD combiner');
+    glass.material = M.glass.clone();
+    glass.material.color.set(0x9fe0b8);
+    glass.material.opacity = 0.08;
+    glass.castShadow = false;
+    glass.renderOrder = 35;
+    // The glass's own edge: a pale hairline, see-through.
+    const edgeMat = new THREE.MeshStandardMaterial({ color: 0x8fa79c, roughness: 0.15, metalness: 0, transparent: true, opacity: 0.4, depthWrite: false });
+    const hw = wc / 2;
+    const edge = [
+      new THREE.Vector3(x0 - hw, base + 0.004, zH),
+      new THREE.Vector3(x0 - hw, top - 0.012, zH),
+      new THREE.Vector3(x0 - hw + 0.012, top, zH),
+      new THREE.Vector3(x0 + hw - 0.012, top, zH),
+      new THREE.Vector3(x0 + hw, top - 0.012, zH),
+      new THREE.Vector3(x0 + hw, base + 0.004, zH),
+    ];
+    const e = part(group, tubeAlong(edge, 0.0018, 30, 5), edgeMat, 0, 0, 0, 'HUD combiner edge');
+    e.castShadow = false;
+    e.renderOrder = 36;
+    // The mount the glass stands in: one slim rail along its foot.
+    part(group, roundedBox(wc + 0.008, 0.009, 0.018, 0.003), M.darkMetal, x0, base - 0.0015, zH, 'HUD frame');
+    // The projector: rounded sections tapering from the hood up to the mount, its aft face under the glass.
+    const satin = new THREE.MeshStandardMaterial({ color: 0x17191c, roughness: 0.72, metalness: 0.15, side: THREE.DoubleSide });
+    const yFoot = yGlare - 0.004;
+    const yTop = base - 0.006;
+    const rings = [];
+    const K = 5;
+    const N = 28;
+    for (let k = 0; k <= K; k++) {
+      const t = k / K;
+      const y = lerp(yFoot, yTop, t);
+      const ax = lerp(0.1, 0.07, Math.sqrt(t));
+      const az = lerp(0.1, 0.05, Math.sqrt(t));
+      const zc = lerp(zH - 0.07, zH - 0.04, t);
+      const ring = [];
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * Math.PI * 2;
+        const c = Math.cos(a);
+        const s = Math.sin(a);
+        // A superellipse (n = 4): flat faces, rounded corners.
+        ring.push(new THREE.Vector3(x0 + ax * Math.sign(c) * Math.abs(c) ** 0.5, y, zc + az * Math.sign(s) * Math.abs(s) ** 0.5));
+      }
+      rings.push(ring);
+    }
+    part(group, gridSurface(rings), satin, 0, 0, 0, 'HUD body');
+    const last = rings[K];
+    const lid = [new THREE.Vector3(x0, yTop, zH - 0.04), ...last];
+    const lidGeo = new THREE.BufferGeometry().setFromPoints(lid);
+    const idx = [];
+    for (let i = 1; i < lid.length - 1; i++) idx.push(0, i + 1, i);
+    lidGeo.setIndex(idx);
+    lidGeo.computeVertexNormals();
+    part(group, lidGeo, satin, 0, 0, 0, 'HUD body');
+    // Its exit window: dark glass in the lid, under the combiner.
+    const lens = part(group, new THREE.PlaneGeometry(0.11, 0.06), new THREE.MeshStandardMaterial({ color: 0x08110d, roughness: 0.08, metalness: 0.3 }), x0, yTop + 0.0012, zH - 0.045, 'HUD lens');
+    lens.rotation.x = -Math.PI / 2;
+  }
+
+  if (C.racer) racerCoaming();
+  else {
     // The coaming top: the canopy's horizontal section at the glareshield's
     // height, from where it meets the glass back to the lip.
     const n = 18;
@@ -387,7 +531,10 @@ export function buildJetCockpit(ctx) {
   for (let i = 0; i <= steps; i++) {
     const v = lerp(vTop, vSill, i / steps);
     const y = pMid + v * Math.cos(tilt);
-    right.push([Math.max(0.12, glassHalf(zAtV(v), y) - 0.01), v]);
+    let hx = glassHalf(zAtV(v), y) - 0.01;
+    // Under the racer's narrower hood the panel stops at its shoulders (its corners stood out beside them).
+    if (C.racer) hx = Math.min(hx, lerp(Math.min(0.3, glassHalf(zLip, yGlare) - 0.01), rim(zPanel) - 0.014, clamp((yGlare - y) / Math.max(0.05, yGlare - ySill), 0, 1)) - 0.004);
+    right.push([Math.max(0.12, hx), v]);
   }
   right.push([Math.max(0.12, rim(zPanel) - 0.012), vCon]);
   right.push([xIn, vCon]);
@@ -484,6 +631,40 @@ export function buildJetCockpit(ctx) {
     mount('portal right', w / 2 + 0.004, v, w, h, (g, ww, hh, d) => paintAdiHsi(g, ww, hh, d, { title: 'PFD' }), { buttons: 0, side: false, top: false, bw: 0.012 });
     mount('ICAW', 0, v - h / 2 - 0.05, 0.12, 0.05, (g, ww, hh, d) => paintJetSystems(g, ww, hh, d, { title: 'ENG', stores }), { hz: 6, buttons: 0, side: false, top: false, bw: 0.01 });
     ufcV = v + h / 2;
+  } else if (lay === 'steam') {
+    const R = 0.05;
+    const v1 = vt - 0.085;
+    const v2 = v1 - 0.125;
+    panel.ai({ u: 0, v: v1, R: R * 1.12 });
+    panel.hi({ u: 0, v: v2, R: R * 0.95 });
+    // Three columns inside the gear handle (left) and the caution lamps (right); the engines in a row under them.
+    const cu = 0.12;
+    panel.asi({ u: -cu, v: v1, R: R * 0.86, min: 0, max: 500, white: [140, 220], green: [180, 420], yellow: [420, 450], red: 450, step: 10, majorStep: 50 });
+    panel.round({ u: -cu, v: v2, R: R * 0.82, min: 0, max: 3.6, start: -135, sweep: 270, step: 0.1, major: 0.5, arcs: [[3.2, 3.6, '#e8402a']], labels: [[0, '0'], [1, '1'], [2, '2'], [3, '3']], labelSize: 13, title: 'MACH', value: (s, ac) => (ac.vel ? ac.vel.length() / 340 : 0) });
+    panel.alt({ u: cu, v: v1, R: R * 0.86 });
+    panel.vsi({ u: cu, v: v2, R: R * 0.82 });
+    const rpm = (ac) => clamp(ac.rpm || 0, 0, 1.1);
+    const v3 = v2 - 0.105;
+    const twins = [
+      { title: 'RPM', l: (ac) => rpm(ac) * 100, max: 110, arcs: [[95, 104, '#3ec96a'], [104, 110, '#e8402a']], labels: [[0, '0'], [50, '5'], [100, '10']] },
+      { title: 'EGT', l: (ac) => (ac.engineOn ? 300 + rpm(ac) * 520 : 40), max: 900, arcs: [[700, 820, '#3ec96a'], [820, 900, '#e8402a']], labels: [[0, '0'], [400, '4'], [800, '8']] },
+      { title: 'FUEL FLOW', l: (ac) => (ac.engineOn ? 3 + rpm(ac) * 37 : 0), max: 45, arcs: [], labels: [[0, '0'], [20, '20'], [40, '40']] },
+    ];
+    twins.forEach((t, i) => {
+      panel.twin({
+        u: (i - 1) * cu,
+        v: v3,
+        R: R * 0.68,
+        title: t.title,
+        left: { min: 0, max: t.max, arcs: t.arcs, labels: t.labels, title: 'L' },
+        right: { min: 0, max: t.max, arcs: t.arcs, labels: t.labels, title: 'R' },
+        values: (s, ac, env, out) => {
+          out[0] = t.l(ac);
+          out[1] = t.l(ac);
+        },
+      });
+    });
+    ufcV = vt - 0.06;
   } else if (lay === 'racer') {
     mount('race screen', 0, vt - 0.11, 0.21, 0.15, (g, w, h, d) => paintRacer(g, w, h, d), { buttons: 0, side: false, top: false, bw: 0.016 });
     mount('left MFD', -0.2, vt - 0.14, 0.11, 0.11, (g, w, h, d) => paintAdiHsi(g, w, h, d, { title: 'ATT' }), { buttons: 4 });
@@ -528,11 +709,12 @@ export function buildJetCockpit(ctx) {
    * The HUD (or the helmet's symbology)
    * ================================================================ */
   let hud = null;
-  {
+  // (None at all in the SR-71: C.noHud.)
+  if (!C.noHud) {
     const hmd = !!C.hmd;
-    const dist = hmd ? 0.95 : 0.56;
-    const wc = hmd ? 0.42 : 0.19;
-    const hc = hmd ? 0.34 : 0.17;
+    const dist = hmd ? 0.95 : C.racer ? 0.6 : 0.56;
+    const wc = hmd ? 0.42 : C.racer ? 0.17 : 0.19;
+    const hc = hmd ? 0.34 : C.racer ? 0.15 : 0.17;
     const zH = E.z - dist;
     const top = E.y + hc * (hmd ? 0.4 : 0.32);
     const base = top - hc;
@@ -565,7 +747,8 @@ export function buildJetCockpit(ctx) {
     bus.add(hudDisplay);
     displays.push(hudDisplay);
     hud = hudDisplay;
-    if (!hmd) {
+    if (!hmd && C.racer) racerHud(cx, top, base, zH, wc, hc);
+    else if (!hmd) {
       // The combiner glass, its frame posts and the projector under it.
       const glass = part(group, new THREE.PlaneGeometry(wc, hc), M.glass, cx, (top + base) / 2, zH, 'HUD combiner');
       glass.material = M.glass.clone();

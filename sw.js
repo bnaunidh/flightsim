@@ -13,11 +13,13 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v82.0';
+const CACHE_VERSION = 'island-flight-v83.0';
 
 const PRECACHE = [
   './',
   'index.html',
+  // The owner's /devmode/ passcode page (the demo modules behind it are fetched only with its flag, never precached).
+  'devmode/index.html',
   'manifest.webmanifest',
   'styles/main.css',
   'icons/icon-192.png',
@@ -146,6 +148,7 @@ const PRECACHE = [
   'src/game/jobs.js',
   'src/game/missions-boat.js',
   'src/game/missions-heli.js',
+  'src/game/heli-coach.js',
   'src/game/pursuer.js',
   'src/ui/briefing.js',
   'src/ui/game-ui.js',
@@ -418,6 +421,7 @@ const PRECACHE = [
   'src/features/gunsight/rules.js',
   // The map loading screen (its pictures are in OPTIONAL below).
   'src/features/loading-screens.js',
+  'src/features/demos-door.js',
   'src/ui/loading-screen.js',
   'src/ui/loading-tips.js',
   'src/ui/loading-focus.js',
@@ -581,6 +585,13 @@ const PRECACHE = [
   'src/world/worldmap/farlands.js',
   // Added by tools/sync-precache.mjs.
   'src/world/worldmap/pin-far.js',
+  'src/features/damage-model.js',
+  'src/features/aircraft-power.js',
+  'src/features/ground-service.js',
+  'src/features/systems-panel.js',
+  'src/aircraft/power.js',
+  'src/features/damage/rules.js',
+  'src/features/damage/sounds.js',
   'src/features/ditching.js',
   'src/features/ditching/judge.js',
   'src/features/ditching/scene.js',
@@ -657,6 +668,13 @@ const PRECACHE = [
   'src/features/cockpit-deep/parts.js',
   'src/features/cockpit-deep/rain.js',
   'src/features/cockpit-deep/switchgear.js',
+  'src/features/cockpit-hero/a320.js',
+  'src/features/cockpit-hero/ao.js',
+  'src/features/cockpit-hero/clickable.js',
+  'src/features/cockpit-hero/index.js',
+  'src/features/cockpit-hero/materials.js',
+  'src/features/cockpit-hero/parts.js',
+  'src/features/cockpit-hero/skylark.js',
   'src/features/cockpit-plus/bezels.js',
   'src/features/cockpit-plus/hand.js',
   'src/features/cockpit-plus/index.js',
@@ -671,6 +689,9 @@ const PRECACHE = [
   'src/features/cockpit-rooms/wall.js',
   'src/world/worldmap/biome-trees.js',
   'src/world/worldmap/biomes.js',
+  'src/features/terminal/activities.js',
+  'src/features/apron-models.js',
+  'src/world/apron-detail.js',
   'src/features/terminal/atlas.js',
   'src/features/terminal/dress.js',
   'src/features/terminal/interior.js',
@@ -730,6 +751,11 @@ const PRECACHE = [
   'src/features/airport-real.js',
   'src/features/jetway-walk.js',
   'src/features/jetway/board.js',
+  'src/features/copilot/hook.js',
+  'src/features/copilot/index.js',
+  'src/features/copilot/captain.js',
+  'src/features/copilot/lines.js',
+  'src/features/copilot/ui.js',
   'src/features/jetway/shape.js',
   'src/features/jetway/walk.js',
   'src/world/airport-dress.js',
@@ -830,6 +856,8 @@ const PRECACHE = [
   'src/features/breakup/replay-player.js',
   'src/features/breakup/replay-video.js',
   'src/features/breakup/scars.js',
+  'src/features/flight-recorder.js',
+  'src/features/flight-recorder/ui.js',
   'src/features/breakup/slide.js',
   'src/features/breakup/water-impact.js',
   'src/features/underwater/index.js',
@@ -1015,6 +1043,11 @@ self.addEventListener('fetch', (event) => {
         } catch (err) {
           const hit = await cache.match(req, { ignoreSearch: true });
           if (hit) return hit;
+          // /devmode/ is its own page, not the game's shell.
+          if (/\/devmode\/?$/.test(url.pathname)) {
+            const dm = await cache.match('devmode/index.html');
+            if (dm) return dm;
+          }
           if (req.mode === 'navigate') {
             const shell = await cache.match('index.html');
             if (shell) return shell;

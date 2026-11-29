@@ -35,7 +35,7 @@ const GREEN = 0x2f8f5b;
 const _m = new THREE.Matrix4();
 
 /** Four (or six) tyres, lying on their sides, each with its wheel and the wing over it. */
-function tyres(b, halfTrack, axles, r, width = 0.35, wing = null) {
+export function tyres(b, halfTrack, axles, r, width = 0.35, wing = null) {
   for (const z of axles) {
     for (const s of [-1, 1]) {
       b.cyl(r, r, width, s * halfTrack, r - width / 2, z, TYRE, 14, {
@@ -58,7 +58,7 @@ function tyres(b, halfTrack, axles, r, width = 0.35, wing = null) {
 }
 
 /** A truck cab: lower body, glasshouse, raked windscreen, bumper, grille, lamps, mirrors, roof. `front` is its forward face (z). */
-function cab(b, w, h, len, front, color, y0 = 0.7) {
+export function cab(b, w, h, len, front, color, y0 = 0.7) {
   const waist = y0 + h * 0.5;
   // The lower body, and the cabin on it a little narrower, its front set back for the rake.
   b.slab(-w / 2, w / 2, y0, waist, front, front + len, color);

@@ -88,12 +88,12 @@ function saveFor(i, base) {
   };
 }
 
-async function playFinale(sim, r, i, { skip = false } = {}) {
+async function playFinale(sim, r, i, { skip = false, retry = false } = {}) {
   const Dir = await import('../../src/story/director.js');
   const Cin = await import('../../src/story/cinema.js');
   const S = () => sim.story.state;
   const C = () => sim.story.cinema;
-  const tag = `finale ${i + 1}`;
+  const tag = `finale ${i + 1}${retry ? ' (paused, Retry)' : ''}`;
   const errors = [];
   const origErr = console.error;
   console.error = (...a) => {
@@ -167,6 +167,18 @@ async function playFinale(sim, r, i, { skip = false } = {}) {
         hadCamera = hadCamera || camSeen;
         if (cam0) camMoved = Math.max(camMoved, sim.camera.position.distanceTo(cam0));
         if (/^c3-aurora-/.test(c.line || '') && sceneSteps > 5) staleOver = true;
+        if (retry && longest === 20) {
+          // Paused in the middle of the finale: the chapter is complete, so the
+          // pause menu has no Retry from checkpoint, and the retry (the fail
+          // card's, a stale button) does not restart the landing under the scene.
+          sim.pause();
+          await tick(30);
+          const btn = document.querySelector('[data-sz-pause] [data-pact="retry"]');
+          r.ok(`${tag}: the pause menu offers no Retry from checkpoint during the finale`, sim.state === 'paused' && !!btn && !visible(btn), `state ${sim.state}, retry ${btn ? (visible(btn) ? 'shown' : 'hidden') : 'missing'}`);
+          await Dir.retryFromCheckpoint();
+          await tick(30);
+          r.ok(`${tag}: a retry during the finale resumes the scene, the beat stays done`, sim.state === 'flying' && S().phase === 'cutscene' && sim.runner.status === 'complete' && !!C().cutscene, JSON.stringify({ state: sim.state, phase: S().phase, runner: sim.runner.status, scene: C().cutscene }));
+        }
         if (skip && longest > 20) {
           // The Skip key, as a keyboard sends it (the story's key hook, through the window listener).
           const In = await import('../../src/flight/input.js');
@@ -183,7 +195,9 @@ async function playFinale(sim, r, i, { skip = false } = {}) {
       await tick(0);
     }
     r.ok(`${tag}: the finale cutscene started`, seen.length > 0, `scenes ${seen.join(', ')}`);
-    if (!skip) {
+    if (retry) {
+      /* the scene's own timing is the other runs' business */
+    } else if (!skip) {
       if (hadCamera) r.ok(`${tag}: its camera rail moved the camera (not a still)`, camMoved > 2, `${camMoved.toFixed(1)} m`);
       const log = C().log;
       const shown = new Set(log.filter((e) => e.kind === 'line').map((e) => e.id));
@@ -234,6 +248,7 @@ export async function check(sim, r) {
   try {
     for (let i = 0; i < CH.length; i++) await playFinale(sim, r, i);
     await playFinale(sim, r, 2, { skip: true });
+    await playFinale(sim, r, 0, { retry: true });
   } finally {
     if (had == null) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, had);

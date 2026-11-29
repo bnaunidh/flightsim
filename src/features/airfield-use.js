@@ -33,6 +33,7 @@ import * as Physics from '../aircraft/physics.js';
 import { onFoot } from './onfoot.js';
 import { addInteractSource } from './interact.js';
 import { addRideSource } from './rides.js';
+import { setPump, fillAtPump } from './ground-service.js';
 
 const D2R = Math.PI / 180;
 
@@ -266,6 +267,8 @@ function parkedPlane(sim) {
   return ac;
 }
 
+setPump(() => A.pump);
+
 addInteractSource({
   id: 'airfield',
   list(sim, w, add) {
@@ -306,12 +309,14 @@ addInteractSource({
         look: 90,
         hold: near && !full ? 1.5 : 0,
         why: !near ? 'Park your aircraft by the pump first — then come and fill it up.' : full ? 'The tanks are already full.' : '',
+        // The one fill (ground-service.js → airport-services.js refuelStep): the bowser's rate, to the top.
         run: (s) => {
           const a = parkedPlane(s);
           if (!a || !cap) return '';
-          a.fuel = cap;
+          const r = fillAtPump(s);
+          if (!r.ok) return r.why || '';
           A.refuels++;
-          return 'Topped up — full tanks.';
+          return 'Filling up from the pump — full tanks in a few seconds.';
         },
       });
     }

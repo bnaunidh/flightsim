@@ -87,6 +87,7 @@ const S = {
   // Set once the game has switched this feature off: the prompt is gone.
   retired: false,
   fuelFrom: 0,
+  fuelTo: 1,
   crewUsed: false,
   dock: { stand: null, toGo: 0, lateral: 0 },
   // Stands with somebody else's aeroplane on them, from the last scan, and
@@ -112,7 +113,19 @@ function reset(sim) {
   S.promptKey = -1;
   S.bridgeAway = false;
   S.overridden = null;
+  S.fuelTo = 1;
   setPrompt('');
+}
+
+/**
+ * THE one fill, the bowser's and the pump's (features/ground-service.js): a twentieth of the tanks a
+ * second, up to `to` (0..1) of them; never takes fuel out. True once there.
+ */
+export function refuelStep(ac, cap, to = 1, dt = 0) {
+  const want = cap * Math.min(1, Math.max(0, to));
+  if (!ac || !(cap > 0)) return true;
+  if (ac.fuel < want) ac.fuel = Math.min(want, ac.fuel + (cap / 20) * dt);
+  return ac.fuel >= want - 1e-6;
 }
 
 /* ------------------------------------------------------------------ */
@@ -961,7 +974,8 @@ function tick(sim, dt) {
       if (d && sim.apron && sim.apron.spare) {
         const html = dockPrompt(d);
         if (html) setPrompt(html);
-      } else if (!S.crewUsed && sim.mode === 'free' && sim.apron && sim.apron.spare && groundSpeed(ac) < 8 && onApron(sim)) {
+      } else if (!S.crewUsed && sim.mode === 'free' && sim.apron && sim.apron.spare && groundSpeed(ac) < 8 && onApron(sim) && !(sim.taxi && sim.taxi.active)) {
+        // (Not while the taxi-out guide is talking you to the runway from the stand you started on.)
         if (S.promptKey !== 1) {
           S.promptKey = 1;
           setPrompt('Follow a yellow line onto a numbered stand and stop there — the ground crew will come out to you.');
@@ -991,9 +1005,8 @@ function tick(sim, dt) {
       break;
     }
     case 'serviced': {
-      // The bowser fills the tanks over twenty seconds.
-      const cap = Physics.SPEC && Physics.SPEC.fuelCapacity;
-      if (cap && ac.fuel < cap) ac.fuel = Math.min(cap, ac.fuel + (cap / 20) * dt);
+      // The bowser fills the tanks over twenty seconds, to what Ground Service asked for (features/ground-service.js).
+      refuelStep(ac, Physics.SPEC && Physics.SPEC.fuelCapacity, S.fuelTo, dt);
       if (!stopped(sim)) {
         say(sim, 'Ground crew stood down — you moved off the stand.', 'warn');
         reset(sim);
@@ -1186,7 +1199,8 @@ function finishPush(sim, early) {
   S.state = 'pushed';
   S.pushes = (S.pushes || 0) + 1;
   S.t = 0;
-  if (sim.apron && sim.apron.dismissCrew) sim.apron.dismissCrew();
+  // The tug unhooks and drives off (true): nothing vanishes in front of the pilot.
+  if (sim.apron && sim.apron.dismissCrew) sim.apron.dismissCrew(true);
   setPrompt('');
   if (early) {
     say(sim, 'Pushback stopped. Tug is clear — engine on, brakes off, and taxi out.', 'good', 6);

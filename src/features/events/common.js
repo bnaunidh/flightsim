@@ -28,7 +28,7 @@ export function callsign(sim) {
 }
 
 export function field() {
-  return MAP && MAP.name ? String(MAP.name).split(' ')[0] : 'Kestrel';
+  return MAP && MAP.name ? String(MAP.name).replace(/^(The|Task Force|Port) /, '').split(' ')[0] : 'Kestrel';
 }
 
 const WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];

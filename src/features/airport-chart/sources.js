@@ -44,7 +44,7 @@ export function radioName(P, a, sim = null) {
   if (a.id !== 'main') return firstWord(a.name);
   // The director's own answer (a mission can rename the field), else the map's first word, as it does.
   if (sim && sim.atc && typeof sim.atc.field === 'string' && sim.atc.field && !navField()) return sim.atc.field;
-  return MAP && MAP.name ? String(MAP.name).split(' ')[0] : 'Kestrel';
+  return MAP && MAP.name ? String(MAP.name).replace(/^(The|Task Force|Port) /, '').split(' ')[0] : 'Kestrel';
 }
 
 /** The frequencies on a field's chart, in the order they are used on the way out. */

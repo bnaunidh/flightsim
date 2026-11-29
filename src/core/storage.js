@@ -188,7 +188,8 @@ export const DEFAULT_SETTINGS = {
    * have handed every child in the class a worse landing than they had
    * yesterday.
    */
-  damageModel: false,
+  // Always on since 2026-11-28 (the owner: "you cannot toggle damage off anymore, it is permanently on").
+  damageModel: true,
   /*
    * A moment of slow motion when a crash really breaks the aeroplane up
    * (src/features/breakup.js): a third of real speed for half a second. The
@@ -364,6 +365,7 @@ export function loadSettings() {
   s.liveries = { ...(s.liveries && typeof s.liveries === 'object' ? s.liveries : {}) };
   // One paint for every plane → a paint per plane (only the selected one keeps the old paint).
   const paintMoved = migrateLiveries(s, saved);
+  s.damageModel = true; // permanent (2026-11-28)
   if (!saved) return s;
   let changed = paintMoved;
   for (const m of MIGRATIONS) {

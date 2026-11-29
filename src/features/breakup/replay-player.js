@@ -36,6 +36,9 @@ export function attach(api) {
 }
 
 export const SPEEDS = [0.25, 0.5, 1, 2];
+/** A flight recording runs to 20 minutes: it plays at real time up to eight times it (four buttons, as a crash's). */
+export const FLIGHT_SPEEDS = [1, 2, 4, 8];
+const speedsFor = (R) => (R && R.flight ? FLIGHT_SPEEDS : SPEEDS);
 export const CAMS = [
   { id: 'orbit', name: 'Orbit', hint: 'Circles the wreck' },
   { id: 'chase', name: 'Chase', hint: 'Follows behind the aeroplane' },
@@ -49,6 +52,7 @@ export const FPS_CHOICES = [30, 60];
 const P = {
   cam: 'orbit',
   speed: null,
+  fspeed: null,
   fps: 30,
   sound: true,
   clean: false,
@@ -101,12 +105,13 @@ function keepAbove(p, by) {
  */
 const CUT_AT = -0.4;
 function minDist(R, t) {
-  return A.FLASH.reduce && t > CUT_AT ? R.radius : 0;
+  return A.FLASH.reduce && t > CUT_AT && !R.flight ? R.radius : 0;
 }
 
 /** The camera this replay is in at time t: the cockpit steps outside for the crash with Reduce flashing on. */
 function camAt(t) {
-  if (P.cam === 'cockpit' && A.FLASH.reduce && t > CUT_AT) return 'chase';
+  const R = replay();
+  if (P.cam === 'cockpit' && A.FLASH.reduce && t > CUT_AT && !(R && R.flight)) return 'chase';
   return P.cam;
 }
 
@@ -196,8 +201,18 @@ function cockpit(sim, cam, pos, quat) {
 }
 
 function tower(cam, R, t, dt, pos, look, L, snap) {
+  // A flight recording goes on for miles: the next camera along, by the way it is going, when it has flown out of this one's reach.
+  if (R.flight && C.tower && (snap || C.tower.distanceTo(pos) > 1400)) C.tower = null;
   const first = !C.tower;
-  if (first) {
+  if (first && R.flight) {
+    A.airframeAt(Math.min(R.end, t + 6), _a, _qa);
+    _d.subVectors(_a, pos).setY(0);
+    if (_d.lengthSq() < 1) _d.set(1, 0, 0);
+    _d.normalize();
+    const side = new THREE.Vector3(-_d.z, 0, _d.x);
+    C.tower = _a.clone().addScaledVector(side, L * 4 + 60);
+    C.tower.y = Math.max(groundY(C.tower.x, C.tower.z) + 12, 2);
+  } else if (first) {
     // Off to one side of the way it came in, standing well back — a camera by the runway.
     A.airframeAt(R.start, _a, _qa);
     _d.subVectors(R.centre, _a).setY(0);
@@ -271,8 +286,9 @@ export function nextCamera() {
 
 export function setSpeed(s) {
   const R = replay();
-  if (!SPEEDS.includes(s)) return R ? R.speed : P.speed;
-  P.speed = s;
+  if (!speedsFor(R).includes(s)) return R ? R.speed : P.speed;
+  if (R && R.flight) P.fspeed = s;
+  else P.speed = s;
   if (R) R.speed = s;
   sync();
   return s;
@@ -281,9 +297,10 @@ export function setSpeed(s) {
 function stepSpeed(dir) {
   const R = replay();
   const now = R ? R.speed : P.speed || A.REPLAY.speed;
-  let i = SPEEDS.findIndex((s) => Math.abs(s - now) < 1e-6);
-  if (i < 0) i = SPEEDS.findIndex((s) => s >= now);
-  return setSpeed(SPEEDS[Math.min(SPEEDS.length - 1, Math.max(0, i + dir))]);
+  const list = speedsFor(R);
+  let i = list.findIndex((s) => Math.abs(s - now) < 1e-6);
+  if (i < 0) i = list.findIndex((s) => s >= now);
+  return setSpeed(list[Math.min(list.length - 1, Math.max(0, i + dir))]);
 }
 
 export function setClean(on) {
@@ -447,6 +464,7 @@ const CSS = `
 html.replay-clean #ui,html.replay-clean #ext-layer > :not(.rp-keep),html.replay-clean .rp-tag,html.replay-clean .rp-dock{visibility:hidden!important}
 html.replay-clean .rp-unhide{display:inline-flex}
 html.is-replaying .hud-objective{visibility:hidden}
+html.is-replaying .hud-toasts,html.is-flight-replay .minimap{visibility:hidden}
 @media (max-width:560px){.rp-label{display:none}.rp-time{min-width:40px;font-size:13px}.rp-bar{padding:4px 8px 8px}.rp-sep{display:none}}
 @media (prefers-reduced-motion:reduce){.rp-btn{transition:none}.rp-unhide{animation:none;opacity:.6}}
 `;
@@ -464,6 +482,19 @@ function button(parent, what, html, label, cls = '') {
   b.innerHTML = html;
   parent.appendChild(b);
   return b;
+}
+
+/** The pace buttons, for the list this replay plays at (a crash's, or a flight recording's). */
+function speedButtons(speedSeg, list) {
+  speedSeg.textContent = '';
+  speedSeg.dataset.list = list.join(',');
+  return list.map((s) => {
+    const b = button(speedSeg, 'speed', `${s}×`, `Speed ${s}×`);
+    b.dataset.speed = String(s);
+    b.setAttribute('role', 'radio');
+    b.addEventListener('click', () => setSpeed(s));
+    return b;
+  });
 }
 
 function build() {
@@ -514,17 +545,12 @@ function build() {
 
   const row = el('div', 'rp-row');
   const transport = el('div', 'rp-group');
-  const back = button(transport, 'back', `${ICON.back}<span class="rp-num">5</span>`, 'Back 5 s');
+  // The skips say how far, and which way is the arrow (the glitch sweep: they said only "5").
+  const back = button(transport, 'back', `${ICON.back}<span class="rp-num">5 s</span>`, 'Back 5 s');
   const pause = button(transport, 'pause', ICON.pause, 'Pause', 'is-big');
-  const fwd = button(transport, 'fwd', `<span class="rp-num">5</span>${ICON.fwd}`, 'Forward 5 s');
+  const fwd = button(transport, 'fwd', `<span class="rp-num">5 s</span>${ICON.fwd}`, 'Forward 5 s');
   const speedSeg = el('div', 'rp-seg', { role: 'radiogroup', 'aria-label': 'Replay speed' });
-  const speedBtns = SPEEDS.map((s) => {
-    const b = button(speedSeg, 'speed', `${s}×`, `Speed ${s}×`);
-    b.dataset.speed = String(s);
-    b.setAttribute('role', 'radio');
-    b.addEventListener('click', () => setSpeed(s));
-    return b;
-  });
+  const speedBtns = speedButtons(speedSeg, SPEEDS);
   const tools = el('div', 'rp-group');
   const camBtn = button(tools, 'camera', `${ICON.camera}<span class="rp-label">Orbit</span>`, 'Camera', '');
   camBtn.setAttribute('aria-haspopup', 'menu');
@@ -687,7 +713,7 @@ function build() {
     ev.preventDefault();
   }, { passive: false });
 
-  P.ui = { tag, sub: tag.querySelector('.rp-tag-sub'), surface, dock, bar, cams, camGrid, camBtns, video, tl, tNow, tEnd, track, rail, sect, fill, marks, knob, back, pause, fwd, speedBtns, camBtn, hide, vid, close, unhide };
+  P.ui = { tag, title: tag.querySelector('.rp-tag-title'), speedSeg, sub: tag.querySelector('.rp-tag-sub'), surface, dock, bar, cams, camGrid, camBtns, video, tl, tNow, tEnd, track, rail, sect, fill, marks, knob, back, pause, fwd, speedBtns, camBtn, hide, vid, close, unhide };
 }
 
 /** The impact, the fires and the splash, marked on the timeline. */
@@ -695,7 +721,9 @@ function markEvents(R) {
   const ui = P.ui;
   const r = A.S.rec;
   ui.marks.textContent = '';
-  if (!r) return;
+  ui.markCount = 0;
+  // A flight recording has no impact, no fire and no splash to mark.
+  if (!r || r.flight) return;
   const span = R.end - R.start || 1;
   const at = (t) => `${Math.round((1000 * (t - R.start)) / span) / 10}%`;
   const add = (t, cls, title) => {
@@ -726,9 +754,20 @@ function markEvents(R) {
   ui.markCount = ui.marks.querySelectorAll('.rp-mark').length;
 }
 
+/** A touch screen (an iPad): the buttons are named without keys — there is no keyboard to press them on. */
+function touchScreen(simRef) {
+  try {
+    return !!((simRef && simRef.touch) || document.documentElement.classList.contains('is-touch-device'));
+  } catch (e) {
+    return false;
+  }
+}
+
 function keyHints(simRef) {
   const ui = P.ui;
+  const touch = touchScreen(simRef);
   const n = (id) => {
+    if (touch) return '';
     try {
       return A.keyName(id, simRef);
     } catch (e) {
@@ -747,8 +786,11 @@ function keyHints(simRef) {
   set(ui.hide, 'Hide the controls', 'replayHideUi');
   set(ui.vid, 'Save a video', 'replayVideo');
   set(ui.camBtn, 'Camera', 'replayCamera');
-  set(ui.speedBtns[0], `Speed ${SPEEDS[0]}× — slower`, 'replaySlower');
-  set(ui.speedBtns[SPEEDS.length - 1], `Speed ${SPEEDS[SPEEDS.length - 1]}× — faster`, 'replayFaster');
+  const list = speedsFor(replay());
+  set(ui.speedBtns[0], `Speed ${list[0]}× — slower`, 'replaySlower');
+  set(ui.speedBtns[list.length - 1], `Speed ${list[list.length - 1]}× — faster`, 'replayFaster');
+  for (const b of [ui.back, ui.fwd]) b.querySelector('.rp-num').textContent = `${A.step()} s`;
+  set(ui.unhide, 'Show the replay controls', 'replayHideUi');
   P.pauseKey = n('replayPause');
 }
 
@@ -764,6 +806,7 @@ export function show(on, simRef) {
     P.note = '';
     P.msg = '';
     if (P.clean) setClean(false);
+    flightClass(false);
     dropVideo();
     for (const k of ['tag', 'surface']) P.ui[k].style.display = 'none';
     P.ui.bar.style.display = 'none';
@@ -777,7 +820,13 @@ export function show(on, simRef) {
   if (!R) return;
   if (!P.ui) build();
   P.stats.shows++;
-  if (P.speed != null) R.speed = P.speed;
+  const list = speedsFor(R);
+  if (P.ui.speedSeg.dataset.list !== list.join(',')) P.ui.speedBtns = speedButtons(P.ui.speedSeg, list);
+  P.ui.title.textContent = R.flight ? 'FLIGHT RECORDING' : 'INSTANT REPLAY';
+  flightClass(!!R.flight);
+  P.ui.bar.setAttribute('aria-label', R.flight ? 'Flight recording' : 'Instant replay');
+  const chosen = R.flight ? P.fspeed : P.speed;
+  if (chosen != null && list.includes(chosen)) R.speed = chosen;
   R.hold = false;
   keyHints(simRef || sim());
   markEvents(R);
@@ -788,7 +837,22 @@ export function show(on, simRef) {
   sync();
 }
 
+/** In flight, the minimap and the HUD's notices stay out of a recording's picture (the HUD itself is put away). */
+function flightClass(on) {
+  try {
+    document.documentElement.classList.toggle('is-flight-replay', on);
+  } catch (e) {
+    /* no page */
+  }
+}
+
 function fmt(t) {
+  // A flight recording is a clock from its start (m:ss); a crash's replay counts from the impact.
+  const R = replay();
+  if (R && R.flight) {
+    const s = Math.max(0, Math.floor(t));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
   return `${t < 0 ? '−' : '+'}${Math.abs(t).toFixed(1)} s`;
 }
 
@@ -1122,6 +1186,8 @@ function dropVideo() {
 }
 
 function aircraftName() {
+  const R = replay();
+  if (R && R.flight && R.flight.typeId) return R.flight.typeId;
   const s = sim();
   const t = s && s.aircraftType;
   return (t && (t.id || t.name)) || 'aircraft';

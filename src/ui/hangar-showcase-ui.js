@@ -428,7 +428,7 @@ export function installHangarShowcase(menus, screen, kit) {
     const idx = ui.order.indexOf(type.id);
     host.style.setProperty('--hs-accent', (g && g.def.colour) || '#58c6ff');
     $('[data-hs-cat]').innerHTML = g ? `${catIcon(g.def.icon, 14)} ${esc(g.def.label)}` : '';
-    $('[data-hs-class]').textContent = type.class || '';
+    $('[data-hs-class]').textContent = type.classLabel || type.class || '';
     $('[data-hs-count]').textContent = idx >= 0 ? `${idx + 1} of ${ui.order.length}` : '';
     $('[data-hs-name]').textContent = type.name;
     $('[data-hs-line]').textContent = oneLine(type.blurb);
@@ -543,7 +543,7 @@ export function installHangarShowcase(menus, screen, kit) {
       <span class="hs-fc-art" data-hs-art="${esc(type.id)}"></span>
       <span class="hs-fc-badges">${isNew(type.id) ? '<span class="hs-badge is-new">New</span>' : ''}${favs.has(type.id) ? `<span class="hs-badge is-fav">${STAR_SVG(true)}</span>` : ''}</span>
       <span class="hs-fc-name">${esc(type.name)}</span>
-      <span class="hs-fc-sub">${g ? `<span class="hs-fc-shelf">${catIcon(g.def.icon, 12)} ${esc(g.def.label)}</span>` : ''}<span>${esc(type.class || '')}</span></span>
+      <span class="hs-fc-sub">${g ? `<span class="hs-fc-shelf">${catIcon(g.def.icon, 12)} ${esc(g.def.label)}</span>` : ''}<span>${esc(type.classLabel || type.class || '')}</span></span>
       <span class="hs-fc-stats">
         <span><b>${esc(ks.speed.value)}</b><i>${ks.speed.label}</i></span>
         <span><b>${esc(ks.size.value)}</b><i>${ks.size.label}</i></span>

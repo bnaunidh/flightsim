@@ -1566,11 +1566,9 @@ body.is-large { font-size: 18px; }
  * instead of pulsing. Reduced motion: still, in its alarm colour.
  */
 html.reduce-flashing .hud-stall,
-html.reduce-flashing .hud-damage path.is-bad,
 html.reduce-flashing .hud-vital.is-bad,
 html.reduce-flashing .minimap.is-alert { animation-duration: 2.4s; }
 html.reduce-motion .hud-stall,
-html.reduce-motion .hud-damage path.is-bad,
 html.reduce-motion .hud-vital.is-bad,
 html.reduce-motion .minimap.is-alert,
 html.reduce-motion .hud-rstack > *,
@@ -2974,10 +2972,10 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
   pointer-events: none;
 }
 .hud-damage svg { width: 68px; height: 68px; display: block; margin: 0 auto; }
-/* Undamaged is a faint outline, so the shape reads as an aeroplane before
-   anything has gone wrong with it. */
+/* A part that is fine is green, so the shape reads as an aeroplane and as
+   "this is all right" before anything has gone wrong with it. */
 .hud-damage path {
-  fill: rgba(160, 190, 220, 0.16);
+  fill: rgba(90, 200, 130, 0.32);
   stroke: rgba(180, 205, 235, 0.4);
   stroke-width: 1.2;
   transition: fill 220ms ease;
@@ -2991,13 +2989,26 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
 }
 .hud-damage circle.dmg-rotor.is-small { stroke-dasharray: none; stroke-width: 0.8; }
 .hud-damage.rs-chip circle.dmg-rotor { stroke-dasharray: none; stroke-width: 1.6; }
-.hud-damage path.is-light { fill: rgba(255, 194, 71, 0.45); }
-.hud-damage path.is-hurt { fill: rgba(255, 140, 60, 0.75); }
-.hud-damage path.is-bad {
-  fill: rgba(255, 86, 70, 0.9);
-  animation: dmgPulse 1s ease-in-out infinite;
+.hud-damage path.is-light { fill: rgba(255, 214, 72, 0.6); }
+.hud-damage path.is-hurt { fill: rgba(255, 168, 50, 0.82); }
+/* Red is steady: a warning light that blinks is a flasher (WCAG 2.3.1). */
+.hud-damage path.is-bad { fill: rgba(255, 86, 70, 0.92); }
+/* The engines and the undercarriage (features/damage-model.js): drawn over the plan, outlined darker. */
+.hud-damage .dmg-extra path { stroke: rgba(12, 20, 32, 0.7); stroke-width: 0.8; }
+.hud-damage-eng { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; margin-top: 4px; }
+.hud-damage-eng b {
+  min-width: 14px;
+  height: 14px;
+  border-radius: 4px;
+  font-size: 9.5px;
+  line-height: 14px;
+  color: #0c1420;
+  background: rgba(90, 200, 130, 0.85);
 }
-@keyframes dmgPulse { 50% { fill: rgba(255, 140, 120, 0.55); } }
+.hud-damage-eng b[data-band="1"] { background: rgba(255, 214, 72, 0.95); }
+.hud-damage-eng b[data-band="2"] { background: rgba(255, 168, 50, 0.95); }
+.hud-damage-eng b[data-band="3"] { background: rgba(255, 86, 70, 0.95); color: #fff; }
+.hud-damage.rs-chip .hud-damage-eng { display: none; }
 .hud-damage-label {
   display: block;
   margin-top: 4px;

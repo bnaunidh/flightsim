@@ -72,9 +72,34 @@ const TUBE = 6;
 /** Nacelles: centreline x, y; [z, r] along the outer skin from the inlet lip to the ejector exit. */
 export const NACELLE = {
   x: 3.3, y: 0.0,
-  skin: [[-5.15, 0.7], [-4.7, 0.77], [-3.9, 0.83], [-2.0, 0.86], [6.5, 0.86], [7.9, 0.84], [9.2, 0.81], [10.9, 0.76]],
+  // Round 3: a barrel, not a pipe -- the cowl swells from the lip to its widest over the compressor and the burner
+  // can, then draws in to the ejector (it was one radius from 2 m behind the lip to 6.5 m: a drainpipe).
+  skin: [[-5.15, 0.7], [-4.75, 0.765], [-4.0, 0.815], [-2.6, 0.86], [-0.5, 0.885], [3.0, 0.9], [5.6, 0.895], [7.4, 0.87], [8.6, 0.84], [9.2, 0.815], [10.9, 0.765]],
   spikeTip: -7.25,
 };
+
+/**
+ * A ring of `n` thin dark panels standing just off a round cowl between z0 and z1 (one mesh, two triangles each);
+ * those level with the wing plane (the inboard wing, the outboard chine) are left out.
+ */
+function louvres(ctx, { x, y, z0, z1, r, n, mat, name }) {
+  const pos = [];
+  const w = ((Math.PI * 2) / n) * 0.42;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    if (Math.abs(Math.sin(a)) < 0.4) continue; // where the wing and the nacelle chine meet the cowl
+    const p = (ang, z) => [x + Math.cos(ang) * r, y + Math.sin(ang) * r, z];
+    const A = p(a - w / 2, z0), B = p(a + w / 2, z0), C = p(a + w / 2, z1), D = p(a - w / 2, z1);
+    pos.push(...A, ...B, ...C, ...A, ...C, ...D);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  const mesh = new THREE.Mesh(ctx.model.userData.ownGeometry(g), mat);
+  mesh.name = name;
+  mat.side = THREE.DoubleSide;
+  return mesh;
+}
 
 function hullAt(z) {
   let i = 0;
@@ -253,7 +278,7 @@ const W = {
 
 export const DEFINITION = {
   id: 'sr71', name: 'SR-71 Blackbird', kind: 'fighter', massKg: 16000,
-  paint: '#202328', accent: '#2c3036', registration: 'AF 71-07', bodySegments: 10,
+  paint: '#252930', accent: '#2c3036', registration: 'AF 71-07', bodySegments: 10,
   matte: true, minimalLivery: true,
   body: HULL.map(([z, w, , top, bot]) => [z, w, (top - bot) / 2, (top + bot) / 2]),
   wing: W,
@@ -277,9 +302,11 @@ export const DEFINITION = {
     drop(parts.fuselage, ['Shaped cabin fuselage']);
     drop(parts.tail, ['Tapered aft fuselage', 'Airframe registration']);
 
-    const hull = own(new THREE.MeshStandardMaterial({ name: 'SR71_iron_ball', map: tiled(ironBall(config.paint, false)), roughness: 0.78, metalness: 0.12 }));
-    const wingSkin = own(new THREE.MeshStandardMaterial({ name: 'SR71_wing_skin', map: tiled(ironBall(config.paint, true)), roughness: 0.74, metalness: 0.14 }));
-    const black = own(new THREE.MeshStandardMaterial({ name: 'SR71_spike', color: 0x15171a, roughness: 0.62, metalness: 0.2 }));
+    const hull = own(new THREE.MeshStandardMaterial({ name: 'SR71_iron_ball', map: tiled(ironBall(config.paint, false)), roughness: 0.56, metalness: 0.3, envMapIntensity: 0.9 }));
+    // (Round 3: a satin sheen, as the photographs show it -- at 0.78 / 0.12 it was a flat black cut-out in the sun,
+    // its chines, nacelles and spikes lost in it.)
+    const wingSkin = own(new THREE.MeshStandardMaterial({ name: 'SR71_wing_skin', map: tiled(ironBall(config.paint, true)), roughness: 0.58, metalness: 0.28, envMapIntensity: 0.9 }));
+    const black = own(new THREE.MeshStandardMaterial({ name: 'SR71_spike', color: 0x1d2024, roughness: 0.42, metalness: 0.45 }));
     const ejector = own(new THREE.MeshStandardMaterial({ name: 'SR71_ejector', color: 0x4a4038, roughness: 0.48, metalness: 0.7 }));
     const red = own(new THREE.MeshStandardMaterial({ name: 'SR71_stencil_red', color: 0x9b2a24, roughness: 0.7 }));
     // The core's wing, fins and their moving surfaces wear the corrugated skin.
@@ -391,10 +418,27 @@ export const DEFINITION = {
       mouth.rotation.y = Math.PI;
       mouth.position.set(x, y, -4.95);
       eg.add(mouth);
-      // The spike: a cone 2.1 m out ahead of the lip, a slim cylinder behind its widest point.
-      const spike = ctx.skin([[NACELLE.spikeTip, 0.005, 0.005, y], [-6.6, 0.15, 0.15, y], [-5.9, 0.29, 0.29, y], [-5.1, 0.42, 0.42, y], [-4.8, 0.44, 0.44, y], [-4.6, 0.38, 0.38, y]], black, eg, 16);
+      // The spike: a cone 2.1 m out ahead of the lip, a slim cylinder behind its widest point. Canted the way the
+      // real inlets are (a few degrees in and down, to meet the air under the chine), about the lip's centre.
+      const spike = ctx.skin([[NACELLE.spikeTip, 0.005, 0.005, y], [-6.9, 0.1, 0.1, y], [-6.6, 0.15, 0.15, y], [-5.9, 0.29, 0.29, y], [-5.1, 0.42, 0.42, y], [-4.8, 0.44, 0.44, y], [-4.6, 0.38, 0.38, y]], black, eg, 18);
       spike.name = `${side} inlet spike`;
-      spike.position.x = x;
+      spike.geometry.translate(0, 0, 5.14);
+      spike.position.set(x, 0, -5.14);
+      spike.rotation.set(-0.055, s * 0.04, 0);
+      // The spike's porous bleed band, a dull ring round its shoulder, and the translating cone's seam.
+      const band = ctx.skin([[-5.55, 0.375, 0.375, y], [-5.05, 0.428, 0.428, y]], m.dark, eg, 18);
+      band.name = `${side} spike bleed band`;
+      band.geometry.translate(0, 0, 5.14);
+      band.position.set(x, 0, -5.14);
+      band.rotation.copy(spike.rotation);
+      band.scale.setScalar(1.006);
+      // The shock-trap and bypass doors: a ring of dark louvres round the forward cowl behind the lip.
+      eg.add(louvres(ctx, { x, y, z0: -4.35, z1: -3.85, r: 0.832, n: 16, mat: m.dark, name: `${side} bypass louvres` }));
+      // The aft cowl's ring frame where the burner section joins the ejector.
+      const frame = new THREE.Mesh(ctx.model.userData.ownGeometry(new THREE.TorusGeometry(0.842, 0.012, 5, 28)), m.dark);
+      frame.name = `${side} nacelle frame`;
+      frame.position.set(x, y, 8.6);
+      eg.add(frame);
       // The ejector: petals round the exit, the hot nozzle inside, the flame.
       petals(ctx, { x, y, z0: 10.5, outerR: 0.76, innerR: 0.66, length: 0.38, count: 14, parent: eg });
       const throat = new THREE.Mesh(ctx.model.userData.ownGeometry(new THREE.CircleGeometry(0.62, 20)), hot);

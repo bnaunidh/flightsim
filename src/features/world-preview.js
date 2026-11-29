@@ -929,6 +929,31 @@ function disposeCarrierProxy() {
   m.material.dispose();
   S.carrierProxy = null;
 }
+/** A backdrop camera this far from where the ground was last wanted has jumped there (a flight ended elsewhere). */
+const BACKDROP_JUMP_M = 3000;
+/** The most a backdrop jump builds at once, nearest first; the rest streams (a frame on the menu, not mid-flight). */
+const BACKDROP_PRIME_MS = 400;
+
+/** The world round the camera, every frame it is on show: in flight (update) and behind the front page (backdrop). */
+function aroundCamera(sim, dt) {
+  const cam = sim.camera && sim.camera.position;
+  const flying = sim.state === 'flying';
+  if (S.stream && cam) S.stream.update(dt, cam.x, cam.y, cam.z);
+  if (S.horizon && cam) S.horizon.update(cam, 1.2);
+  if (S.far) S.far.update();
+  if (S.flora && cam) S.flora.update(cam, flying ? sim.aircraft : null, 1.2);
+  if (S.cards && cam) S.cards.update(cam, null, 0.8);
+  if (S.towns && cam) S.towns.update(cam, flying ? sim.aircraft : null, 0.8);
+  if (S.props && cam) S.props.update(cam, dt);
+  if (S.out) S.out.update(dt, sim.weather, cam);
+  if (S.towns && S.out) S.towns.setGlow(Math.max(0, S.out.glow));
+  if (S.dressing && S.dressing.userData.lights) {
+    const w = sim.weather;
+    S.dressing.userData.lights.visible = !!(w && (w.isNight || w.time === 'sunset' || w.time === 'dusk'));
+  }
+  if (cam) farCarrier(sim, cam);
+}
+
 function farCarrier(sim, cam, force = null) {
   const c = sim.carrier && sim.carrier.group;
   if (!c) return;
@@ -1632,22 +1657,8 @@ registerExtension({
       if (S.ui && S.ui.card && !S.ui.card.hidden) S.ui.card.hidden = true;
       return;
     }
-    const cam = sim.camera && sim.camera.position;
     const w0 = performance.now();
-    if (S.stream && cam) S.stream.update(dt, cam.x, cam.y, cam.z);
-    if (S.horizon && cam) S.horizon.update(cam, 1.2);
-    if (S.far) S.far.update();
-    if (S.flora && cam) S.flora.update(cam, sim.state === 'flying' ? sim.aircraft : null, 1.2);
-    if (S.cards && cam) S.cards.update(cam, null, 0.8);
-    if (S.towns && cam) S.towns.update(cam, sim.state === 'flying' ? sim.aircraft : null, 0.8);
-    if (S.props && cam) S.props.update(cam, dt);
-    if (S.out) S.out.update(dt, sim.weather, cam);
-    if (S.towns && S.out) S.towns.setGlow(Math.max(0, S.out.glow));
-    if (S.dressing && S.dressing.userData.lights) {
-      const w = sim.weather;
-      S.dressing.userData.lights.visible = !!(w && (w.isNight || w.time === 'sunset' || w.time === 'dusk'));
-    }
-    if (cam) farCarrier(sim, cam);
+    aroundCamera(sim, dt);
     // What the world's own streaming cost this frame (the tests and the dev overlay).
     const w = performance.now() - w0;
     S.perf.frames++;
@@ -1660,6 +1671,25 @@ registerExtension({
     if (sim.mode === 'free') checkArrival(sim, dt);
     syncCard(sim);
     if (S.traffic) S.traffic.update(dt);
+  },
+  /*
+   * The front page's aerial backdrop (main.js menuAerialView): a camera 5.2 km
+   * off the middle and 950 m up, while update() above runs only in flight. So
+   * the menu showed the ground the last flight left: ended 60 km away, the
+   * fine tiles round the backdrop had been dropped and what drew there was
+   * the coarse 16 km cover, dark and faceted, with the horizon's islands
+   * still hidden round the old spot and the Farlands' sky and sea as you left
+   * them (the owner's "void infection"). Here the world follows the menu's
+   * camera: the nearest of it built at once the first frame after a jump,
+   * the rest streamed in behind.
+   */
+  backdrop(sim, dt) {
+    if (!active() || !S.stream) return;
+    const cam = sim.camera && sim.camera.position;
+    if (!cam) return;
+    const at = S.stream.lastAt;
+    if (!at || Math.hypot(cam.x - at.x, cam.z - at.z) > BACKDROP_JUMP_M) S.stream.prime(cam.x, cam.y, cam.z, Math.min(BACKDROP_PRIME_MS, S.stream.tier.primeMs));
+    aroundCamera(sim, dt);
   },
   key(sim, code, down) {
     if (down && active() && isKey(sim, 'timeWarp', code)) {

@@ -537,6 +537,17 @@ export function dropFlares(sim = S.sim, via = 'key') {
 }
 
 /** The disaster hands everybody flares; a military jet already has them. */
+/** Ground Service (./ground-service.js): a military jet's flares back to its own full load. */
+export function restockFlares(sim = S.sim) {
+  const own = carriesMissiles(sim) ? R.FLARE_CHARGES : 0;
+  const max = Math.max(S.flare.max, own);
+  if (max <= 0) return false;
+  S.flare.max = max;
+  S.flare.left = max;
+  S.flare.cool = 0;
+  return true;
+}
+
 export function grantFlares(sim, n = R.FLARE_CHARGES) {
   S.flare.max = Math.max(S.flare.max, n);
   S.flare.left = Math.max(S.flare.left, n);

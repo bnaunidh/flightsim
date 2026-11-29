@@ -263,7 +263,18 @@ function end(sim, why = '') {
   S.sea = null;
   S.wave = null;
   button(sim, 0);
+  clearEvent(sim);
+  if (S.hazardOn && sim.hud && typeof sim.hud.setHazard === 'function' && !(sim.tornado && sim.tornado.active)) sim.hud.setHazard(null);
+  S.hazardOn = false;
   if (why === 'over') say(sim, 'The water has drained back. The tsunami is over.', 'good', 6);
+}
+
+/** The disasters card's TSUNAMI stops counting when the wave is gone (or never came), not on its own 240 s clock. */
+function clearEvent(sim) {
+  if (sim && sim.activeEvents && sim.activeEvents.tsunami) {
+    delete sim.activeEvents.tsunami;
+    if (sim.menus && typeof sim.menus.syncNatural === 'function') sim.menus.syncNatural(sim.activeEvents);
+  }
 }
 
 function update(sim, dt) {
@@ -316,6 +327,43 @@ function update(sim, dt) {
     }
   }
   aircraft(sim, dt);
+  hazardLine(sim, p, st);
+}
+
+/**
+ * Where the wave is, in the HUD's hazard line (the tornado's): a wall of water
+ * a few kilometres off is easy to miss in a big sky if you do not know where
+ * to look. The nearest point of the first crest, how far and on which side.
+ */
+function hazardLine(sim, p, st) {
+  const hud = sim.hud;
+  const ac = sim.aircraft;
+  if (!hud || typeof hud.setHazard !== 'function' || !ac) return;
+  if (sim.tornado && sim.tornado.active) return; // the tornado's line has the lane
+  // The crest is a line across the wave's travel at U from the field's middle: the point of it nearest the aeroplane.
+  const ax = ac.pos.x - p.cx;
+  const az = ac.pos.z - p.cz;
+  const side = ax * -p.dz + az * p.dx;
+  const lim = p.half;
+  const s = Math.max(-lim, Math.min(lim, side));
+  const wx = p.cx + p.dx * st.U - p.dz * s;
+  const wz = p.cz + p.dz * st.U + p.dx * s;
+  const passed = st.U > p.half * 0.95;
+  if (passed) {
+    if (S.hazardOn) hud.setHazard(null);
+    S.hazardOn = false;
+    return;
+  }
+  const dx = wx - ac.pos.x;
+  const dz = wz - ac.pos.z;
+  const km = Math.hypot(dx, dz) / 1000;
+  let brg = (Math.atan2(dx, -dz) * 180) / Math.PI;
+  if (brg < 0) brg += 360;
+  const hdg = typeof ac.readouts === 'function' ? ac.readouts().heading : ac.heading || 0;
+  const rel = ((brg - hdg + 540) % 360) - 180;
+  const clock = Math.round(((rel + 360) % 360) / 30) || 12;
+  hud.setHazard(`<b>TSUNAMI</b> ${km.toFixed(1)} km · ${clock} o'clock`);
+  S.hazardOn = true;
 }
 
 /** Set one going where the aeroplane is. False (and the reason said) where there is no sea to bring one. */
@@ -328,6 +376,7 @@ export function start(sim) {
   const plan = sea && ac ? planTsunami({ x: ac.pos.x, z: ac.pos.z, span: mapSpan(MAP), quality, bearing: Math.random() * Math.PI * 2 }) : null;
   if (!plan) {
     button(sim, 0);
+    clearEvent(sim);
     say(sim, 'No tsunami here: the sea is too far away.', 'info', 5);
     return false;
   }

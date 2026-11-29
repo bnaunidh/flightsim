@@ -205,7 +205,47 @@ const SMOOTH = {
   eye: [-0.52, 0.66, -13.55],
 };
 
-export const NOSES = { airbus: AIRBUS, boeing: BOEING, smooth: SMOOTH };
+/**
+ * The B-52's nose, NOT an airliner's (it wore the Boeing one, and read as a 707): a big blunt radome with its tip
+ * higher up the face and a flat chin that runs straight back along the keel, then a sharp STEP up to a short,
+ * steep windscreen and the flight deck high in the crown. Drawn at the Boeing template's size so it stretches the
+ * same way.
+ */
+const B52NOSE = {
+  z0: 0,
+  z1: 6.4,
+  R: 1.88,
+  H: 2.0,
+  rows: [
+    [0.0, -0.42, -0.42, 0.0, -0.42],
+    [0.06, -0.08, -0.8, 0.34, -0.44],
+    [0.2, 0.14, -1.1, 0.64, -0.47],
+    [0.45, 0.32, -1.42, 0.95, -0.5],
+    [0.85, 0.46, -1.7, 1.24, -0.56],
+    [1.4, 0.56, -1.88, 1.48, -0.6, 2.1],
+    [2.0, 0.63, -1.96, 1.64, -0.62, 2.2],
+    // Slab-sided under the flight deck (a boxier section than the round airliners'): the deck is as wide up
+    // there as the real one, not pinched by the round crown.
+    [2.25, 0.7, -1.99, 1.73, -0.6, 2.4],
+    [2.6, 1.02, -2.0, 1.79, -0.5, 2.6],
+    [2.95, 1.46, -2.0, 1.83, -0.3, 2.6],
+    [3.4, 1.79, -2.0, 1.86, -0.12, 2.5],
+    [4.1, 1.95, -2.0, 1.88, -0.03, 2.3],
+    [5.4, 2.0, -2.0, 1.88, 0, 2.1],
+    [6.4, 2.0, -2.0, 1.88, 0],
+  ],
+  radomeZ: 2.25,
+  panes: [
+    // The airliner deck's own panes and eye, lifted a third of a metre onto the step: the
+    // room, its fittings and its mouldings fit them as they fit the Boeing deck.
+    { name: 'Windscreen', wiper: true, corners: [{ z: 2.36, x: 0.07 }, { z: 2.5, y: 0.78 }, { z: 2.93, y: 1.27 }, { z: 2.86, x: 0.07 }] },
+    { name: 'Sliding window', corners: [{ z: 2.44, y: 0.77 }, { z: 3.3, y: 0.83 }, { z: 3.26, y: 1.35 }, { z: 2.86, y: 1.23 }] },
+    { name: 'Rear side window', corners: [{ z: 3.4, y: 0.84 }, { z: 3.92, y: 0.86 }, { z: 3.78, y: 1.29 }, { z: 3.4, y: 1.38 }] },
+  ],
+  eye: [-0.5, 1.01, 3.45],
+};
+
+export const NOSES = { airbus: AIRBUS, boeing: BOEING, smooth: SMOOTH, b52: B52NOSE };
 
 /**
  * Tail cones: the A320's (narrow) and the 747's (wide), as fractions — z

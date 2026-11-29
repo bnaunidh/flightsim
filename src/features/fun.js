@@ -276,5 +276,12 @@ export function smokeNow() {
   return { on: !!F.puffing, colour: activeColour(F.data || {}).id };
 }
 
+/** Ground Service (./ground-service.js): how full the smoke tank is, and filling it. */
+export const smokeTank = () => F.tank.level;
+export function refillSmoke() {
+  F.tank.reset();
+  return true;
+}
+
 /* For the tests. */
 export const __test = { F, toggleSmoke, model, openFun, craftOf };

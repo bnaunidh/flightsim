@@ -36,7 +36,7 @@ import { buildCourier } from './models/courier.js';
 import { buildMeridian } from './models/meridian.js';
 import { buildTempest } from './models/tempest.js';
 import { buildSkyhook } from './models/skyhook.js';
-import { HELI_BUILDERS } from './models/helis.js';
+import { HELI_GEOMETRY } from './extra/helis.js';
 
 /**
  * The civil types with an airframe of their own, by type id. ('harrier' is
@@ -49,9 +49,38 @@ const CIVIL = {
   meridian: buildMeridian,
   tempest: buildTempest,
   harrier: buildSkyhook,
-  // The helicopter wave (models/helis.js), drawn the same way.
-  ...HELI_BUILDERS,
+  // The helicopter wave (models/helis.js) joins when it has loaded: loadHeliModels() below.
 };
+
+/*
+ * The helicopter wave's drawings (models/helis.js, with the redraws the biggest single module of the
+ * aircraft code) are not in the first load: the menu has almost no bytes to spare. They are fetched with
+ * the plug-ins after the menu (main.js loadFeatures, so featuresReady -- which every start waits for --
+ * includes them) and on first need. A helicopter asked for before they are in is drawn as the Skyhook
+ * (the same kind of machine, at its own size) and marked `heliStandIn`, and the load is started.
+ * Under Node (the suites) they are imported at once, so every headless check sees the real drawing.
+ */
+let heliLoad = null;
+export function loadHeliModels() {
+  if (!heliLoad) {
+    heliLoad = import('./models/helis.js')
+      .then((m) => {
+        Object.assign(CIVIL, m.HELI_BUILDERS);
+        return true;
+      })
+      .catch((e) => {
+        heliLoad = null; // tried again on the next need
+        console.warn('[helis] the helicopter drawings failed to load; the Skyhook stands in', e);
+        return false;
+      });
+  }
+  return heliLoad;
+}
+/** Whether the helicopter wave's drawings are in (or this type is not one of them). */
+export function heliModelReady(id) {
+  return !HELI_GEOMETRY[id] || !!CIVIL[id];
+}
+if (typeof process !== 'undefined' && process.versions && process.versions.node) await loadHeliModels();
 
 /**
  * `opts.landingLight === false` builds it without the SpotLight. Every lit
@@ -255,6 +284,16 @@ export function createAircraftModel(opts = {}) {
 
   // The civil five draw themselves. If one ever throws, the aeroplane still
   // appears — in the generic factory's clothes — rather than not at all.
+  if (HELI_GEOMETRY[type.id] && !CIVIL[type.id] && !S.flyingWing) {
+    loadHeliModels();
+    try {
+      const stand = buildCivil(type, S, scheme, buildSkyhook, opts);
+      stand.userData.heliStandIn = true;
+      return stand;
+    } catch (e) {
+      console.warn(`The ${type.id} stand-in failed to build; drawing the generic one.`, e);
+    }
+  }
   if (CIVIL[type.id] && !S.flyingWing) {
     try {
       return buildCivil(type, S, scheme, CIVIL[type.id], opts);

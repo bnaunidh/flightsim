@@ -140,6 +140,13 @@ export class FunHud {
   setVisible(on) {
     if (this.chip.hidden === !on) return;
     this.chip.hidden = !on;
+    // Shown for a new flight: placed now and again for the first two seconds, while the HUD settles. The
+    // helicopter's round map moves to the top left on its first frames on an iPad (minimap.js mm-heli), and
+    // placed once before that the chip sat on top of the map for two seconds of every heli flight.
+    if (on) {
+      this.placeT = 0;
+      this._settle = 2;
+    }
   }
 
   /**
@@ -181,8 +188,9 @@ export class FunHud {
   place(dt, root) {
     this.placeT -= dt;
     if (this.placeT > 0 || this.chip.hidden || !root) return;
-    // Every two seconds (ui/frame-budget.js): five rectangles a time.
-    this.placeT = 2;
+    // Every two seconds (ui/frame-budget.js): five rectangles a time; a quarter of a second while a new flight settles.
+    this._settle = Math.max(0, (this._settle || 0) - 0.25);
+    this.placeT = this._settle > 0 ? 0.25 : 2;
     const H = window.innerHeight;
     let bottom = 8;
     let left = 16;

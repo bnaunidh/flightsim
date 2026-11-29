@@ -310,7 +310,7 @@ export function damagePlanform(type) {
   const svg =
     rings.map((r) => `<circle class="dmg-rotor${r.small ? ' is-small' : ''}" cx="${r.cx}" cy="${r.cy}" r="${r.r}"/>`).join('') +
     order.map((z) => `<path data-zone="${z}" d="${paths[z] || ''}"/>`).join('');
-  return { kind, zones: paths, rings, svg, id: type.id };
+  return { kind, zones: paths, rings, svg, id: type.id, fit: { k, ox, oy } };
 }
 
 /** The hand-drawn airliner the chip always showed, for a type with no shape. */

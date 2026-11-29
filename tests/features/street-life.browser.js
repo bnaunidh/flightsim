@@ -229,7 +229,8 @@ export async function check(sim, r, say) {
         if (T.isOnAnyRunway(p.x, p.z, 20)) onStrip++;
         if (sim.onRoad(p.x, p.z, 0)) inRoad++;
       }
-      r.ok('street-life: the biggest town has the tier\'s people on its pavements', s.people >= wantP * 0.8 && s.people <= wantP && wantP >= 100 && s.drawn > 40 && ppl.every((p) => Math.hypot(p.x - hold.x, p.z - hold.z) < 600), `${s.people} people within 520 m of you (the tier's ${wantP}), ${s.drawn} drawn`);
+      // Planned within PEOPLE_R (520) + 60 of the CAMERA, which sits ~20 m off `hold`, and walkers drift a few metres before a re-place: 640, not 600 (one at 608 m on v83.0, 2026-11-29).
+      r.ok('street-life: the biggest town has the tier\'s people on its pavements', s.people >= wantP * 0.8 && s.people <= wantP && wantP >= 100 && s.drawn > 40 && ppl.every((p) => Math.hypot(p.x - hold.x, p.z - hold.z) < 640), `${s.people} people within 520 m of you (the tier's ${wantP}), ${s.drawn} drawn`);
       r.ok('street-life: none of them on a runway or on a made road', onStrip === 0 && inRoad === 0, `${onStrip} / ${inRoad}`);
       const crowd = sim.scene.getObjectByName('street-life:people');
       r.ok('street-life: all of them are one draw call', !!crowd && crowd.children.length === 1 && crowd.children[0].isInstancedMesh, crowd ? `${crowd.children.length} mesh, ${crowd.children[0].count} instances` : 'no crowd');

@@ -38,6 +38,7 @@ import { fitSwitchgear } from './switchgear.js';
 import { bakeWindowLight } from './bake.js';
 import { rainGlass } from './rain.js';
 import { rooms } from '../cockpit-rooms/index.js';
+import { hero, finish as finishHero, isHero, HERO } from '../cockpit-hero/index.js';
 
 export const DEEP = Object.freeze({
   /** The most the fittings mesh may be, in triangles (tests/features/cockpit-deep.mjs holds every type to it). */
@@ -54,13 +55,15 @@ const COCKPIT_FIRST = -100;
 export function deep(cp, sim, { low = false } = {}) {
   const ud = cp.userData;
   const fam = ud.family;
-  const made = { draws: 0, bake: null, room: null, fittings: null, moving: null, movingParts: {}, movingTriangles: 0, kit: null, parts: {}, switches: 0, triangles: 0, rain: 0, low };
+  const made = { draws: 0, bake: null, room: null, fittings: null, moving: null, movingParts: {}, movingTriangles: 0, kit: null, parts: {}, switches: 0, triangles: 0, rain: 0, hero: null, low };
   if (!fam || fam === 'none') return made;
   const E = ud.eye || (ud.layout && ud.layout.E) || EYE;
   // The room's own mouldings first (features/cockpit-rooms: its own mesh, one draw): what is fitted below finds
   // its place by a ray into the wall, and should land on the wall as moulded.
   try {
-    const room = rooms(cp, { low });
+    // A hero light aeroplane is moulded too (features/cockpit-hero HERO.mouldLight).
+    const force = HERO.mouldLight && ud.family === 'light' && isHero(cp) && !(typeof globalThis !== 'undefined' && globalThis.__heroRoom === false);
+    const room = rooms(cp, { low, force });
     if (room.mesh) {
       made.room = room;
       made.draws++;
@@ -120,10 +123,22 @@ export function deep(cp, sim, { low = false } = {}) {
   } catch (e) {
     console.warn('[cockpit-deep] movers', e);
   }
+  // A hero room's own switchgear (features/cockpit-hero: the Skylark, the A320): its own mesh and budget,
+  // built before the bake so the window light falls on it too; not counted in made.draws (made.hero.draws).
+  try {
+    made.hero = hero(cp, sim, { low });
+  } catch (e) {
+    console.warn('[cockpit-deep] hero', e);
+  }
   try {
     made.bake = bakeWindowLight(cp, E);
   } catch (e) {
     console.warn('[cockpit-deep] no bake', e);
+  }
+  try {
+    if (made.hero && made.hero.mesh) finishHero(cp, made.hero, E, { low });
+  } catch (e) {
+    console.warn('[cockpit-deep] hero finish', e);
   }
   if (!low) {
     try {

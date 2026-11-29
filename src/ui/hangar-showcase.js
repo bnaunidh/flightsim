@@ -601,7 +601,9 @@ export class HangarShowcase {
         }
       });
     };
-    this.cache.set(k, e);
+    // A helicopter drawn as the Skyhook while its own drawing loads (aircraft/model.js) is not kept: the next
+    // look builds the real one.
+    if (!model.userData.heliStandIn) this.cache.set(k, e);
     // Its programs in the background; it is drawn once they are ready (render).
     this.warm(e);
     this.counters.built++;

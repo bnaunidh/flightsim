@@ -111,6 +111,8 @@ const EXCUSED = {
   nightjar: ['AoA indexer'],
   // The F-35's head-up picture is in the helmet: no combiner either.
   f35b: ['AoA indexer'],
+  // The SR-71 never had a head-up display (round 3 took the Hornet's off it): no combiner to hang one on.
+  sr71: ['AoA indexer'],
   seaghost: ['AoA indexer'],
   // The Lancer's windscreen runs up to its roof glass: nothing behind a handle there to bolt it to (it hung in the sky).
   b1b: ['grab handle'],
@@ -193,7 +195,9 @@ for (const t of AIRCRAFT) {
     const moving = made.moving;
     // The room's own mouldings (features/cockpit-rooms, airliners and light aeroplanes) are one more draw: tests/features/cockpit-rooms.mjs holds them.
     const roomDraw = made.room && made.room.mesh ? 1 : 0;
-    ok(`cockpit deep: ${tag}: the ${fam} room has its fittings, one draw${moving ? ', and one for what moves with the controls' : ''}${roomDraw ? ', and one for the moulded room' : ''}`, !!mesh && draws(cp) - before <= (moving ? 2 : 1) + roomDraw && made.draws === (moving ? 2 : 1) + roomDraw, mesh ? `${made.triangles} triangles (${made.movingTriangles} moving), ${Object.entries({ ...made.parts, ...made.movingParts }).map(([k, v]) => `${k} ${v}`).join(', ')}` : 'none');
+    // A hero room's switchgear (features/cockpit-hero) is its own draw too, not counted in made.draws: tests/features/cockpit-hero.mjs holds it.
+    const heroDraw = made.hero && made.hero.mesh ? made.hero.draws : 0;
+    ok(`cockpit deep: ${tag}: the ${fam} room has its fittings, one draw${moving ? ', and one for what moves with the controls' : ''}${roomDraw ? ', and one for the moulded room' : ''}`, !!mesh && draws(cp) - before <= (moving ? 2 : 1) + roomDraw + heroDraw && made.draws === (moving ? 2 : 1) + roomDraw, mesh ? `${made.triangles} triangles (${made.movingTriangles} moving), ${Object.entries({ ...made.parts, ...made.movingParts }).map(([k, v]) => `${k} ${v}`).join(', ')}` : 'none');
     if (!mesh) continue;
     const cap = low ? DEEP.lowTriangles : DEEP.triangles;
     ok(`cockpit deep: ${tag}: within ${cap} triangles`, made.triangles <= cap && made.triangles === mesh.geometry.attributes.position.count / 3, `${made.triangles}`);

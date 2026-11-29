@@ -101,6 +101,10 @@ import './world-life.js';
 import './walk-in.js';
 // After walk-in: the jet bridges you can walk (only the door; the rest is fetched at a gate).
 import './jetway-walk.js';
+// The apron's equipment and jet bridges in their detailed shapes, fetched once a world with an apron stands.
+import './apron-models.js';
+// Fly as co-pilot: the key and the way in; the captain himself is fetched when the seat is chosen.
+import './copilot/hook.js';
 // After ambient: the emergency scene (a cordon, crews and helicopters round an incident), raised by
 // a mission's `scenes` or by any feature; it thins the ambient population round itself.
 import './emergency-scene.js';
@@ -163,6 +167,16 @@ import './landing-zones.js';
 // rigid bodies; the slow-motion beat and the instant replay. Last, so every other feature's crash
 // handling (./crashes.js's choreography, ./sky.js's knock) has run before it breaks anything.
 import './breakup.js';
+// After breakup: the damage model — per-part damage, trees, the sea skim, the fuel mist, the diagram's engines.
+import './damage-model.js';
+// After the damage model: the engines one by one (their switches feed its per-engine thrust), the power and the
+// start, the parking brake's switch and the SYSTEMS button (the panel itself is fetched on first open).
+import './aircraft-power.js';
+// Ground Service: refuel, repack the chute, smoke, flares, repair, ground power — through the airport's own crew.
+import './ground-service.js';
+// The flight recorder: Record / Stop (a key, the ⋯ tray), a REC chip, then View / Save / Discard; saved
+// flights in Pause → More options → Flight. Only the door and the sampler; the rest is fetched (./flight-recorder/ui.js).
+import './flight-recorder.js';
 // World Map — Preview: its own card in the map picker (one sea, five airports, ground streamed round
 // the camera, a world map and a destination). Not on the roster; nothing runs until it is picked.
 import './world-preview.js';
@@ -183,3 +197,5 @@ import './wx-map.js';
 // The holidays at the home field: a tree, and steady lights on the terminal and the tower (Dec 1 - Jan 6).
 import './festive.js';
 import './loading-screens.js';
+// The owner's Demos (devmode/): only a localStorage check here; the demos are fetched only behind the flag.
+import './demos-door.js';

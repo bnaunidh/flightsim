@@ -150,6 +150,41 @@ export async function check(sim, r, say = () => {}) {
     const g = said.slice(n3).join(' | ');
     ok('on the ground in a typhoon you are told to hold position', /hold (your )?position|stop where you are|stay put|do not taxi/i.test(g) && /typhoon/i.test(g), g.slice(0, 220));
     ok('the typhoon is a disaster too', sim.atcDisaster && sim.atcDisaster.id === 'typhoon');
+
+    /* ---- two at once: one ends, the other remains; then all clear (the owner, 2026-11-28) ---- */
+    say('atc-disasters: one ends, one remains');
+    sim.triggerNatural('stormCell');
+    for (let i = 0; i < 10; i++) frames(15, 1 / 15);
+    ok('a second disaster gets its own ALL STATIONS call', /thunderstorm/i.test(said.slice(n3).join(' | ')));
+    const n4 = said.length;
+    delete sim.activeEvents.typhoon;
+    for (let i = 0; i < 12; i++) frames(15, 1 / 15);
+    const part = said.slice(n4).join(' | ');
+    ok('the typhoon ending is said ("the typhoon has moved off")', /typhoon has moved off/i.test(part), part.slice(0, 220));
+    ok('...with the thunderstorm still on: "warning remains in effect", hold position, and no "normal operations"', /thunderstorm warning remains in effect/i.test(part) && /hold position/i.test(part) && !/normal operations/i.test(part), part.slice(0, 220));
+    ok('...and the hold stays up for it', !!sim.atcDisaster && sim.atcDisaster.id === 'stormCell', JSON.stringify(sim.atcDisaster && sim.atcDisaster.id));
+    const n5 = said.length;
+    delete sim.activeEvents.stormCell;
+    for (let i = 0; i < 12; i++) frames(15, 1 / 15);
+    const last = said.slice(n5).join(' | ');
+    ok('the last one over: "All normal operations may resume"', /thunderstorm has moved through/i.test(last) && /All normal operations may resume/.test(last), last.slice(0, 220));
+    ok('...and the hold is lifted (traffic and you are released)', !sim.atcDisaster);
+
+    /* ---- the tsunami ends and clears itself ---- */
+    say('atc-disasters: the tsunami ends');
+    const TS = await import('../../src/features/tsunami.js');
+    const n6 = said.length;
+    sim.triggerNatural('tsunami');
+    for (let i = 0; i < 40 && !TS.tsunamiState().on; i++) await breathe();
+    if (TS.tsunamiState().on) {
+      for (let i = 0; i < 10; i++) frames(15, 1 / 15);
+      ok('a tsunami is a disaster on the radio', /tsunami/i.test(said.slice(n6).join(' | ')) && !!sim.atcDisaster && sim.atcDisaster.id === 'tsunami');
+      TS.skipTo(TS.tsunamiState().plan.tEnd + 1);
+      for (let i = 0; i < 12; i++) frames(15, 1 / 15);
+      const ts = said.slice(n6).join(' | ');
+      ok('the wave over: the tsunami is off, its event cleared, the hold lifted', !TS.tsunamiState().on && !(sim.activeEvents && sim.activeEvents.tsunami) && !sim.atcDisaster, JSON.stringify({ on: TS.tsunamiState().on, ev: sim.activeEvents && sim.activeEvents.tsunami, zone: sim.atcDisaster && sim.atcDisaster.id }));
+      ok('...and said: the tsunami warning is cancelled, all normal operations may resume', /tsunami warning is cancelled/i.test(ts) && /All normal operations may resume/.test(ts), ts.slice(-220));
+    } else ok('the tsunami started here (a sea within reach of the field)', false, 'no wave');
   } finally {
     sim.speak = speak;
     sim.autoPauseOnHide = autoPause;

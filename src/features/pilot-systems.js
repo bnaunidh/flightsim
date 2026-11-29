@@ -370,6 +370,11 @@ html.is-touch-device .ps-close { min-width: 44px; min-height: 44px; margin: -13p
 .ps-btn.is-wide { grid-column: 1 / -1; }
 .ps-note { margin-top: 6px; font-size: 10px; color: var(--text-dim, #9fb2cc); }
 .hud-rstack > .ps-card:not(.is-shown) { display: none !important; }
+/* Taller than the column's room (an iPad on its side with ZAP, HOOK and FIRE under it): the card scrolls inside
+   the column instead of running down over those buttons (the owner: "zap and atc colliding"). */
+.hud-rstack > .ps-radio.is-shown { flex-shrink: 0; overflow-y: auto; overscroll-behavior: contain;
+  max-height: calc(100vh - var(--rs-top) - var(--rs-dy, 0px) - max(var(--rs-bottom), var(--mp-dock, 0px), var(--rs-act, 0px)));
+  max-height: calc(100dvh - var(--rs-top) - var(--rs-dy, 0px) - max(var(--rs-bottom), var(--mp-dock, 0px), var(--rs-act, 0px))); }
 @media (max-width: 700px) { .ps-card { width: 150px; } }
 /* An upright phone's column is ~156 px: PUSHBACK and TAXI side by side needed
    157 px of the card's 134 and ran 12 px past it, off the edge of a 375 px
@@ -692,6 +697,9 @@ registerExtension({
     },
   ],
 });
+
+/** The radio card, for Ground Service's button on it (features/ground-service.js). */
+export const radioCard = () => (S.ui ? S.ui.radio : null);
 
 /** For the browser check and the console. */
 export function systemsState() {

@@ -307,11 +307,13 @@ for (const id of roster) {
     ok(`cockpit plus: ${tag}: every round dial has a bezel${low ? '' : ' and a glass'}`, !uniq || (bez && bez.count === uniq && (low ? !glass : glass && glass.count === uniq)), `${uniq} dials`);
         // Two of them are cockpit-deep's: the room's fittings, and what moves with its controls (tests/features/cockpit-deep.mjs holds their sizes).
     // A moulded room (features/cockpit-rooms) is one more draw: its own mesh, its own budget (tests/features/cockpit-rooms.mjs).
-    const drawCap = (low ? 4 : 5) + (made.deep && made.deep.room ? 1 : 0);
+    // A hero room's switchgear (features/cockpit-hero) is one more: its own mesh and budget (tests/features/cockpit-hero.mjs).
+    const heroOf = made.deep && made.deep.hero && made.deep.hero.mesh ? made.deep.hero : null;
+    const drawCap = (low ? 4 : 5) + (made.deep && made.deep.room ? 1 : 0) + (heroOf ? heroOf.draws : 0);
     ok(`cockpit plus: ${tag}: ${low ? 'Low' : 'High'} costs at most ${drawCap} draws more`, after.draws - before.draws <= drawCap, `${before.draws} -> ${after.draws} draws, ${before.tris} -> ${after.tris} triangles`);
     if (low) {
       // (A moulded room's triangles are features/cockpit-rooms' own budget: tests/features/cockpit-rooms.mjs, ROOMS.lowTriangles.)
-      const deepTris = (made.deep ? made.deep.triangles + made.deep.movingTriangles : 0) + (made.deep && made.deep.room ? made.deep.room.triangles : 0);
+      const deepTris = (made.deep ? made.deep.triangles + made.deep.movingTriangles : 0) + (made.deep && made.deep.room ? made.deep.room.triangles : 0) + (heroOf ? heroOf.triangles : 0);
       ok(`cockpit plus: ${tag}: Low adds under 4,000 triangles (the pilot and the bezels; the fittings have their own budget)`, after.tris - before.tris - deepTris < 4000, `+${after.tris - before.tris - deepTris} and ${deepTris} of fittings`);
     }
     if (!low) {

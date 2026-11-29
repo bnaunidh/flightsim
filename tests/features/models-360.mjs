@@ -140,9 +140,11 @@ const count = (s, re) => (s.match(re) || []).length;
 /* ---- Air Massimo's cockpit (the owner: "what in the-") ---- */
 {
   const jet = read('src/aircraft/cockpit/jet.js');
-  ok("racer cockpit: the coaming ends a forearm ahead of the panel (it ran 1.5 m to the canopy's point: a slab)", /if \(C\.racer\) zMeet = Math\.max\(zMeet, zPanel - 0\.34\)/.test(jet));
+  // Round 3 (the owner's second shot: a dark coaming slab, a chunky HUD frame on a box, a red arc on the nose).
+  ok("racer cockpit: the coaming ends a hand's span ahead of the panel (it ran 1.5 m to the canopy's point: a slab), and sits low", /if \(C\.racer\) zMeet = Math\.max\(zMeet, zPanel - 0\.24\)/.test(jet) && /const yGlare = E\.y - \(C\.racer \? 0\.25 : 0\.2\)/.test(jet));
   ok('racer cockpit: a dark tub and a matt black coaming, not white walls', /massimo: \{[^\n]*trim: '#2b2e33'/.test(jet) && /M\.glare\.color\.multiplyScalar\(C\.racer \? 0\.4 : 0\.6\)/.test(jet));
-  ok('racer cockpit: slim sill rails, a windscreen arch where the coaming ends', /C\.racer \? 0\.013 : 0\.022/.test(jet) && /arch\(zMeet - 0\.03, 0\.014, 0\.05, 'windscreen arch'\)/.test(jet));
+  ok('racer cockpit: slim sill rails, and no arch on the nose (the red hoop under the HUD)', /C\.racer \? 0\.013 : 0\.022/.test(jet) && !/'windscreen arch'\)/.test(jet));
+  ok('racer cockpit: a frameless combiner on a low projector (no posts, no box of keys), a crowned hood', /if \(!hmd && C\.racer\) racerHud\(/.test(jet) && /function racerHud\(/.test(jet) && /function racerCoaming\(/.test(jet));
   ok('racer cockpit: no key box under the HUD, no loose boxes on the deck behind the seat', /if \(!C\.racer\) part\(group, new THREE\.PlaneGeometry\(0\.15, keysH\)/.test(jet) && (jet.match(/if \(!C\.racer\) part\(group, (roundedBox|new THREE\.CylinderGeometry)/g) || []).length === 3);
   ok('jet cockpits: the gear handle ends in a small dark wheel, not a white ball', /CylinderGeometry\(0\.012, 0\.012, 0\.014, 14\), M\.rubber/.test(jet));
   ok("racer cockpit: nothing hung off the slim HUD's posts", /hudMesh && cp\.userData\.family !== 'racer'/.test(read('src/features/cockpit-deep/fittings.js')));

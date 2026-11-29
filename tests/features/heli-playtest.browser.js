@@ -908,6 +908,14 @@ export async function check(sim, r, say = () => {}) {
     /* ===================================================== the engine key */
     say('heli playtest: I on the pad');
     await startHeli('normal');
+    /*
+     * With the rotor turning on the pad the first I asks ("already running — press I again within 3 s"),
+     * since Tomm1z's "wasn't the engine already started?" (main.js pressStarter, 3211ff42); the second
+     * stops it. This check pressed once and was failing on that since (heli sweep, 2026-11-28).
+     */
+    tapKey('I');
+    run(0.5);
+    const askedOnPad = ac().engineOn && toasts().some((t) => /press I again/.test(t));
     tapKey('I');
     run(1);
     const offCard = card();
@@ -915,9 +923,9 @@ export async function check(sim, r, say = () => {}) {
     tapKey('I');
     run(2);
     r.ok(
-      'I on the pad stops the engine, the card says how to start it, and I starts it again',
-      /ENGINE OFF/.test(offCard) && /\bI\b/.test(offSay) && ac().engineOn,
-      `card "${offCard}" "${offSay}", engine ${ac().engineOn ? 'on' : 'off'} after the second I`
+      'I on the pad asks once, I again stops the engine, the card says how to start it, and I starts it again',
+      askedOnPad && /ENGINE OFF/.test(offCard) && /\bI\b/.test(offSay) && ac().engineOn,
+      `asked ${askedOnPad}, card "${offCard}" "${offSay}", engine ${ac().engineOn ? 'on' : 'off'} after the third I`
     );
     // The pad route (ui/touch.js → hudAction('starter')) on the ground: one
     // tap stops it, one tap starts it, the same as the key.

@@ -46,7 +46,7 @@ import { Rain } from './world/precip.js';
 import { Aircraft, EVENTS, UNITS, SPEC, applyAircraft, frameSteps } from './aircraft/physics.js';
 import { showSafetyIntro, shouldShowAtBoot } from './ui/safety-intro.js';
 import { getAircraft, specFor, isHelicopter } from './aircraft/types.js';
-import { createAircraftModel, syncAircraftModel, crashAircraftModel, clampSinking, eyeFor, groundOffsetFor, setFleetModels } from './aircraft/model-adapter.js';
+import { createAircraftModel, syncAircraftModel, crashAircraftModel, clampSinking, eyeFor, groundOffsetFor, setFleetModels, loadHeliModels } from './aircraft/model-adapter.js';
 import { realModelInterior, realSkinAside, setRealModelCamera, setRealModelRenderer, setRealModels, warmRealSkin } from './aircraft/real-models.js';
 import { setModelQuality } from './aircraft/model-quality.js';
 import { createCockpit } from './aircraft/cockpit.js';
@@ -117,7 +117,7 @@ import {
 import { clamp } from './core/noise.js';
 import { setReduceFlashing, shakeClock } from './render/flash-safety.js';
 import { setComicEffects } from './render/comic.js';
-import { extInstall, extLateJoin, extBuildWorldSteps, extUpdate, extCamera, extStartMode, extStop, extPlaced, extensions, extKeyContext, extHudAction, extTouchState } from './game/extensions.js';
+import { extInstall, extLateJoin, extBuildWorldSteps, extUpdate, extCamera, extBackdrop, extStartMode, extStop, extPlaced, extensions, extKeyContext, extHudAction, extTouchState } from './game/extensions.js';
 // Every plug-in feature registers itself on import. See ./features/index.js.
 /* THE FEATURES ARE NOT IMPORTED HERE ANY MORE. */
 import { noteLiftoff, noteTouchdown, noteArrested, noteCeiling, noteMissionComplete } from './features/achievements/notes.js';
@@ -1532,7 +1532,9 @@ class Game {
     // too was the third time. The helicopter has no slab, so it keeps it.
     ac.on(EVENTS.STALL, () => {
       if (!SPEC.rotor) return;
-      this.hud.notify('Stall! Lower the nose and add power', 'bad', 3.5);
+      // Sinking fast (heli-coach.js); a lesson's coach speaks instead.
+      const r = this.runner;
+      if (!(r.def && r.def.lesson && r.status === 'running')) import('./game/heli-coach.js').then((m) => this.hud.notify(m.rotorSinkLine(ac.rotor && ac.rotor.heightAbove, !!this.touch), 'bad', 4)).catch(() => {});
     });
     ac.on(EVENTS.OVERSPEED, () => {
       this.audio.available && this.audio.alerts.overspeed();
@@ -1754,6 +1756,13 @@ class Game {
       await this.featuresReady;
       return this.startMode(mode, opts);
     }
+    if (this._pendingMap && !this._worldBuilding) this._pendingMap();
+    // A helicopter picked before its drawing had loaded stood in the hangar as the Skyhook (aircraft/model.js): drawn properly now.
+    if (this.model && this.model.userData.heliStandIn && this.aircraftType) {
+      const id = this.aircraftType.id;
+      this.aircraftType = null;
+      this.setAircraft(id);
+    }
     // The World Map waits for the first flight: whoever starts one, it is built first (not only the Free Flight screen).
     if (this.waitingMap && mode === 'free' && !opts.map && !opts.resume && this.worldPreview && this.worldPreview.build && !(await this.worldPreview.build())) return undefined;
     // The first flight is when the offline copy starts to fetch (setupPwa says why).
@@ -1783,7 +1792,7 @@ class Game {
     saveProgress(this.progress);
     // The flight model has to be told before the first frame, and told again
     // each flight — reset() clears the damage but not the rule.
-    this.aircraft.survivableStrikes = !!this.settings.damageModel;
+    this.aircraft.survivableStrikes = true; // damage is always on (2026-11-28)
     this.hud.setDamage(null);
     this.bracing = false;
     this.braceOwnsEnding = false;
@@ -1866,6 +1875,8 @@ class Game {
       this.settings.map = def.map;
       this.menus.syncMap(def.map);
       this.buildWorld(this.settings.quality);
+      // The tower's label: reset() above named the last map's field (EMBER TOWER over a Port Kestrel call).
+      this.atc.reset();
     }
     // Which aeroplane: the mission's (game/mission-aircraft.js), the caller's, the switcher's helicopter, or what you had.
     // aircraftType is undefined before the first flight of a session: every read allows for that.
@@ -2045,8 +2056,7 @@ class Game {
     this.input.releaseHardwareLevers();
     this._hwSys = null;
 
-    // Camera: cockpit for the tutorial (you learn the instruments), chase otherwise.
-    this.rig.setMode(mode === 'tutorial' ? 'chase' : 'chase');
+    this.rig.setMode('chase');
     this.rig.reducedMotion = this.settings.reducedMotion;
 
     /* The music follows the flight now, instead of stopping when one starts. */
@@ -2174,6 +2184,10 @@ class Game {
     this.hud.setVisible(false);
     this.hud.hideControls();
     this.menus.syncProgress(this.progress);
+    // A helicopter flown from the Flight game lit the switcher's Heli half (startMode): put it back.
+    const lit = this.menus.currentGame;
+    const flying = (g) => g === 'flight' || g === 'heli';
+    if (flying(lit) && flying(this.game) && lit !== this.game) this.menus.setGame(this.game);
     this.menus.show(screen);
     if (this.audio.available && this.settings.music) this.audio.music.start();
     this.aircraft.reset({ ...RUNWAY_START, engineOn: true });
@@ -2327,6 +2341,7 @@ class Game {
     this.menus.syncNatural(this.activeEvents);
     this.menus.syncAutopilot(this.autopilot.engaged, this.autopilot.mode);
     this.menus.syncRealisticCockpit(!!this.settings.realisticCockpit);
+    this.menus.syncDamageRow(!!this.settings.damageModel);
     // From the setting itself, so the label can never drift out of step with
     // what the input layer is actually doing.
     this.input.freeLook = !!this.settings.freeLook;
@@ -2591,8 +2606,9 @@ class Game {
           this.hud.notify('Stop first, then set the parking brake', 'warn', 2.4);
           break;
         }
-        ac.parkingBrake = !ac.parkingBrake;
-        this.hud.notify(ac.parkingBrake ? 'Parking brake on — power releases it' : 'Parking brake released', 'info', 1.8);
+        // The pilot's switch is a real one: it holds against power until it is released (physics.js parkSet).
+        ac.parkingBrake = ac.parkSet = !ac.parkingBrake;
+        this.hud.notify(ac.parkingBrake ? 'Parking brake SET — it holds until you release it' : 'Parking brake released', 'info', 1.8);
         break;
       }
       case 'pushAuto':
@@ -3017,6 +3033,8 @@ class Game {
         3.4
       );
     } else if (path === 'damageModel') {
+      // Always on (2026-11-28): an old save or a test asking for off is put back to on.
+      if (!value) { this.settings.damageModel = true; value = true; }
       this.aircraft.survivableStrikes = !!value;
       if (!value) for (const k in this.aircraft.damage) this.aircraft.damage[k] = 0;
       this.hud.setDamage(value ? this.aircraft.damage : null);
@@ -3791,10 +3809,15 @@ class Game {
     // One build at a time: a map chosen while the World Map is still going up waits for it to finish.
     const free = (fn) => (this._worldBuilding ? setTimeout(() => free(fn), 50) : fn());
     if (!card) {
-      this.afterPaint(() => free(() => {
+      // Pending until run: startMode runs it before a flight spawns.
+      const run = () => {
+        if (this._pendingMap !== run) return;
+        this._pendingMap = null;
         this.buildWorld(this.settings.quality);
         finish();
-      }));
+      };
+      this._pendingMap = run;
+      this.afterPaint(() => free(run));
       return def;
     }
     /* The World Map's piece by piece: */
@@ -4115,9 +4138,13 @@ class Game {
     // One retry on a dropped request (core/load-retry.js): the bundle is
     // sixty-odd modules, and one of them cut short on a busy wifi used to
     // mean a game with no plug-ins for the whole session.
+    // The helicopter drawings come with them (aircraft/model.js loadHeliModels: out of the first load), so
+    // featuresReady, which every start waits on, has them too. It never rejects.
+    const helis = loadHeliModels();
     this._featuresLoading = retrying(() => import('./features/index.js').then((m) => (this.playerPath ? m : import('./features/later.js'))), {
       onRetry: (err) => console.warn('[features] the bundle failed to load; trying again…', err),
     })
+      .then(() => helis)
       .then(() => {
         // Before the menu (the suites' path) the boot installs them itself a
         // few lines on, with the world; after it, they join the standing one.
@@ -4244,6 +4271,9 @@ class Game {
 
   speak(text, voice = 'tower', urgency = 0) {
     text = this.perType(text);
+    // A mission with no map of its own flown elsewhere: "Ember Tower" over a line that said "Kestrel Tower".
+    const f = this.atc && this.atc.field;
+    if (f && f !== 'Kestrel') text = text.replace(/\bKestrel (Tower|Ground|Approach)\b/g, `${f} $1`);
     if (this.audio.available) this.audio.radio.transmit(text, { voice, urgency });
     else this.hud.setSubtitle(text, voice, 4);
   }
@@ -4412,7 +4442,7 @@ class Game {
         ac.parkingBrake = false;
         this.hud.notify('Parking brake released', 'info', 1.8);
       } else if (ac.onGround && (ac.groundSpeed || 0) < 1.5) {
-        ac.parkingBrake = true;
+        ac.parkingBrake = ac.parkSet = true;
         this.hud.notify('Parking brake set', 'info', 1.8);
       } else this.hud.notify('Stop first — the parking brake is for standing still', 'info', 2);
     }
@@ -6143,7 +6173,11 @@ class Game {
       this.rig.checkStretch();
     }
     // The front page looks at the island from the air (owner decision 4, Clear Air): it looked down at the runway's painted 09.
-    if (MENU_AERIAL && this.state === 'menu' && this.menus && this.menus.current === 'main' && (this.game === 'flight' || this.game === 'heli')) this.menuAerialView(dt);
+    if (MENU_AERIAL && this.state === 'menu' && this.menus && this.menus.current === 'main' && (this.game === 'flight' || this.game === 'heli')) {
+      this.menuAerialView(dt);
+      // The World Map's ground follows this camera too (extUpdate is flight-only): the "void infection".
+      extBackdrop(this, dt);
+    }
 
     // The weather's low murk round the eye (render/height-fog.js): mist and fog
     // lie in the valleys and on the water, in banks a few kilometres across.
@@ -6234,7 +6268,8 @@ class Game {
     // sound Tomm1z heard in the menu after a crash).
     this.audio.update(dt, ac, this.weather, this.cloudImmersion, this.state !== 'flying' && this.state !== 'paused');
     if (this.state === 'flying') {
-      this.hud.setCoach(this.coachHint(ac));
+      // Not while a co-pilot flight's captain has the aeroplane (features/copilot): his card says what is next.
+      this.hud.setCoach(this.copilot && !this.copilot.you ? null : this.coachHint(ac));
       // The mission clock, if this one has a limit.
       const def = this.runner.status === 'running' ? this.runner.def : null;
       this.hud.setMissionClock(
@@ -6586,6 +6621,8 @@ class Game {
        */
       const svc = __airportServices && __airportServices.S && __airportServices.S.state;
       if ((svc === 'onStand' || svc === 'calling' || svc === 'serviced' || svc === 'pushback') && ac.engineOn) return null;
+      // Taxiing out with the guide ("about a quarter" power): not "full power" under it.
+      if (this.taxi && this.taxi.active) return null;
       // Rolling fast with the power already off: they want the brakes.
       if (r.throttle < 0.2 && ac.groundSpeed > 6) return ac.onWater ? null : 'Hold <kbd>Space</kbd> to brake';
       if (r.throttle < 0.85) return 'Hold <kbd>Shift</kbd> for full power';

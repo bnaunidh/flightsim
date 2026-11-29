@@ -1476,7 +1476,9 @@ export class Hud {
       }
     }
     const tops = [H, H, H];
-    const spans = [[x0, x1], [W * 0.04, W * 0.96], [p0, p1]];
+    // The wide lane: the dialogue box's own span (cinema.js), or the heli minimap lifted it.
+    const half = Math.min(760, W - 24) / 2;
+    const spans = [[x0, x1], [Math.max(W * 0.04, W / 2 - half), Math.min(W * 0.96, W / 2 + half)], [p0, p1]];
     for (const n of nodes.lane) {
       // The state classes a selector in LANE asks for, checked here so the list itself need not be found again.
       if (n.classList.contains('ej-btn') && !n.classList.contains('is-on')) continue;
@@ -2416,12 +2418,13 @@ export class Hud {
           this._pillKeysV = v;
           this._pillKeys = {
             power: keyName('throttleUp', sim), services: keyName('services', sim), gear: keyName('gear', sim),
-            spoilers: keyName('spoilers', sim), reversers: keyName('reversers', sim), lights: keyName('lights', sim),
+            spoilers: keyName('spoilers', sim), reversers: keyName('reversers', sim), lights: keyName('lights', sim), park: keyName('parkingBrake', sim),
           };
         }
         this.pills.set(pillsFor({
           onGround: !!r.onGround,
           parkingBrake: !!r.parkingBrake,
+          parkSet: !!r.parkSet,
           pushing: !!sim.pushingBack,
           engineOn: !!r.engineOn,
           gearPos: r.gearPos,

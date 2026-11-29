@@ -57,6 +57,10 @@ export const TOUCH_COVERAGE = Object.freeze({
   flapsUp: pad('the FLAPS pad wraps round to flaps up after the last notch', "'flaps'"),
   camera: pad('the camera pad (and the dock\'s camera button)', "'camera'"),
   lookBehind: sheet('SYSTEMS → LOOK BEHIND, held'),
+  // features/aircraft-power.js: the parking brake's own key (2) is the GROUND sheet's button; the SYSTEMS
+  // panel's key (1) is the touch SYSTEMS pad, whose sheet carries the engines, OVERHEAD and GROUND SERVICE.
+  parkingBrake: sheet('GROUND → PARKING BRAKE (and OVERHEAD → PARKING BRAKE)'),
+  systemsPanel: { via: 'pad', where: 'the SYSTEMS pad; its sheet has ENG 1…, OVERHEAD and GROUND SERVICE', file: 'src/features/aircraft-power.js', needle: "'sysOverhead'" },
   drop: pad('the DROP pad, shown while something is aboard', "'drop'"),
   pause: dock('the pause button, top right'),
   help: sheet('SYSTEMS → CONTROLS (the H card)'),
@@ -175,6 +179,7 @@ export const TOUCH_COVERAGE = Object.freeze({
   eventChoice1: feature('src/features/events/ui.js', 'the question card\'s answers are buttons', 'fx-choice'),
   eventChoice2: feature('src/features/events/ui.js', 'the question card\'s answers are buttons', 'fx-choice'),
   eventChoice3: feature('src/features/events/ui.js', 'the question card\'s answers are buttons', 'fx-choice'),
+  copilotControl: feature('src/features/copilot/ui.js', 'the co-pilot card\'s I HAVE CONTROL / YOU HAVE CONTROL button (Fly as co-pilot)', 'data-cop-control'),
   interact: feature('src/features/onfoot.js', 'The Use button on the walking thumbs, or a tap on the prompt (interact.js)', "id: 'use'"),
   retry: feature('src/game/fun-kit.js', 'The debrief\'s own first button: R only presses it, a finger taps it, and a tap anywhere skips the finale before it', 'pressPrimary'),
   eventSkip: {
@@ -195,6 +200,7 @@ export const TOUCH_COVERAGE = Object.freeze({
   fireMissile: feature('src/features/heatseek/hud.js', 'the FIRE button (military aeroplanes)', 'is-fire'),
   flares: feature('src/features/heatseek/hud.js', 'the FLARES button', 'is-flare'),
   lockOn: feature('src/features/gunsight/hud.js', 'the LOCK button', 'is-lock'),
+  flightRecord: feature('src/features/flight-recorder.js', 'the ⋯ tray\'s Record flight / Stop recording button (and a tap on the REC chip stops it)', 'dataset.flightRecord'),
   crashReplay: feature('src/features/breakup.js', 'the debrief\'s "Watch the replay" button', 'Watch the replay'),
   replayPause: feature('src/features/breakup/replay-player.js', 'the replay bar\'s big play / pause button', "button(transport, 'pause'"),
   replayBack: feature('src/features/breakup/replay-player.js', 'the replay bar\'s « 5 button', "button(transport, 'back'"),

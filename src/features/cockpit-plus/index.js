@@ -29,6 +29,8 @@ export function plus(cp, sim, { fill = [], fillLevel = () => 0, low = false } = 
     made.draws += made.deep.draws;
     // Its fittings take the room's bounced light with everything else (the night below owns the fill).
     if (made.deep.fittings) fill = [...fill, made.deep.fittings.material];
+    // And a hero room's switchgear (features/cockpit-hero) with them.
+    if (made.deep.hero && made.deep.hero.mesh) fill = [...fill, made.deep.hero.mesh.material];
   } catch (e) {
     console.warn('[cockpit-deep]', e);
   }

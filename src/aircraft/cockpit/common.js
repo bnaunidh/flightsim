@@ -219,7 +219,8 @@ export function warningLamps(group, { place, placeMaster, size = [0.108, 0.042],
  *   panelLight 0 in daylight .. 1 at night: how far the panel lights are up
  */
 export function cockpitEnv(weather, sim, out = {}) {
-  out.blackout = !!(sim && sim.instrumentBlackout > 0);
+  // No electrical power yet (a cold-and-dark start, features/aircraft-power.js) is a dark panel too.
+  out.blackout = !!(sim && (sim.instrumentBlackout > 0 || (sim.aircraft && sim.aircraft.screensOff)));
   out.autopilot = !!(sim && sim.autopilot && sim.autopilot.engaged);
   const time = weather && weather.time;
   const cloud = weather && weather.cond ? weather.cond.cloud || 0 : 0;

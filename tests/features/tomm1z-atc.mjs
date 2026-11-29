@@ -77,4 +77,22 @@ resetAtcHowSaid();
   ok('on a touchscreen: "tap RADIO on the sheet"', how && /tap RADIO/i.test(how), how || sim.notes.join(' | '));
 }
 
+{
+  // The field's radio name from the map's: "The Stacks" was "The Ground" / "The Tower".
+  const T = await load('src/world/terrain.js');
+  const atc = new AtcDirector(fakeSim());
+  const names = {};
+  for (const id of ['stacks', 'skerries', 'carriergroup', 'kestrel-port', 'kestrel']) {
+    try {
+      T.applyMap(id);
+      names[id] = atc.field;
+    } catch (e) {
+      names[id] = 'ERR ' + e.message;
+    }
+  }
+  T.applyMap('kestrel');
+  ok('the field\'s radio name skips "The" and "Task Force" (Stacks Ground, not The Ground)',
+    names.stacks === 'Stacks' && names.skerries === 'Skerries' && names.kestrel === 'Kestrel' && names['kestrel-port'] === 'Kestrel' && !/^(The|Task)$/.test(names.carriergroup || ''), JSON.stringify(names));
+}
+
 report();

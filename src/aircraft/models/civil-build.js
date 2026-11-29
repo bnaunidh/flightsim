@@ -32,7 +32,7 @@ import {
   propTexture,
 } from '../../render/textures.js';
 import { Batch, blade, turned, tubePath, naThick, naCamber } from './civil-kit.js';
-import { strobeLevel, blinkLevel } from '../../render/flash-safety.js';
+import { strobeLevel, blinkLevel, FLASH } from '../../render/flash-safety.js';
 import { resolveLamps } from '../systems.js';
 import { seatDoorsOnSkin } from '../bay-door-seat.js';
 
@@ -172,14 +172,26 @@ function blurTexture(key, { blades, body, hub, dense, thin, ghost, rings }) {
   // The least the disc covers anywhere between hub and tip ring, and how
   // dark it is (relative luminance, sRGB-weighted, 0..1).
   tex.userData.minAlpha = Math.min(dense, thin);
+  tex.userData.design = { blades, body, hub, dense, thin, ghost, rings };
   tex.userData.luminance = (0.2126 * body[0] + 0.7152 * body[1] + 0.0722 * body[2]) / 255;
   blurCache.set(key, tex);
   return tex;
 }
 
 const GRAPHITE = [34, 37, 42];
-const rotorBlur = () =>
-  blurTexture('rotor', { blades: 4, body: GRAPHITE, hub: 0.1, dense: 0.46, thin: 0.3, ghost: 0.3, rings: [[0.91, 0.97, 'rgba(236,238,232,0.62)']] });
+/*
+ * Round 3: a touch lighter, and the tip ring narrower and softer. The ring at 0.62 white round a 0.3-0.46 graphite
+ * disc read as the rim of a grey saucer over every helicopter in the sweep; the disc still darkens the runway
+ * behind it by ~57 levels (civil.mjs holds it at 50+).
+ */
+const ROTOR_DISC = { blades: 4, body: GRAPHITE, hub: 0.1, dense: 0.4, thin: 0.27, ghost: 0.26, rings: [[0.93, 0.975, 'rgba(236,238,232,0.42)']] };
+const rotorBlur = () => blurTexture('rotor', ROTOR_DISC);
+/*
+ * With Reduce flashing on: the same disc with no ghost blades. Turning, the ghosts swept light and dark across
+ * the sky behind them several times a second, and a parked Bell 407 read 1.1% of the screen flickering on the
+ * perceptual probe (0.5% is the line). A disc that is the same at every angle can turn without changing a pixel.
+ */
+const rotorBlurSmooth = () => blurTexture('rotor-smooth', { ...ROTOR_DISC, ghost: 0 });
 // Tail rotors are painted in bands so the ground crew can see them turning.
 const tailBlur = () =>
   blurTexture('tail', {
@@ -190,10 +202,13 @@ const tailBlur = () =>
     thin: 0.26,
     ghost: 0.26,
     rings: [
-      [0.76, 0.84, 'rgba(240,240,236,0.55)'],
-      [0.87, 0.97, 'rgba(214,40,40,0.7)'],
+      // Softer than the painted bands themselves (a spinning band is smeared over its whole circle): at 0.7 the
+      // red one was a bold red hoop round every tail in the round-3 sweep.
+      [0.78, 0.84, 'rgba(240,240,236,0.36)'],
+      [0.88, 0.96, 'rgba(214,40,40,0.42)'],
     ],
   });
+const tailBlurSmooth = () => blurTexture('tail-smooth', { ...tailBlur().userData.design, ghost: 0 });
 // Propellers: the same yellow tips propTexture paints on the blades. Thinner
 // than a rotor — a propeller is two or four narrow blades on a small circle,
 // and a pilot looks straight through it.
@@ -251,6 +266,17 @@ function blurMaterial(map) {
  * 10 / blades, less a margin.
  */
 const visRev = (blades) => 9 / Math.max(1, blades);
+
+/** A rotor disc's texture: the ghost-free one while Reduce flashing is on (rotorBlurSmooth). */
+function smoothDisc(disc, smooth) {
+  const maps = disc.userData.maps;
+  if (!maps) return;
+  const want = maps[smooth ? 1 : 0];
+  if (disc.material.map !== want) {
+    disc.material.map = want;
+    disc.material.needsUpdate = true;
+  }
+}
 
 /*
  * Seen from inside, a disc is between the pilot and everything: a propeller
@@ -525,7 +551,17 @@ export class Builder {
       hb.place(new THREE.BoxGeometry(rootCut * 1.4, 0.09 * hs, 0.14 * hs), this.m.metal, { p: [Math.cos(a) * rootCut * 0.95, 0, -Math.sin(a) * rootCut * 0.95], r: [0, a, 0] });
       hb.place(new THREE.CylinderGeometry(0.018 * hs, 0.018 * hs, 0.22 * hs, 5), this.m.dark, { p: [Math.cos(a + 0.35) * rootCut * 0.8, -0.14 * hs, -Math.sin(a + 0.35) * rootCut * 0.8] });
     }
-    hb.place(new THREE.CylinderGeometry(0.06 * hs, 0.1 * hs, 0.16 * hs, 8), this.m.grey, { p: [0, 0.14 * hs, 0] });
+    // Cuffs, dampers, the turning swashplate, a cap (360 pass).
+    const cr = Math.min(chord * 0.24, 0.16 * hs);
+    for (let i = 0; i < blades; i++) {
+      const a = (i / blades) * Math.PI * 2;
+      const c = Math.cos(a), sn = -Math.sin(a);
+      hb.place(new THREE.CylinderGeometry(cr * 0.7, cr, rootCut * 0.5, 10).scale(0.42, 1, 1), this.m.grey, { p: [c * rootCut * 1.1, 0, sn * rootCut * 1.1], r: [0, a, Math.PI / 2] });
+      if (blades > 2) hb.place(new THREE.CylinderGeometry(0.028 * hs, 0.028 * hs, rootCut * 0.55, 6), this.m.dark, { p: [Math.cos(a + 0.42) * rootCut * 0.55, 0.02 * hs, -Math.sin(a + 0.42) * rootCut * 0.55], r: [0, a + 0.25, Math.PI / 2] });
+    }
+    const swR = Math.max(hubR * 0.95, rootCut * 0.86);
+    hb.place(new THREE.CylinderGeometry(swR, swR, 0.04, 16), this.m.metal, { p: [0, -0.13, 0] });
+    hb.place(new THREE.SphereGeometry(hubR * 0.6, 12, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1), this.m.grey, { p: [0, 0.075 * hs, 0] });
     hb.build(spin);
     // The disc turns with the head (its ghost blades go round) and leans
     // with it. From the cabin, right under it, it thins to a third. It is a
@@ -542,6 +578,7 @@ export class Builder {
       discGeo.computeVertexNormals();
     }
     const disc = new THREE.Mesh(discGeo, blurMaterial(rotorBlur()));
+    disc.userData.maps = [rotorBlur(), rotorBlurSmooth()];
     disc.userData.blurDisc = true;
     disc.name = 'rotor disc';
     disc.rotation.x = -Math.PI / 2;
@@ -596,9 +633,16 @@ export class Builder {
         const ang = Array.isArray(tail.angles) && tail.angles.length === n ? tail.angles[i] : (i / n) * Math.PI * 2;
         tbat.place(g, tailBladeMat, { r: [ang, 0, 0], q: new THREE.Quaternion().setFromEuler(new THREE.Euler(ang, Math.PI / 2, 0, 'XYZ')) });
       }
-      tbat.add(new THREE.CylinderGeometry(0.06, 0.06, 0.14, 8).rotateZ(Math.PI / 2), this.m.grey);
       tbat.build(tb);
+      // A tail hub that stays with the disc (it had a hole there).
+      const th = new Batch('tail rotor hub');
+      const hr = Math.max(0.065, tail.radius * 0.11);
+      const out = tail.at[0] > 0 ? 1 : -1;
+      th.add(new THREE.CylinderGeometry(hr, hr, 0.16, 10).rotateZ(Math.PI / 2), this.m.grey);
+      th.add(new THREE.ConeGeometry(hr * 0.8, 0.1, 10).rotateZ(-out * Math.PI / 2).translate(out * 0.13, 0, 0), this.m.metal);
+      th.build(tspin);
       const tdisc = new THREE.Mesh(new THREE.CircleGeometry(tail.radius, 24), blurMaterial(tailBlur()));
+      tdisc.userData.maps = [tailBlur(), tailBlurSmooth()];
       tdisc.userData.blurDisc = true;
       tdisc.name = 'tail rotor disc';
       tdisc.rotation.y = Math.PI / 2;
@@ -1024,7 +1068,10 @@ function updateCivil(st, dt, ac, weather) {
      * strength from three-quarters spool: a rotor turning is a rotor you
      * can see, on the ground at idle and in the hover.
      */
-    const blur = clamp((st.spool - 0.3) / 0.45, 0, 1);
+    // With Reduce flashing the swept blades give way to the (ghost-free) disc sooner: thin dark blades going round
+    // over a bright sky are the flicker, not the disc.
+    const smooth = FLASH.reduce;
+    const blur = smooth ? clamp((st.spool - 0.12) / 0.3, 0, 1) : clamp((st.spool - 0.3) / 0.45, 0, 1);
     const flapV = clamp(groundSpeed / 40, 0, 1);
     for (let k = 0; k < rotors.length; k++) {
       const R = rotors[k];
@@ -1034,6 +1081,7 @@ function updateCivil(st, dt, ac, weather) {
       R.blades.visible = blur < 0.97;
       R.disc.visible = blur > 0.01;
       R.disc.userData.opacity = blur;
+      smoothDisc(R.disc, smooth);
       /*
        * Blades droop at rest and cone up with the collective — and FLAP:
        * once a turn, the blade coming forward into the airflow lifts and the
@@ -1064,6 +1112,7 @@ function updateCivil(st, dt, ac, weather) {
         R.tailBlades.visible = blur < 0.97;
         R.tailDisc.visible = blur > 0.01;
         R.tailDisc.userData.opacity = blur;
+        smoothDisc(R.tailDisc, smooth);
       }
     }
   }

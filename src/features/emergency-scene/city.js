@@ -977,7 +977,8 @@ function tick(sim, dt) {
       R.done = true;
       R.doneT = R.t;
     }
-  } else if (R.watching && R.t - R.doneT > 6) backToResults(sim);
+  } else if (R.watching && R.t - R.doneT > RESCUED_AFTER) rescuedCard(sim);
+  if (R.watching) syncWatchLine(R);
   // The aeroplane has gone (flown on, or put back on the runway).
   const ac = sim.aircraft;
   if (ac && !R.placed && Math.hypot(ac.pos.x - R.inc.x, ac.pos.z - R.inc.z) > LEAVE_M) clear(sim);
@@ -1016,24 +1017,105 @@ function addWatchButton(sim) {
   }
 }
 
+/** Seconds after the last crew is done before the "Rescued!" card comes (time to see the scene settle). */
+const RESCUED_AFTER = 3;
+
+/**
+ * How far the rescue has got, for the line over "Back to results": every
+ * crew that has arrived, the fire out, the ambulance and the helicopter
+ * gone — and what is happening now, in words.
+ */
+export function rescueProgress(R) {
+  const steps = [];
+  for (const u of R.units) steps.push(u.state !== 'drive');
+  if (R.boat) steps.push(!!R.boat.here);
+  if (R.heli) steps.push(!!R.heli.here);
+  if (R.burning) steps.push(!!R.fireOut);
+  const amb = R.units.some((u) => u.kind === 'ambulance' && !u.quay);
+  if (amb) steps.push(!!R.ambulanceGone);
+  if (R.heli) steps.push(R.heli.leave >= 0);
+  const done = steps.filter(Boolean).length;
+  const coming = R.units.filter((u) => u.state === 'drive').length + (R.boat && !R.boat.here ? 1 : 0) + (R.heli && !R.heli.here ? 1 : 0);
+  let now;
+  if (R.done) now = 'Everyone is safe';
+  else if (coming) now = `Help is on the way: ${coming} still coming`;
+  else if (R.burning && !R.fireOut) now = 'The fire crews are putting the fire out';
+  else if (amb && !R.ambulanceGone) now = 'The ambulance crew are checking everyone over';
+  else if (R.heli && R.heli.leave < 0) now = 'The helicopter is taking everyone aboard';
+  else now = 'Nearly done';
+  return { done, total: steps.length, now };
+}
+
+function syncWatchLine(R) {
+  const el = C.watchLine;
+  if (!el) return;
+  const p = rescueProgress(R);
+  const text = `Rescue ${p.done} of ${p.total} · ${p.now}`;
+  if (el.textContent !== text) el.textContent = text;
+}
+
+/**
+ * The rescue is over: the "Rescued!" card, with the way on (the owner, 2026-11-27: "if you watch the rescue
+ * when they rescue u respawn" — it went back to the crash card all of a sudden, with no ending of its own).
+ */
+function rescuedCard(sim) {
+  const R = C.R;
+  unwatch();
+  if (R) R.watching = false;
+  if (sim.state !== 'debrief' || !sim.menus || typeof sim.menus.showDebrief !== 'function') return;
+  C.rescued = (C.rescued || 0) + 1;
+  const who = R && (R.boat || R.heli) ? 'The rescue crews got everyone out of the water and safely ashore.' : 'The crews made the wreck safe and checked everyone over.';
+  sim.menus.showDebrief({
+    title: 'Rescued!',
+    kind: 'good',
+    body: `<p class="debrief-reason">Everyone is safe.</p><p>${who} The aeroplane is a write-off; nobody is hurt.</p>`,
+    actions: [
+      { label: 'Fly again', onClick: () => sim.restart(), primary: true },
+      { label: 'Main menu', onClick: () => sim.quitToMenu('main') },
+    ],
+  });
+}
+
 function watchRescue(sim) {
   const R = C.R;
   if (!R || sim.state !== 'debrief') return;
   R.watching = true;
   sim.menus.hide();
+  if (!C.watchBox) {
+    const box = document.createElement('div');
+    box.dataset.cityWatchBox = '1';
+    Object.assign(box.style, {
+      position: 'absolute', left: '50%', bottom: 'max(22px, env(safe-area-inset-bottom))', transform: 'translateX(-50%)',
+      display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px', maxWidth: 'calc(100vw - 32px)', pointerEvents: 'none',
+    });
+    // What is happening, and how far it has got: the scene ran on for 22 s with nothing to say how long (the glitch sweep).
+    const line = document.createElement('div');
+    line.dataset.cityStatus = '1';
+    line.setAttribute('role', 'status');
+    line.setAttribute('aria-live', 'polite');
+    Object.assign(line.style, {
+      padding: '10px 16px', font: '600 15px/1.3 var(--font, "Jost", Arial, sans-serif)', color: '#fff', background: 'rgba(20,28,40,0.82)',
+      border: '1px solid rgba(255,255,255,0.35)', borderRadius: '12px', textAlign: 'center',
+    });
+    box.appendChild(line);
+    C.watchLine = line;
+    C.watchBox = box;
+  }
   if (!C.watchBtn) {
     const b = document.createElement('button');
     b.textContent = 'Back to results';
     b.dataset.cityBack = '1';
     Object.assign(b.style, {
-      position: 'absolute', left: '50%', bottom: 'max(22px, env(safe-area-inset-bottom))', transform: 'translateX(-50%)', pointerEvents: 'auto',
+      pointerEvents: 'auto',
       minHeight: '48px', padding: '12px 22px', font: '600 16px var(--font, "Jost", Arial, sans-serif)', color: '#fff', background: 'rgba(20,28,40,0.82)',
       border: '1px solid rgba(255,255,255,0.35)', borderRadius: '12px', touchAction: 'manipulation',
     });
     b.addEventListener('click', () => backToResults(sim));
     C.watchBtn = b;
+    C.watchBox.appendChild(b);
   }
-  extLayer().appendChild(C.watchBtn);
+  syncWatchLine(R);
+  extLayer().appendChild(C.watchBox);
   // The pause key (Esc, or wherever the player has put it) is the same button.
   if (!C.onKey) {
     C.onKey = (e) => {
@@ -1048,7 +1130,7 @@ function watchRescue(sim) {
 }
 
 function unwatch() {
-  if (C.watchBtn && C.watchBtn.parentNode) C.watchBtn.parentNode.removeChild(C.watchBtn);
+  if (C.watchBox && C.watchBox.parentNode) C.watchBox.parentNode.removeChild(C.watchBox);
   if (C.onKey) window.removeEventListener('keydown', C.onKey, true);
 }
 
@@ -1126,6 +1208,7 @@ export function cityState() {
   const R = C.R;
   return {
     started: C.started, active: !!R, spent: C.spent, count: C.count, no: C.no, planMs: C.planMs, buildMs: C.buildMs,
+    rescued: C.rescued || 0, progress: R ? rescueProgress(R) : null, status: C.watchLine && C.watchLine.isConnected ? C.watchLine.textContent : '',
     case: R ? R.case : null,
     kind: R ? R.kind : null,
     tier: R ? R.tier : null,

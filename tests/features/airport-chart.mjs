@@ -181,7 +181,8 @@ for (const def of MAPS) {
   if ((lay.cls === 'strip') !== (m.kindWord === 'Airstrip') || (lay.military && m.kindWord !== 'Air base')) faults.names.push(`${tag}: a ${lay.cls} called "${m.kindWord}"`);
 
   // Frequencies: the radio's own, in band, the same on a second asking.
-  const radio = String(T.MAP.name).split(' ')[0];
+  // The tower's own name (atc-director.js field): "The Stacks" is Stacks, Port Kestrel is Kestrel.
+  const radio = String(T.MAP.name).replace(/^(The|Task Force|Port) /, '').split(' ')[0];
   const zone = P.zones.find((z) => z.field === 'main');
   const ff = freqFaults(m, radio, zone && zone.freq);
   if (ff) faults.freqs.push(`${tag}: ${ff}`);

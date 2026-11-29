@@ -417,6 +417,7 @@ export function TYPES(base) {
       // 'Fighter' for the same reasons as the Nightjar: the jet cockpit (two
       // seats, a centre stick each), ejection seats, and the military files.
       class: 'Fighter',
+      classLabel: 'Bomber', // what the cards say; class stays the flight model's
       category: 'military',
       military: true,
       unarmed: true,

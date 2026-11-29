@@ -275,6 +275,13 @@ export class Aircraft {
      */
     this.lost = null;
     /*
+     * What the damage model (src/features/damage-model.js) has made of the
+     * knocks: per-engine thrust, a jammed flap or rudder, a folded gear leg.
+     * null until something is hurt, and handlingFor() skips it then.
+     *   { thrust, yawArm, flapsJam, rudderJam, gearGone: { left, right, nose } }
+     */
+    this.hurt = null;
+    /*
      * Off unless the game turns it on — it is behind Dev mode for now, and a
      * flight model that silently changed how crashing works would invalidate
      * every score anybody has already set.
@@ -404,6 +411,7 @@ export class Aircraft {
     this.arrested = 0;
     for (const k in this.damage) this.damage[k] = 0;
     this.lost = null;
+    this.hurt = null;
     this._hitCool = 0;
     this.rpm = engineOn ? idleRpm() : 0;
     this.fuel = SPEC.fuelCapacity * fuel;
@@ -417,6 +425,8 @@ export class Aircraft {
     this.controls.brakeR = null;
     this.controls.thrustSplit = 0;
     this.parkingBrake = speed === 0;
+    this.parkSet = false;
+    this.rudderTrim = 0;
     this.flaps = 0;
     this.flapsTarget = 0;
     this.trim = 0;
@@ -833,7 +843,8 @@ export class Aircraft {
 
     // Flaps run out slowly, like an electric flap motor.
     const fr = (dt / 3) * (hyd ? 1 - h : 1);
-    this.flaps += clamp(Math.min(this.flapsTarget, hyd ? 1 - h : 1) - this.flaps, -fr, fr);
+    // A wing hit hard enough jams them where they are.
+    if (!(this.hurt && this.hurt.flapsJam)) this.flaps += clamp(Math.min(this.flapsTarget, hyd ? 1 - h : 1) - this.flaps, -fr, fr);
     // Spoilers: the lever, or the armed ground spoilers on the landing roll
     // (systems.js spoilerTarget); power advanced on the ground stows them.
     // A type without them (SPEC.spoilers: the light aeroplanes, Concorde, the
@@ -850,7 +861,10 @@ export class Aircraft {
     // connect-time "move each lever", a throttle quadrant knocked) used to
     // release it, so the engine start found the stand brake already off and
     // the idle creep took Tomm1z's Skylark into the grass (1:35-1:53).
-    if (this.parkingBrake && ((this.engineOn && this.controls.throttle > 0.15) || this.controls.brakes > 0.5)) {
+    // Set by the pilot's own switch (parkSet: features/aircraft-power.js, the SYSTEMS panel), it is a real
+    // parking brake: it holds against any power until the switch lets it go. The spawn's hold still lets go.
+    if (!this.parkingBrake) this.parkSet = false;
+    if (this.parkingBrake && !this.parkSet && ((this.engineOn && this.controls.throttle > 0.15) || this.controls.brakes > 0.5)) {
       this.parkingBrake = false;
       // Remember which way we were pointing: the ground assist holds this.
       this._rollHeading = this.heading;
@@ -963,7 +977,7 @@ export class Aircraft {
      * here so the wing leveller below can see a lost wing tip's roll as well
      * as the aerodynamics further down. Null when nothing is hurt or missing.
      */
-    const H = handlingFor(this.damage, this.lost, SPEC);
+    const H = handlingFor(this.damage, this.lost, SPEC, this.hurt);
 
     // ---- Control inputs (with mode assists) ---------------------------
     let elevator = clamp(this.controls.pitch, -1, 1);
@@ -1255,6 +1269,10 @@ export class Aircraft {
       // turns the damper into an oscillator, which is exactly what it did.
       rudder = clamp(rudder + this.omega.y * kYaw, -1, 1);
     }
+    // Rudder trim (the SYSTEMS panel, or its yaw compensation against an engine shut down): on top of the pedals.
+    if (this.rudderTrim) rudder = clamp(rudder + this.rudderTrim, -1, 1);
+    // A rudder jammed by a knock to the tail stays where it stuck, whatever the pedals and the assists ask.
+    if (this.hurt && this.hurt.rudderJam != null) rudder = this.hurt.rudderJam;
 
     if (planeAssist) {
       /*
@@ -1865,11 +1883,14 @@ export class Aircraft {
         const extend = this.gearPos;
         const local = this._tmp.copy(gp.pos);
         if (extend < 1) local.y = lerp(-0.35, gp.pos.y, extend);
+        // A leg folded by a landing on a damaged undercarriage: the nacelle or the wing root scrapes on it instead.
+        const folded = this.hurt && this.hurt.gearGone && this.hurt.gearGone[gp.name];
+        if (folded) local.y = lerp(-0.35, gp.pos.y, 0.2);
         const world = local.clone().applyQuaternion(this.quat).add(this.pos);
         const gh = Math.max(heightAt(world.x, world.z), deckY);
         const pen = gh - world.y;
         if (pen <= 0) continue;
-        if (extend < 0.85) {
+        if (extend < 0.85 && !folded) {
           // Gear-up contact: this is a belly landing, and the belly is where
           // it hit — `world` is the leg's own position, which is close enough
           // to the skin the aeroplane slid along.
@@ -1938,7 +1959,7 @@ export class Aircraft {
         const grip = surfaceGrip(paved, ice, weather.cond.rain);
         const muSide = grip.muSide;
         // A keel on land is a skid, not a wheel.
-        const muRoll = SPEC.floats ? SPEC.floats.skid : grip.muRoll;
+        const muRoll = folded ? 0.5 : SPEC.floats ? SPEC.floats.skid : grip.muRoll;
         // Braking is limited by the physical tip-over condition: the nose-down
         // moment it makes about the nose wheel can never exceed the moment the
         // aeroplane's own weight makes the other way. This is the real limit a
@@ -1947,7 +1968,7 @@ export class Aircraft {
         // 0.7 keeps a real margin below the tipping moment rather than sitting
         // exactly on it. Still gives roughly half-g braking, which is plenty.
         const tipLimit = (0.7 * SPEC.mass * G * 1.15) / 1.5 / 2; // per braked wheel
-        const brakeCap = gp.brake ? Math.min(N * grip.brake, tipLimit) : 0;
+        const brakeCap = gp.brake && !folded ? Math.min(N * grip.brake, tipLimit) : 0;
         const wheelBrake = gp.pos.x < -0.05 ? this._brakeL : gp.pos.x > 0.05 ? this._brakeR : brakeInput;
         const brakeMu = N > 1 ? (wheelBrake * brakeCap) / N : 0;
 
@@ -1997,6 +2018,8 @@ export class Aircraft {
       const overWater = gh < 0;
       const surface = overWater ? 0 : gh;
       if (world.y < surface) {
+        // A wing tip or float brushing the sea (features/damage-model.js): spray, not a crash.
+        if (overWater && this.strikeHook && this.strikeHook(this, hp, world, surface, null)) continue;
         // The sea is not survivable. Everything else might be.
         if (!overWater && this.glancingBlow(hp, world, surface)) continue;
         this.crash(overWater ? 'You flew into the sea' : hp.what, {
@@ -2010,7 +2033,11 @@ export class Aircraft {
       // you flew straight through, which rather undersold them.
       const hit = obstacleAt(world.x, world.y, world.z);
       if (hit) {
-        if (this.glancingBlow(hp, world, world.y, hit.what)) continue;
+        // A tree gives (features/damage-model.js): it slows you and hurts the part that hit it.
+        const took = this.strikeHook && this.strikeHook(this, hp, world, world.y, hit);
+        if (took === true) continue;
+        // 'crash': the big hit (the nose into a trunk at speed) is not a glancing blow either.
+        if (took !== 'crash' && this.glancingBlow(hp, world, world.y, hit.what)) continue;
         this.crash(hit.what, { worldPoint: world.clone(), surfaceKind: 'concrete' });
         return;
       }
@@ -2113,6 +2140,12 @@ export class Aircraft {
      */
     this.gLoad = clamp((accel.dot(upV) + G * upV.y) / G, -3, 6);
 
+    // The pilot's parking brake grips like a real one (static friction): stopped, it holds against up to half the weight of push.
+    if (this.parkSet && this.parkingBrake && this.onGround && !SPEC.rotor && this.groundSpeed < 0.8 && Math.abs(thrust) < SPEC.mass * G * 0.5) {
+      accel.x = accel.z = 0;
+      this.vel.x *= 0.5;
+      this.vel.z *= 0.5;
+    }
     this.vel.addScaledVector(accel, dt);
     this.pos.addScaledVector(this.vel, dt);
     this.distanceFlown += this.groundSpeed * dt;
@@ -2392,6 +2425,12 @@ export class Aircraft {
      * which is the behaviour this was meant to replace.
      */
     const blow = closing + speed * 0.08;
+    // A rub with the wheels carrying her (a nose or tail touching in the flare, barely coming down): pushed out, no hurt.
+    if (!what && closing < 0.5 && this.contactCount > 0) {
+      const up = surface - world.y + 0.02;
+      if (up > 0) this.pos.y += up;
+      return true;
+    }
     if (blow > HARD) return false;
     if (blow > SOFT) {
       const oddsItEnds = (blow - SOFT) / (HARD - SOFT);
@@ -2481,6 +2520,7 @@ export class Aircraft {
       flaps: this.flaps,
       flapStep: this.flapStep(),
       parkingBrake: this.parkingBrake,
+      parkSet: !!(this.parkingBrake && this.parkSet),
       // The pilot's switches (systems.js), for the pills and the touch sheets.
       speedbrake: this.speedbrake,
       spoilerPos: this.spoilerPos,

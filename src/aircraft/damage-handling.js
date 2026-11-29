@@ -57,7 +57,7 @@ export const ROLL_SHARE_MAX = 0.6;
  * `spec` (optional): the aeroplane's numbers; with its `Clda`, the roll bias
  * is held to ROLL_SHARE_MAX of it.
  */
-export function handlingFor(damage, lost, spec = null) {
+export function handlingFor(damage, lost, spec = null, hurt = null) {
   const d = damage || NONE;
   const L = lost || null;
   const lw = +d.leftWing || 0;
@@ -67,7 +67,9 @@ export function handlingFor(damage, lost, spec = null) {
   const fus = +d.fuselage || 0;
   const anyLost = !!(L && (L.wingOuterL || L.wingOuterR || L.fin || L.tailplaneL || L.tailplaneR || L.propBent || L.tailRotor
     || (Array.isArray(L.engines) && L.engines.length)));
-  if (!anyLost && lw === 0 && rw === 0 && nose === 0 && tail === 0 && fus === 0) return null;
+  // `hurt` (features/damage-model.js): the engines one by one, worked out there as a thrust share and a yaw arm.
+  const E = hurt && (hurt.thrust < 1 || hurt.yawArm) ? hurt : null;
+  if (!E && !anyLost && lw === 0 && rw === 0 && nose === 0 && tail === 0 && fus === 0) return null;
 
   /* ---- the old damage model, term for term (was inline in physics.js) ---- */
   const wingHurt = (lw + rw) / 2;
@@ -94,6 +96,10 @@ export function handlingFor(damage, lost, spec = null) {
     /** Helicopter: the main rotor's torque, unopposed, as a share of full pedal. */
     rotorSpin: 0,
   };
+  if (E) {
+    out.thrust *= E.thrust;
+    out.yawArm += E.yawArm || 0;
+  }
   if (!anyLost) return capRoll(out, spec);
 
   /* ---- pieces that have come off ---- */
@@ -133,7 +139,8 @@ export function handlingFor(damage, lost, spec = null) {
   if (L.propBent) out.thrust *= 0.72;
   const count = Math.max(1, L.engineCount || 1);
   const engines = Array.isArray(L.engines) ? L.engines : [];
-  if (engines.length) {
+  // With `hurt` the lost engines are already in its share (a lost engine is one at nothing).
+  if (engines.length && !E) {
     const remaining = Math.max(0, count - engines.length);
     out.thrust *= remaining / count;
     if (remaining > 0) {
@@ -142,8 +149,8 @@ export function handlingFor(damage, lost, spec = null) {
       // Net yaw torque of the engines still running is thrust x (-sum of the lost x) / remaining.
       out.yawArm = -sum / remaining;
     }
-    out.drag += 0.006 * engines.length;
   }
+  if (engines.length) out.drag += 0.006 * engines.length;
   return capRoll(out, spec);
 }
 

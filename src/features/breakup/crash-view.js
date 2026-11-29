@@ -274,6 +274,21 @@ export class CrashView {
       this.skip();
     });
     host.appendChild(b);
+    // Above whatever still stands in the bottom-right corner (the HUD's button row, a touchscreen's
+    // throttle and pads): at the corner itself it sat on top of the ATC/charts/more buttons.
+    try {
+      const W = window.innerWidth;
+      const H = window.innerHeight;
+      let top = H;
+      for (const n of document.querySelectorAll('#ui .hud-buttons, #ui .ps-atc-btn, #ui .touch-throttle, #ui .touch-pads, #ui .touch-lever')) {
+        if (!n.getClientRects().length) continue;
+        const r = n.getBoundingClientRect();
+        if (r.width > 4 && r.height > 4 && r.right > W - 130 && r.top > H * 0.4) top = Math.min(top, r.top);
+      }
+      if (top < H) b.style.bottom = `${Math.round(H - top + 10)}px`;
+    } catch (e) {
+      /* the corner it is */
+    }
   }
 
   skip() {

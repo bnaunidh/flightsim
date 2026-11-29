@@ -48,6 +48,17 @@ export const TOUCH_PHRASES = [
   [/Shift off the deck, then W towards/g, 'Lever up off the deck, then stick forward towards'],
   [/then TAP Ctrl \u2014/g, 'then nudge the lever down \u2014'],
   [/Stop over the H, then Ctrl\./g, 'Stop over the H, then lever down.'],
+  // Helicopter hints (heli sweep).
+  [/Q and E are the pedals\. They spin/g, 'The strip along the bottom is the pedals. It spins'],
+  [/on the spot with E\b/g, 'on the spot: slide the bottom strip right'],
+  [/let go of W, or S to brake/g, 'let go of the stick, or pull it back to brake'],
+  [/[Hh]old <kbd>Ctrl<\/kbd> all the way down/g, 'keep the lever down all the way'],
+  [/tap <kbd>(Shift|Ctrl)<\/kbd> to (go up|come down) a/g, (m, k) => `nudge the lever ${k === 'Shift' ? 'up' : 'down'} a`],
+  [/Shift lifts, Ctrl lowers/g, 'The lever up lifts, down lowers'],
+  [/taps of Shift and Ctrl/g, 'nudges of the lever'],
+  [/go of Shift and/g, 'go of the lever and'],
+  [/<kbd>W<\/kbd> to tilt forwards and fly, A or D/g, 'the stick forward to tilt forwards and fly, left or right'],
+  [/Nose down a little with W/g, 'Push the stick forward a little'],
   // The story's camera (story/ch01-the-glint.js: a PHOTO button on a touchscreen).
   [/(take the photo \u2014|goes gold,|\(400 m\) and) press SPACE\b/g, '$1 tap PHOTO'],
   [/squeeze the brakes with Space/g, 'hold BRAKES'],

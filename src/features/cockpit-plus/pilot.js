@@ -227,8 +227,8 @@ const wx = (o) => o.userData._x;
  * Which grip each hand takes, from the cockpit's movers. Returns
  * { left: { o, how } | null, right: { o, how } | null, pedals: [left, right] }.
  */
-export function pickControls(cp, family) {
-  const E = cp.userData.eye || new THREE.Vector3(-0.24, 0.46, 0.06);
+export function pickControls(cp, family, seat = 'left') {
+  const E = seatEye(cp, seat);
   const movers = moversOf(cp);
   for (const m of movers) {
     relMatrix(cp, m, _m);
@@ -257,6 +257,11 @@ export function pickControls(cp, family) {
     // The Nightjar: a two-seat deck flown like a fighter, the throttles at the left hand.
     right = { o: stick, how: 'top' };
     left = { group: near(thrust, E.x - 0.4).slice(0, 2) };
+  } else if (thrust.length && seat === 'right') {
+    // The first officer (features/copilot): the right hand flies, the left is on the thrust levers.
+    if (wheel) right = { o: wheel, how: 'right' };
+    else if (stick) right = { o: stick, how: 'top' };
+    left = { group: near(thrust, E.x).slice(0, 2) };
   } else if (thrust.length) {
     // A two-crew deck: the captain flies with the left hand, the right on the thrust levers.
     if (wheel) left = { o: wheel, how: 'left' };
@@ -269,6 +274,20 @@ export function pickControls(cp, family) {
     else if (wheel) left = { o: wheel, how: 'left' };
   }
   return { left, right, pedals: pedals.length === 2 ? pedals : [] };
+}
+
+/**
+ * The eye a seat's pilot is built round: the cockpit's own (the left seat), or
+ * for 'right' the same eye mirrored across the aeroplane's centreline — the
+ * layout's, or the model's x = 0 brought into the cockpit's frame.
+ */
+export function seatEye(cp, seat = 'left') {
+  const E = (cp.userData.eye || new THREE.Vector3(-0.24, 0.46, 0.06)).clone();
+  if (seat !== 'right') return E;
+  const L = cp.userData.layout;
+  const cx = L && Number.isFinite(L.cx) ? L.cx : -cp.position.x / (cp.scale.x || 1);
+  E.x = 2 * cx - E.x;
+  return E;
 }
 
 /** Two-bone IK: the elbow (or knee) for root S, end W, lengths a, b, bending towards `pole`. */
@@ -325,9 +344,9 @@ const LEG = { thigh: 0.45, shin: 0.43 };
  * Build the pilot for cockpit `cp` (family `family`), or null when its
  * controls cannot be found. `low`: fewer sides to every limb.
  */
-export function buildPilot(cp, family, { low = false } = {}) {
+export function buildPilot(cp, family, { low = false, seat = 'left' } = {}) {
   if (family === 'none') return null;
-  const pick = pickControls(cp, family);
+  const pick = pickControls(cp, family, seat);
   if (!pick.left && !pick.right && !pick.pedals.length) return null;
   const o = OUTFIT[family] || OUTFIT.light;
   const seg = low ? 6 : 10;
@@ -414,7 +433,7 @@ export function buildPilot(cp, family, { low = false } = {}) {
   // attached binding with identity inverses draws each piece at its bone's local transform.
   cp.add(mesh);
 
-  const E = (cp.userData.eye || new THREE.Vector3(-0.24, 0.46, 0.06)).clone();
+  const E = seatEye(cp, seat);
   const head = E.clone();
   const S = new THREE.Vector3();
   const J = new THREE.Vector3();

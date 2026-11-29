@@ -1086,6 +1086,10 @@ function crashed(sim, c) {
   // BOTH tailplanes next to it share the blow. The centre line is a tie between the tailplanes, and one of them
   // alone came off, on one side only (the crash sweep, finding 8). A helicopter's tail rotor is its own zone.
   if (contact.part === 'tail') hit.zones = ['rear'];
+  // The belly (a gear-up landing: physics.js gives the retracted leg's position as the point): the fuselage took
+  // it, not the leg folded away inside it. With damage always on a propeller strike is often a knock she flies
+  // through, so she sits down on the belly a moment later and that point was nearest `gearL` (2026-11-28).
+  else if (contact.part === 'fuselage') hit.zones = KNOCK_ZONES.fuselage;
   // The touching point's own velocity (the aeroplane's, plus its turning).
   const arm = world.clone().sub(ac.pos);
   hit.velocity = vel.clone().add(omega.clone().cross(arm));
@@ -2754,10 +2758,28 @@ function sample(frames, t, pos, quat) {
   }
   const a = frames[lo];
   const b = frames[hi];
-  const k = (t - a.t) / (b.t - a.t || 1);
+  let k = (t - a.t) / (b.t - a.t || 1);
+  // A flight recording (./flight-recorder): a jump (the spawn picker, a reset) is a cut, never a sweep across the map.
+  if (b.cut) k = k < 1 ? 0 : 1;
   pos.copy(a.pos).lerp(b.pos, k);
+  // ...and, sampled 15 times a second, it flies a Catmull-Rom curve through its points, not a polygon.
+  if (frames.smooth && k > 0 && k < 1) {
+    const p0 = lo > 0 && !a.cut ? frames[lo - 1].pos : a.pos;
+    const p3 = hi < frames.length - 1 && !frames[hi + 1].cut ? frames[hi + 1].pos : b.pos;
+    const k2 = k * k;
+    const k3 = k2 * k;
+    pos.set(
+      catmull(p0.x, a.pos.x, b.pos.x, p3.x, k, k2, k3),
+      catmull(p0.y, a.pos.y, b.pos.y, p3.y, k, k2, k3),
+      catmull(p0.z, a.pos.z, b.pos.z, p3.z, k, k2, k3)
+    );
+  }
   quat.copy(a.quat).slerp(b.quat, k);
   return true;
+}
+
+function catmull(p0, p1, p2, p3, k, k2, k3) {
+  return 0.5 * (2 * p1 + (p2 - p0) * k + (2 * p0 - 5 * p1 + 4 * p2 - p3) * k2 + (3 * p1 - p0 - 3 * p2 + p3) * k3);
 }
 
 export function canReplay() {
@@ -2765,8 +2787,10 @@ export function canReplay() {
   return !!(r && r.sealed && r.frames.length > 3 && r.model && r.model.parent);
 }
 
-/** Seconds a skip button or arrow key jumps. */
+/** Seconds a skip button or arrow key jumps (in a flight recording, which runs to 20 minutes, FLIGHT_STEP). */
 export const REPLAY_STEP = 5;
+export const FLIGHT_STEP = 10;
+const replayStep = () => (S.replay && S.replay.flight ? FLIGHT_STEP : REPLAY_STEP);
 
 /**
  * Scrubbing must not become a strobe. A seek that lands just after a flash
@@ -2787,7 +2811,8 @@ function wallSeconds() {
 /** Replay times at which something flashes: the hit, the fuel catching at sea, each pop. */
 function flashMoments(r) {
   if (r._flashes && r._flashes.n === r.fx.length) return r._flashes.t;
-  const t = [0];
+  // A flight recording has no crash in it: nothing flashes.
+  const t = r.flight ? [] : [0];
   if (r.wreck && r.wreck.inWater) t.push(0.85);
   for (const e of r.fx) if (e.name === 'pop') t.push(e.t);
   r._flashes = { n: r.fx.length, t };
@@ -2890,11 +2915,77 @@ export function startReplay(sim, fromDebrief = false) {
   return true;
 }
 
+/**
+ * Play a FLIGHT RECORDING (./flight-recorder.js) in the same player: the
+ * aeroplane along its recorded path through the world as it is now, with
+ * every camera, the timeline, the paces and the video. `F` is
+ *   { frames: [{ t, pos, quat, cut? }] (frames.smooth: a curve through them),
+ *     model, ghost (true: a model built for it, added to the scene for the
+ *     while and the flying one hidden), span, typeId, title, onEnd() }.
+ * In flight the game is held (state 'paused', no pause card) and given back
+ * as it was; behind a crash card or the pause card, that card comes back.
+ * The crash's own recording is put aside and given back too.
+ */
+export function startFlightReplay(sim, F) {
+  sim = sim || S.sim;
+  const frames = F && F.frames;
+  if (!sim || S.replay || !frames || frames.length < 2 || !F.model) return false;
+  const st = sim.state;
+  if (st !== 'flying' && st !== 'paused' && st !== 'debrief') return false;
+  const model = F.model;
+  const end = frames[frames.length - 1].t;
+  const L = F.span || (SPEC && SPEC.wingSpan) || 11;
+  const cam = sim.camera;
+  const live = sim.model || null;
+  S.replay = {
+    flight: F, recAside: S.rec, state: st, live, liveVisible: live ? live.visible : true,
+    hud: !!(sim.hud && sim.hud.enabled !== false),
+    t: 0, start: 0, end, centre: frames[0].pos.clone(), radius: clamp(L * 1.6 + 14, 20, 90), ang: cam ? Math.atan2(cam.position.z - frames[0].pos.z, cam.position.x - frames[0].pos.x) : 0,
+    fromDebrief: st === 'debrief', saved: new Map(), fov: cam ? cam.fov : 60, model, modelVisible: model.visible,
+    paused: false, fxCursor: 0, fxSnap: null, wreck: null, wreckSnap: null, wreckT: null, seeks: 0, quiet: false,
+    speed: 1, near: false, hold: false,
+    livePose: { pos: model.position.clone(), quat: model.quaternion.clone(), matrix: model.matrix.clone(), auto: model.matrixAutoUpdate },
+  };
+  S.rec = { flight: F, t0: 0, seed: 0, reason: '', model, pre: [], frames, tracks: [], fx: [], wreck: null, acc: 0, done: true, sealed: true, at: Date.now() };
+  if (F.ghost) {
+    if (sim.scene && !model.parent) sim.scene.add(model);
+    if (live) live.visible = false;
+  }
+  model.visible = true;
+  // Whatever is burning in the live world stays put aside while it plays.
+  if (S.fx && typeof S.fx.snapshot === 'function') {
+    S.replay.fxSnap = S.fx.snapshot();
+    S.fx.clear();
+  }
+  if (st === 'flying') sim.state = 'paused';
+  if (sim.hud && typeof sim.hud.setVisible === 'function') sim.hud.setVisible(false);
+  if (sim.menus && sim.menus.current && typeof sim.menus.hide === 'function') sim.menus.hide();
+  seekReplay(sim, 0);
+  loadReplayPlayer().catch(() => {});
+  showLabel(true);
+  S.stats.replays++;
+  return true;
+}
+
 export function endReplay(sim, showDebriefAgain = true) {
   const R = S.replay;
   if (!R) return;
   S.replay = null;
   showLabel(false);
+  if (R.flight) {
+    // The crash's own recording back, the flying aeroplane back, the game where it was.
+    S.rec = R.recAside;
+    if (R.flight.ghost && R.model && R.model.parent) R.model.parent.remove(R.model);
+    if (R.live) R.live.visible = R.liveVisible;
+    const g = sim || S.sim;
+    if (g && R.state === 'flying' && g.state === 'paused') {
+      g.state = 'flying';
+      if (g.clock && typeof g.clock.getDelta === 'function') g.clock.getDelta();
+    }
+    if (g && g.hud && typeof g.hud.setVisible === 'function' && R.hud && g.state === 'flying') g.hud.setVisible(true);
+    // Keys pressed while it played are not the aeroplane's.
+    if (g && g.input && g.input.pressedThisFrame && typeof g.input.pressedThisFrame.clear === 'function') g.input.pressedThisFrame.clear();
+  }
   if (R.model) {
     R.model.visible = R.modelVisible;
     // The airframe back where it lies (the replay posed it at whatever time it was closed on).
@@ -2935,6 +3026,13 @@ export function endReplay(sim, showDebriefAgain = true) {
       /* the debrief screen will come back on the next crash */
     }
   }
+  if (R.flight && typeof R.flight.onEnd === 'function') {
+    try {
+      R.flight.onEnd(showDebriefAgain);
+    } catch (e) {
+      /* the recorder's card is its own business */
+    }
+  }
 }
 
 /** Pause or resume the replay. Returns the new paused state, or null when nothing is playing. */
@@ -2965,10 +3063,13 @@ export function seekReplay(sim, t) {
   if (f === null) replayFlashes(R, !calm);
   else if (calm) replayFlashes(R, false);
   else if (flashAt(r, from) !== f) replayFlashes(R, !FLASH.reduce || _replayFlash.allow(wallSeconds()));
-  if (S.fx) S.fx.noFlare = !!R.quiet;
-  fxSeek(R.t);
-  if (S.fx) S.fx.noFlare = false;
-  wreckSeek(R.t);
+  // A flight recording has no effects and no wreck to rebuild (and twenty minutes of nothing to step through).
+  if (!R.flight) {
+    if (S.fx) S.fx.noFlare = !!R.quiet;
+    fxSeek(R.t);
+    if (S.fx) S.fx.noFlare = false;
+    wreckSeek(R.t);
+  }
   poseAt(R.t);
   syncBar();
   return true;
@@ -3120,7 +3221,7 @@ function playReplay(sim, dt) {
   const R = S.replay;
   const r = S.rec;
   if (!R || !r) return;
-  if ((sim.state !== 'flying' && sim.state !== 'debrief') || !r.model || !r.model.parent) {
+  if ((sim.state !== 'flying' && sim.state !== 'debrief' && !(R.flight && sim.state === 'paused')) || !r.model || !r.model.parent) {
     endReplay(sim, true);
     return;
   }
@@ -3137,8 +3238,9 @@ function playReplay(sim, dt) {
       if (FLASH.reduce && !calm) _replayFlash.last = wallSeconds();
     } else if (calm) replayFlashes(R, false);
     if (R.t > R.end + 0.4) {
-      // The player holds the last frame while it records or the video panel is open; otherwise the replay is over.
-      if (!R.hold) {
+      // The player holds the last frame while it records or the video panel is open (and at the end of a
+      // flight recording, like any video: play goes round again); otherwise the replay is over.
+      if (!R.hold && !R.flight) {
         endReplay(sim, true);
         return;
       }
@@ -3146,20 +3248,24 @@ function playReplay(sim, dt) {
       R.paused = true;
     }
     // Forwards: the effects whose moment has come, then the ones alive move on; the wreck steps to the same time.
-    if (S.fx) S.fx.noFlare = !!R.quiet;
-    fxEmitUpTo(R.t);
-    stepFx(adv);
-    if (S.fx) S.fx.noFlare = false;
-    wreckSeek(Math.min(R.t, R.end));
+    if (!R.flight) {
+      if (S.fx) S.fx.noFlare = !!R.quiet;
+      fxEmitUpTo(R.t);
+      stepFx(adv);
+      if (S.fx) S.fx.noFlare = false;
+      wreckSeek(Math.min(R.t, R.end));
+    }
   }
   const t = Math.min(R.t, R.end);
   poseAt(t);
-  if (S.scars) S.scars.showUpTo(t);
+  if (S.scars && !R.flight) S.scars.showUpTo(t);
   // The camera, orbiting — from the airframe towards where it all ended up — unless the player has another one chosen.
   const cam = sim.camera;
   if (cam) {
     if (!R.paused) R.ang += dt * 0.32;
-    _rlook.copy(_rp).lerp(R.centre, clamp((t - R.start) / Math.max(0.5, R.end - R.start), 0, 1) * 0.6);
+    // The orbit drifts towards where it all ended up; a flight recording's stays on the aeroplane.
+    _rlook.copy(_rp);
+    if (!R.flight) _rlook.lerp(R.centre, clamp((t - R.start) / Math.max(0.5, R.end - R.start), 0, 1) * 0.6);
     if (PL.mod && PL.mod.camera(sim, R, t, dt, _rp, _rq, _rlook)) {
       syncBar();
       return;
@@ -3189,7 +3295,7 @@ function playReplay(sim, dt) {
 const PL = { mod: null, p: null };
 const PLAYER_API = {
   S, REPLAY, FLASH, seek: seekReplay, pause: pauseReplay, end: endReplay, airframeAt, flashMoments, surface, isKey, keyName, extLayer,
-  step: () => REPLAY_STEP,
+  step: replayStep,
   span: () => (SPEC && SPEC.wingSpan) || 11,
 };
 export function loadReplayPlayer() {
@@ -3237,11 +3343,11 @@ function replayKey(sim, code) {
     return true;
   }
   if (isKey(sim, 'replayBack', code)) {
-    seekReplay(sim, S.replay.t - REPLAY_STEP);
+    seekReplay(sim, S.replay.t - replayStep());
     return true;
   }
   if (isKey(sim, 'replayForward', code)) {
-    seekReplay(sim, S.replay.t + REPLAY_STEP);
+    seekReplay(sim, S.replay.t + replayStep());
     return true;
   }
   if (isKey(sim, 'replayClose', code)) {
@@ -3533,6 +3639,15 @@ registerExtension({
           if (inp && inp.pressedThisFrame) inp.pressedThisFrame.delete(ev.code);
           return;
         }
+        // A flight recording held the game in 'paused': its pause key (moved off Esc, say) closes it, never resumes under it.
+        if (S.replay && S.replay.flight && isKey(S.sim, 'pause', ev.code)) {
+          endReplay(S.sim, true);
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          const inp = S.sim.input;
+          if (inp && inp.pressedThisFrame) inp.pressedThisFrame.delete(ev.code);
+          return;
+        }
         if (S.sim.state !== 'debrief') return;
         if (isKey(S.sim, 'crashReplay', ev.code)) {
           if (S.replay) endReplay(S.sim, true);
@@ -3670,7 +3785,7 @@ export function breakupDebug() {
     pieces: S.pieces.map((p) => ({ zones: p.zones.join('+'), owner: p.owner, asleep: p.body.sleeping, attached: !!p.attach, hanging: !!(p.attach && p.attach.hang), wet: p.body.wet, sunk: p.body.sunk, skips: p.body.skips, y: Math.round(p.body.pos.y * 10) / 10, x: Math.round(p.body.pos.x), z: Math.round(p.body.pos.z), engine: p.engine, fuel: p.fuel })),
     stats: { ...S.stats, alive: S.pieces.length, awake: S.pieces.filter((p) => !p.body.sleeping).length, fx: S.fx ? { ...S.fx.stats, busy: S.fx.busy } : null },
     replaying: !!S.replay,
-    replay: S.replay ? { t: S.replay.t, start: S.replay.start, end: S.replay.end, paused: S.replay.paused, speed: S.replay.speed, near: S.replay.near, quiet: S.replay.quiet, fxCursor: S.replay.fxCursor, wreckT: S.replay.wreckT, seeks: S.replay.seeks, wreckHeld: !!(S.replay.wreck && S.replay.wreck.held) } : null,
+    replay: S.replay ? { flight: !!S.replay.flight, t: S.replay.t, start: S.replay.start, end: S.replay.end, paused: S.replay.paused, speed: S.replay.speed, near: S.replay.near, quiet: S.replay.quiet, fxCursor: S.replay.fxCursor, wreckT: S.replay.wreckT, seeks: S.replay.seeks, wreckHeld: !!(S.replay.wreck && S.replay.wreck.held) } : null,
     recording: S.rec ? { t0: S.rec.t0, done: S.rec.done, sealed: S.rec.sealed, frames: S.rec.frames.length, tracks: S.rec.tracks.length, fx: S.rec.fx.length, pre: S.rec.pre.length, wreck: S.rec.wreck ? { inWater: S.rec.wreck.inWater } : null } : null,
     canReplay: canReplay(),
     hull: S.hull ? { t: Math.round(S.hull.t * 100) / 100, mode: S.hull.mode, zones: S.hull.zones.length, points: S.hull.body.hull.length / 3, speed: Math.round(S.hull.body.vel.length() * 10) / 10, dist: Math.round(S.hull.dist * 10) / 10, skips: S.hull.skips, contacts: S.hull.body.contacts, wet: S.hull.body.wet, asleep: S.hull.body.sleeping, pos: S.hull.body.pos.toArray().map((v) => Math.round(v * 10) / 10) } : null,
@@ -3705,6 +3820,7 @@ export function breakupDebug() {
     spawnRaft: (x, z, yaw, L) => spawnRaft(S.sim, x, z, yaw, L),
     npcSinks: () => S.npcs.map((n) => (n.sink ? { t: n.sink.t, phase: n.sink.last ? n.sink.last.phase : null, pitch: n.sink.last ? n.sink.last.pitch : null } : null)),
     startReplay,
+    startFlightReplay,
     endReplay,
     seekReplay,
     pauseReplay,

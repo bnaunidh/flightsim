@@ -314,6 +314,32 @@ export async function check(sim, r, say = () => {}) {
     sim.key('KeyP', true);
     sim.key('KeyP', false);
     r.ok(`airport (${tag}): Y again starts the pushback`, S.state === 'pushback', `state ${S.state}`);
+    /*
+     * The trucks drive away at the pushback; they do not vanish (owner,
+     * 2026-11-28: "when i get push backed the staircase etc dispears").
+     * Where a vehicle is drawn: its instance's place, or null when put away.
+     */
+    const spare = sim.apron.spare;
+    const drawnAt = (kind) => {
+      const mesh = sim.apron.meshes && sim.apron.meshes[kind];
+      const slot = spare && spare.v[kind];
+      if (!mesh || slot == null || Array.isArray(slot)) return null;
+      const e = mesh.instanceMatrix.array;
+      const o = slot * 16;
+      if (Math.hypot(e[o], e[o + 1], e[o + 2]) < 1e-3) return null;
+      return { x: e[o + 12], z: e[o + 14] };
+    };
+    const kinds = light ? ['gpu', 'fuelTruck'] : ['stairTruck', 'beltLoader', 'cateringTruck', 'fuelTruck', 'gpu'];
+    const at0 = Object.fromEntries(kinds.map((k) => [k, drawnAt(k)]));
+    sim.step(3);
+    const at1 = Object.fromEntries(kinds.map((k) => [k, drawnAt(k)]));
+    const still = kinds.filter((k) => at0[k] && at1[k]);
+    const moving = still.filter((k) => Math.hypot(at1[k].x - at0[k].x, at1[k].z - at0[k].z) > 0.3);
+    r.ok(
+      `airport (${tag}): at the pushback the trucks drive away, none vanishes`,
+      kinds.every((k) => !at0[k] || at1[k]) && still.length > 0 && moving.length === still.length,
+      `drawn before ${kinds.filter((k) => at0[k]).join(',')}; still drawn ${still.join(',')}; moving ${moving.join(',')}`
+    );
     waited = 0;
     while (S.state === 'pushback' && waited < 120) {
       sim.step(1);
@@ -451,6 +477,21 @@ export async function check(sim, r, say = () => {}) {
     sim.step(2);
     const drift = Math.hypot(ac.pos.x - p1.x, ac.pos.z - p1.z);
     const tugGone = !(sim.apron.spare && sim.apron.spare.state !== 'away');
+    // The tug unhooks and drives off; it is still there to be seen two seconds on, and put away once home.
+    const tugShown = () => {
+      const sp = sim.apron.spare;
+      if (!sp || sp.v.tug == null) return false;
+      const e = sim.apron.meshes.tug.instanceMatrix.array;
+      const o = sp.v.tug * 16;
+      return Math.hypot(e[o], e[o + 1], e[o + 2]) > 1e-3;
+    };
+    const tugDriving = tugShown();
+    let home = 0;
+    while (tugShown() && home < 90) {
+      sim.step(1);
+      home++;
+    }
+    r.ok('airport: the tug drives away after the pushback (seen leaving, then put away at the terminal end)', tugDriving && !tugShown(), `seen after 2 s ${tugDriving}, put away after ${home} s more`);
     r.ok(
       'airport: Y during the pushback stops it where it is and sends the tug away',
       pushing && stoppedState === 'pushed' && drift < 0.3 && tugGone && !ac.crashed,

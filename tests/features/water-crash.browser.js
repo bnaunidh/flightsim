@@ -219,6 +219,17 @@ export async function check(sim, r, say = () => {}) {
     intoSea(spot, 66, 18);
     await untilCard(6);
     r.ok('water-crash: on the way down there is a Skip', !!document.querySelector('[data-crash-skip]') && sim.state === 'flying', sim.state);
+    {
+      // Not on top of the HUD's bottom-right buttons (ATC, pause, photo, charts, more).
+      const sk = document.querySelector('[data-crash-skip]');
+      const k = sk && sk.getBoundingClientRect();
+      const over = k ? [...document.querySelectorAll('#ui .hud-buttons, #ui .ps-atc-btn')].filter((n) => {
+        if (!n.getClientRects().length) return false;
+        const b = n.getBoundingClientRect();
+        return b.width > 4 && b.left < k.right && b.right > k.left && b.top < k.bottom && b.bottom > k.top;
+      }).map((n) => n.className) : ['no skip'];
+      r.ok('water-crash: the Skip stands clear of the HUD\'s bottom-right buttons', over.length === 0, over.join(', ') || 'clear');
+    }
     sim.quitToMenu('main');
     await yieldNow();
     const c2 = clean();

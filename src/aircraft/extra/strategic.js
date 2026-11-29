@@ -9,7 +9,7 @@ import { geometryFrom, jet } from './jets.js';
 /** B-52H: 48.5 m long, 56.4 m span; bicycle gear (front and rear trucks), outriggers near the tips. */
 export const B52_GEOMETRY = geometryFrom({
   span: 56.39,
-  body: { noseZ: -24.3, length: 48.5, R: 1.45, T: 2.05, B: -1.95, nose: { style: 'boeing', len: 6.2 }, tail: { style: 'narrow', start: 14.5 } },
+  body: { noseZ: -24.3, length: 48.5, R: 1.45, T: 2.05, B: -1.95, nose: { style: 'b52', len: 6.2 }, tail: { style: 'narrow', start: 14.5 } },
   ground: -3.3,
   nose: { z: -9.8, r: 0.6 },
   main: { x: 1.3, z: 5.5, r: 0.6 },
@@ -117,6 +117,7 @@ export function TYPES(base) {
       id: 'b52',
       name: 'B-52H Stratofortress',
       class: 'Airliner',
+      classLabel: 'Bomber', // what the cards say; class stays the flight model's
       category: 'military',
       military: true,
       transport: true,

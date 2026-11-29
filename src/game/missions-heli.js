@@ -22,17 +22,9 @@
  *       and talks to the player through hud.notify instead of an arc. The
  *       numbers are identical either way, so the missions do not have to know
  *       which one they got.
- *   sim.pads / MAP.scenery.pads            specialist 3's pad list. If a pad
- *       id is not found, siteAt() falls back to a coordinate measured on the
- *       real Kestrel terrain, so the mission still lands somewhere sensible.
- *   ac.extraMass                           specialist 2's load weight. Setting
- *       a field physics.js does not read yet is harmless; when it is read, the
- *       loaded legs get heavier and these missions get better for free.
- *   maps 'kestrelport' / 'stacks' / 'ironhead'   specialist 3's new maps.
- *       getMap() already returns Kestrel for an unknown id (maps.js:653), so
- *       naming a map that does not exist yet degrades to Kestrel rather than
- *       crashing — which is why every site coordinate in this file was sampled
- *       against Kestrel's own height field and not invented.
+ *   PADS (world/pads.js), the pad list (it was sim.pads, which never existed: see siteAt()). An id not
+ *       found falls back to a coordinate measured on the terrain.
+ *   ac.extraMass                           the load's weight (physics.js reads it).
  *
  * TWO THINGS THE BRIEF ASKED FOR THAT THE ENGINE CANNOT HONESTLY GIVE, AND
  * WHAT I DID INSTEAD. Both are written up properly beside the missions.
@@ -410,9 +402,11 @@ export class HoverTask {
      */
     const hud = ctx.sim.hud;
     if (!hud) return;
+    const lesson = !!this.spec.lesson;
+    const w = lesson ? '' : ' for the winch';
     if (this.held > 0.4 && !this._said.start) {
       this._said.start = true;
-      hud.notify('Cable running — hold it exactly there.', 'good', 3);
+      hud.notify(lesson ? 'That is a hover — hold it right there.' : 'Cable running — hold it exactly there.', 'good', 3);
     }
     if (this.held > this.spec.seconds * 0.5 && !this._said.half) {
       this._said.half = true;
@@ -420,7 +414,7 @@ export class HoverTask {
     }
     if (before > 2 && this.held <= 0.05 && !this._said.broke) {
       this._said.broke = true;
-      hud.notify('Cable snapped back. Come to a stop over the circle and try again.', 'warn', 5);
+      hud.notify(lesson ? 'Lost it. Come to a stop over the pad and hold it again.' : 'Cable snapped back. Come to a stop over the circle and try again.', 'warn', 5);
       // Allowed to fire again once they have rebuilt a real hover, or the
       // second failure passes in silence and they learn nothing from it.
       this._said.start = false;
@@ -436,8 +430,8 @@ export class HoverTask {
           ? 'You are drifting off the circle.'
           : !this.aglOk
             ? this.agl < this.spec.aglMin
-              ? assistWords('Too low for the winch — tap Shift to go up a little.', 'Too low for the winch — a little more collective.')
-              : assistWords('Too high for the winch — tap Ctrl to come down a little.', 'Too high for the winch — ease the collective down.')
+              ? assistWords(`Too low${w} — tap Shift to go up a little.`, `Too low${w} — a little more collective.`)
+              : assistWords(`Too high${w} — tap Ctrl to come down a little.`, `Too high${w} — ease the collective down.`)
             : assistWords('Moving too fast over the ground. Let go of W A S D and it will stop.', 'Moving too fast over the ground. Stop it, then hold it.'),
         'warn',
         3.4
@@ -739,6 +733,7 @@ export const HELI_MISSIONS = [
   {
     id: 'firstlight',
     game: 'heli',
+    lesson: true, // no get-out door (onfoot.js); the coach speaks (heli-coach.js)
     name: 'First Light',
     short: 'Your first hover',
     difficulty: 'Easy',
@@ -755,6 +750,8 @@ export const HELI_MISSIONS = [
       begin(ctx);
       ctx.data.turned = 0;
       siteMarker(ctx, siteAt(ctx, 'harbour'));
+      // The coach (heli-coach.js), off the first load.
+      import('./heli-coach.js').then((m) => { ctx.data.coach = m.heliCoach; }).catch(() => {});
     },
     spawn: padSpawn('harbour', 250),
     steps: [
@@ -805,7 +802,7 @@ export const HELI_MISSIONS = [
          * the difference between a child finishing this and a child deciding
          * helicopters are not for them.
          */
-        spec: { radius: 18, aglMin: 4, aglMax: 11, driftMax: 2.5, seconds: 5, drain: 0.7 },
+        spec: { radius: 18, aglMin: 4, aglMax: 11, driftMax: 2.5, seconds: 5, drain: 0.7, lesson: true },
       }),
       {
         id: 'turn',
@@ -833,7 +830,10 @@ export const HELI_MISSIONS = [
         check: (ctx) => landedAt(ctx, siteAt(ctx, 'harbour'), siteRadius('harbour')),
       },
     ],
-    tick: heliTick,
+    tick: (ctx, dt) => {
+      heliTick(ctx, dt);
+      if (ctx.data.coach) ctx.data.coach(ctx, dt);
+    },
     onComplete: (ctx) => {
       ctx.sim.speak('Skyhook three, that is a hover. Everything else we do is that.', 'tower');
       clearHeliProps(ctx.sim);

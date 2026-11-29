@@ -94,7 +94,14 @@ const glf = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
  * ================================================================== */
 
 export class SmokeTrail {
-  constructor(max = SMOKE.pool) {
+  /**
+   * `opts` (optional) overrides SMOKE's numbers for this one trail, plus
+   * `spread0`/`spread1` (metres it spreads sideways) and `rise` (metres it
+   * rises; a fuel mist's is below 0): the damage model's thin leak trail
+   * (features/damage-model.js). Without it, the shader is the one it was.
+   */
+  constructor(max = SMOKE.pool, opts = null) {
+    const P = (this.P = { spread0: 3, spread1: 5, rise: 4.5, scatter: 3, ...SMOKE, ...(opts || {}) });
     this.max = max;
     this.next = 0;
     this.acc = 0;
@@ -146,7 +153,7 @@ export class SmokeTrail {
         ${FOG_VERT}
         void main() {
           float age = uTime - aBirth;
-          float life = mix(${glf(SMOKE.lifeMin)}, ${glf(SMOKE.lifeMax)}, aSeed);
+          float life = mix(${glf(P.lifeMin)}, ${glf(P.lifeMax)}, aSeed);
           vA = 0.0;
           vRot = 0.0;
           vK = 0.0;
@@ -162,14 +169,14 @@ export class SmokeTrail {
           float s2 = fract(aSeed * 13.713);
           float s3 = fract(aSeed * 7.931 + 0.37);
           // Quick to open out, slower as it thins: 3 to 6 times its size at the tail.
-          float grow = mix(${glf(SMOKE.growMin)}, ${glf(SMOKE.growMax)}, s2);
-          float size = ${glf(SMOKE.size0)} * (1.0 + (grow - 1.0) * (1.0 - (1.0 - k) * (1.0 - k)));
+          float grow = mix(${glf(P.growMin)}, ${glf(P.growMax)}, s2);
+          float size = ${glf(P.size0)} * (1.0 + (grow - 1.0) * (1.0 - (1.0 - k) * (1.0 - k)));
           // It is carried by the wind, spreads sideways a little as it ages and rises a little at first.
           vec3 p = position + uDrift;
           float ang = aSeed * 6.2831;
-          float spread = (3.0 + 5.0 * s3) * pow(k, 0.55);
+          float spread = (${glf(P.spread0)} + ${glf(P.spread1)} * s3) * pow(k, 0.55);
           p.xz += vec2(cos(ang), sin(ang)) * spread;
-          p.y += 4.5 * (1.0 - exp(-3.0 * k)) + (s3 - 0.5) * 3.0 * k;
+          p.y += ${glf(P.rise)} * (1.0 - exp(-3.0 * k)) + (s3 - 0.5) * ${glf(P.scatter)} * k;
           vec4 mv = modelViewMatrix * vec4(p, 1.0);
           gl_Position = projectionMatrix * mv;
           float dist = -mv.z;
@@ -180,13 +187,13 @@ export class SmokeTrail {
           float small = min(1.0, want / px);
           // Too big for the card to draw as one point: fainter, so flying through it is not a white wall.
           float big = min(1.0, uMaxPx / want);
-          float fin = smoothstep(0.0, ${glf(SMOKE.fadeIn)}, age);
-          float fout = 1.0 - smoothstep(${glf(SMOKE.thinFrom)}, 1.0, k);
+          float fin = smoothstep(0.0, ${glf(P.fadeIn)}, age);
+          float fout = 1.0 - smoothstep(${glf(P.thinFrom)}, 1.0, k);
           // Thin right next to the lens, so the trail you are chasing never becomes a white wall across the screen.
           // From 4 m, full by 16 m: it used to start at 40 m, which hid the whole trail behind the aeroplane in the
           // Follow view (the camera is about 25 m back), so the smoke you had turned on was never seen.
           float nearFade = smoothstep(4.0, 16.0, dist);
-          vA = ${glf(SMOKE.alpha)} * aCol.a * fin * fout * nearFade * small * small * big;
+          vA = ${glf(P.alpha)} * aCol.a * fin * fout * nearFade * small * small * big;
           vRot = aSeed * 37.0 + age * 0.03 * (s3 - 0.5);
           vK = k;
           ${FOG_CALC}
@@ -254,14 +261,14 @@ export class SmokeTrail {
     }
     const step = this.prev.distanceTo(at);
     this.prev.copy(at);
-    const byTime = dt * SMOKE.rate;
-    this.acc += Math.min(byTime, Math.max(byTime * SMOKE.minRate, step / SMOKE.spacing));
-    const n = Math.min(SMOKE.burst, Math.floor(this.acc));
+    const byTime = dt * this.P.rate;
+    this.acc += Math.min(byTime, Math.max(byTime * this.P.minRate, step / this.P.spacing));
+    const n = Math.min(this.P.burst, Math.floor(this.acc));
     this.acc = Math.min(this.acc - n, 1.99);
     if (!n) return;
     // Puffs a long way apart are each laid thicker (and a pile of them thinner), so the ribbon is as dense at 250 m/s as at 60.
     const gap = this.last.distanceTo(at) / n;
-    const thick = Math.min(3, Math.max(0.4, gap / SMOKE.spacing));
+    const thick = Math.min(3, Math.max(0.4, gap / this.P.spacing));
     const start = this.next;
     const dx = this.drift.x;
     const dy = this.drift.y;

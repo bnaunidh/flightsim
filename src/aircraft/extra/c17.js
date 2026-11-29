@@ -162,6 +162,7 @@ export function TYPES(base) {
       id: 'c17',
       name: 'Boeing C-17 Globemaster III',
       class: 'Airliner',
+      classLabel: 'Transport', // what the cards say; class stays the flight model's
       category: 'military',
       military: true,
       // Military, not a combat jet (carrier/who.js): no carrier start, no

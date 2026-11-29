@@ -506,7 +506,8 @@ export function tsunamiAt(sea, x, z, out = {}) {
   const k0 = clamp((along - w.U + w.Lb * 0.5) / span, 0, 1);
   out.s = gain * (amp * dc - (w.D * _q[1] * 6 * k0 * (1 - k0)) / span);
   out.land = _q[2] * TSU_LAND_MAX;
-  out.foam = clamp(-gain * amp * dc * 14, 0, 1) * _q[1];
+  // A white line on its face out at sea too (0.7 of the shallows'): the wall is seen coming, not only where it breaks.
+  out.foam = clamp(-gain * amp * dc * 40, 0, 1) * (0.7 + 0.3 * _q[1]);
   return out;
 }
 
@@ -662,7 +663,7 @@ const SWELL_AT = /* glsl */ `
     float span = uTsuShape.y * 2.0 + uTsuShape.z * 0.5;
     float k0 = clamp((along - uTsuWave.z + uTsuShape.z * 0.5) / span, 0.0, 1.0);
     float s = gain * (amp * dc - uTsuShape.x * f.g * 6.0 * k0 * (1.0 - k0) / span);
-    return vec4(h, s, f.b * ${TSU_LAND_MAX.toFixed(1)}, clamp(-gain * amp * dc * 14.0, 0.0, 1.0) * f.g);
+    return vec4(h, s, f.b * ${TSU_LAND_MAX.toFixed(1)}, clamp(-gain * amp * dc * 40.0, 0.0, 1.0) * (0.7 + 0.3 * f.g));
   }
 `;
 
@@ -737,7 +738,7 @@ const EDITS = {
     ['varying vec3 vWorld;', `varying vec3 vWorld;\n${FRAG_PARS}`],
     [
       'vec3 N = normalize(vec3(n.x, 1.0, n.y));',
-      'vec2 swN = (swellSlope(p, dist) + vTsu.y * uTsuWave.xy) * uSwellShade;\n    vec3 N = normalize(vec3(n.x - swN.x, 1.0, n.y - swN.y));',
+      'vec2 swN = (swellSlope(p, dist) + vTsu.y * 5.0 * uTsuWave.xy) * uSwellShade;\n    vec3 N = normalize(vec3(n.x - swN.x, 1.0, n.y - swN.y));',
     ],
     // The water is as deep as the tsunami has made it: shallower where the sea has drawn back, and water over the land it floods.
     ['float depth = mix(34.0, field.r * 40.0, uDepthXform.w);', 'float depth = max(mix(34.0, field.r * 40.0, uDepthXform.w) + vTsu.x - vTsu.z, 0.0);'],
@@ -751,7 +752,7 @@ const EDITS = {
       '#if WATER_DETAIL > 0\n      cap += uCaps * foamB * smoothstep(0.45, 0.95, vSwell.z * uSwellInv) * 0.6 * fine;\n    #endif\n'
         // …and the breaking face of a tsunami. What has run over the land is brown with what it picked up, and no mirror.
         // (The beach's surf is for a beach: over flooded ground most of it is left out, or the whole flood is white.)
-        + '    foam = clamp(foam * (1.0 - 0.85 * min(vTsu.z, 1.0)) + cap + wakeFoam(p, foamA, foamB) + (vTsu.w * 0.6 + min(vTsu.z, 1.0) * max(vTsu.x, 0.0) * 0.006) * (0.45 + foamA), 0.0, 1.0);\n'
+        + '    foam = clamp(foam * (1.0 - 0.85 * min(vTsu.z, 1.0)) + cap + wakeFoam(p, foamA, foamB) + vTsu.w * 0.55 + (vTsu.w * 0.45 + min(vTsu.z, 1.0) * max(vTsu.x, 0.0) * 0.006) * (0.45 + foamA), 0.0, 1.0);\n'
         + '    col = mix(col, vec3(0.33, 0.3, 0.24) * uBodyLight * (0.75 + 0.25 * NdL), min(vTsu.z * 0.5, 0.62));',
     ],
   ],

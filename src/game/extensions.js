@@ -30,6 +30,7 @@
  *     startMode(sim, mode, opts) {},  // a flight or a drive has just started
  *     stop(sim, why) {},              // back to the menu, or back to the runway
  *     update(sim, dt) {},             // every frame the game is running
+ *     backdrop(sim, dt) {},           // every frame of the front page's aerial backdrop
  *     camera(sim, dt, camera) {},     // return true to own the camera this frame
  *     key(sim, code, down, e) {},     // raw keys while flying; return true to
  *                                     //   consume them so the aeroplane never sees them.
@@ -302,6 +303,11 @@ export function extPlaced(sim, where) {
 
 export function extUpdate(sim, dt) {
   each('update', (e) => e.update(sim, dt));
+}
+
+/** Every frame of the front page's aerial backdrop (main.js menuAerialView), after its camera is placed. */
+export function extBackdrop(sim, dt) {
+  each('backdrop', (e) => e.backdrop(sim, dt));
 }
 
 /** True if a feature placed the camera itself this frame. */

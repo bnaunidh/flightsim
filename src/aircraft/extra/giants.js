@@ -485,6 +485,7 @@ export function TYPES(base) {
       id: 'c5',
       name: 'Lockheed C-5 Galaxy',
       class: 'Airliner',
+      classLabel: 'Transport', // what the cards say; class stays the flight model's
       category: 'military',
       military: true,
       // Military, not a combat jet: carrier/who.js isMilitary() is false for a

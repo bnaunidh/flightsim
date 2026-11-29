@@ -68,7 +68,9 @@ export async function check(sim, r, say = () => {}) {
         sim.rig.setMode('cockpit');
         const made = await settle();
         const room = made && made.room;
-        const moulded = id !== 'uh60' && (ROOMS.light || id !== 'skylark');
+        // The Skylark is a hero room (features/cockpit-hero, HERO.mouldLight): moulded like the airliners.
+        const { HERO } = await import('../../src/features/cockpit-hero/index.js');
+        const moulded = id !== 'uh60' && (ROOMS.light || HERO.mouldLight || id !== 'skylark');
         if (!moulded) {
           r.ok(`cockpit rooms: ${tag}: a room with nothing moulded is left alone`, !!made && !room);
         } else {

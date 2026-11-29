@@ -41,6 +41,7 @@ const { TRAINER_EYE } = await import(SRC + 'aircraft/cockpit/common.js');
 const { deep } = await import(SRC + 'features/cockpit-deep/index.js');
 const { rooms, ROOMS } = await import(SRC + 'features/cockpit-rooms/index.js');
 const { deckOf, DECKS } = await import(SRC + 'features/cockpit-rooms/airliner.js');
+const { isHero, HERO } = await import(SRC + 'features/cockpit-hero/index.js');
 
 const results = [];
 const ok = (name, pass, detail = '') => results.push({ name, pass: !!pass, detail: String(detail) });
@@ -360,7 +361,9 @@ for (const t of AIRCRAFT) {
       // With the room moulded, cockpit-deep fits no seal of its own round the panes, and lands its fittings.
       const s2 = seated(id);
       const d2 = deep(s2.cockpit, null, {});
-      if ((fam === 'light' && !ROOMS.light) || (fam === 'airliner' && deckOf(id).off)) {
+      // A hero light aeroplane (features/cockpit-hero, HERO.mouldLight) is moulded in the game; the others keep their shipped room.
+      const heroLight = fam === 'light' && HERO.mouldLight && isHero(s2.cockpit);
+      if ((fam === 'light' && !ROOMS.light && !heroLight) || (fam === 'airliner' && deckOf(id).off)) {
         ok(`cockpit rooms: ${tag}: in the game it keeps its shipped room, seals and all (light aeroplanes; the An-225 and the C-5)`, !d2.room && d2.parts['window seal'] > 0, `${d2.parts['window seal'] || 0} seals`);
       } else {
         if (fam === 'airliner') {

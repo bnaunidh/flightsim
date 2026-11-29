@@ -132,6 +132,8 @@ function waterTouch(ac) {
   }
   if (S.refused || ac.crashed || ac.ditched || SPEC.rotor || SPEC.floats) return false;
   if (!wetPoint(ac)) return false;
+  // Only a wing tip (or a light aeroplane's belly) brushing it: a skim, the flight model's (features/damage-model.js).
+  if (ac.skimHook && ac.skimHook(ac)) return false;
   // Rolled off a beach at walking pace with the centre still over land: the flight model's.
   if (heightAt(ac.pos.x, ac.pos.z) >= 0) return false;
   const sim = S.sim;

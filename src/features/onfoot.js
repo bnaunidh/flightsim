@@ -1211,7 +1211,10 @@ function idleFrame(sim, dt) {
   // the only door there is, so it stays.
   // Not in Flight School: its first minute is "start the engine", and a
   // "get out" door beside that was one voice too many (Clear Air, one voice).
-  const show = S.stoppedT > 1.5 && (isTouch(sim) || S.stoppedT < 9 || staffDrive) && sim.mode !== 'tutorial';
+  // Nor in the helicopter's lesson (First Light): on an iPad "Tap here to get out" sat over the machine
+  // on the pad for the whole of step 1, under the rotor, while the card said "Slide the lever up".
+  const lesson = sim.mode === 'tutorial' || !!(sim.runner && sim.runner.def && sim.runner.def.lesson && sim.runner.status === 'running');
+  const show = S.stoppedT > 1.5 && (isTouch(sim) || S.stoppedT < 9 || staffDrive) && !lesson;
   const rulePrompt = show && !driving(sim) && S.exitRule && typeof S.exitRule.prompt === 'function' ? safePrompt(sim) : '';
   if (rulePrompt) {
     UI.setPrompt(rulePrompt, pressOFromPrompt);

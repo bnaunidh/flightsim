@@ -53,6 +53,8 @@ import { bakeModel, disposeBake } from '../world/airport-kit.js';
 import { planeProfile, local } from './staff/jobs.js';
 import { groundAt } from './staff/walk.js';
 import { raceState } from './race.js';
+import { addInteractSource } from './interact.js';
+import { multiCrew, seatWhy, flyAsCopilot } from './copilot/hook.js';
 
 const R = {
   sim: null,
@@ -336,6 +338,40 @@ const PROVIDER = {
   },
 };
 const RESET_BUTTONS = [{ id: 'reset', label: 'Reset' }];
+
+/*
+ * FLY AS CO-PILOT at a parked airliner (features/copilot): beside its body,
+ * E (or the Use button) takes the right-hand seat — a new Free Flight in it,
+ * where it stands, as O does for the left — and an AI captain flies a short
+ * trip. Only for a type with two pilots, and only one you own, as any ride.
+ */
+addInteractSource({
+  id: 'rides:copilot',
+  list(sim, w, add) {
+    if (!freeAndClear(sim)) return;
+    const ctl = onFoot.control;
+    if (ctl && ctl.locked) return;
+    const list = gatherRides(sim, w);
+    for (let i = 0; i < list.length; i++) {
+      const r = list[i];
+      const type = getAircraft(r.typeId);
+      if (!multiCrew(type) || !owned(sim, type)) continue;
+      const d = bodyDistance(r, w);
+      const reach = r.reach || 2.6;
+      if (d > reach) continue;
+      const ride = { ...r };
+      add({
+        id: `copilot:${r.typeId}`, label: `Fly as co-pilot — ${type.name}`, short: 'Co-pilot', x: w.x, z: w.z, reach, look: 180,
+        why: seatWhy(sim, type),
+        run: (s) => {
+          if (takeRide(s, ride)) flyAsCopilot(s, { from: 'ride', wait: true, typeId: type.id });
+          return '';
+        },
+      });
+      return;
+    }
+  },
+});
 
 /** The aeroplane you are leaving, parked where it stands, so it can be got back into. */
 function leaveBehind(sim) {

@@ -345,7 +345,7 @@ export function categoryItemData(kind, obj) {
   const cat = isFleet ? aircraftCategory(obj) : missionCategory(obj);
   const label = categoryDef(kind, cat).label;
   const find = isFleet
-    ? fold(`${obj.name} ${obj.id} ${obj.class || ''} ${obj.blurb || ''} ${label}`)
+    ? fold(`${obj.name} ${obj.id} ${obj.class || ''} ${obj.classLabel || ''} ${obj.blurb || ''} ${label}`)
     : fold(`${obj.name} ${obj.short || ''} ${obj.blurb || ''} ${label}`);
   return { cat, find };
 }
@@ -1125,7 +1125,7 @@ export class Menus {
           <span class="fleet-art-slot" data-fleet-art="${a.id}"></span>
           <span class="fleet-head">
             <span class="fleet-name">${a.name}</span>
-            <span class="fleet-class">${a.class || ''}</span>
+            <span class="fleet-class">${a.classLabel || a.class || ''}</span>
           </span>
           <span class="fleet-blurb">${a.blurb || ''}</span>
           <span class="fleet-bars">
@@ -1828,7 +1828,6 @@ export class Menus {
           <label class="check"><input type="checkbox" data-set="realisticFuel"><span>Realistic fuel — the tank drains 1% every 30 seconds, so you have to plan</span></label>
           <label class="check"><input type="checkbox" data-set="randomWinds"><span>Random winds — the wind wanders and gusts blow through</span></label>
           <label class="check"><input type="checkbox" data-set="minimap"><span>Minimap — the little round map, with a warning if you are heading at a hill<i class="kbd-only"> (J)</i></span></label>
-          <label class="check"><input type="checkbox" data-set="damageModel"><span>Damage instead of crashes — clip something and, depending on how hard you hit it, you may keep flying with that part damaged, or with it torn off. A hurt or missing wing tip rolls you towards it, a hurt tail goes soft, no fin makes the nose wander, a lost engine swings you towards it, and the panel shows where you were hit.</span></label>
           <label class="check"><input type="checkbox" data-set="crashSlowMo"><span>Slow motion for a moment when a crash breaks the aeroplane up (Controls → View has the instant replay key)</span></label>
           <label class="check"><input type="checkbox" data-set="realModels"><span>Detailed airliner models — the big jets wear real 3D airframes (credited in Credits), loaded the first time you pick one. Off keeps the built-in shapes, which load instantly.</span></label>
           <label class="check"><input type="checkbox" data-set="fleetModels"><span>Use the alternative models for every aeroplane — the redrawn airframes that come apart when you crash. Off by default, the military aeroplanes use them anyway and the civil ones use the built-in shapes.</span></label>
@@ -2510,6 +2509,7 @@ export class Menus {
     this.addPauseItem('airfield', { group: 'flight',
       html: `<button data-act="airport">${icon('tower', 18)}<span>Back to the airfield</span></button>` });
     this.addPauseItem('free-look', { group: 'flight', html: '<button data-act="freelook" data-freelook>Free look: off</button>' });
+    // No damage row: damage is always on since 2026-11-28.
     this.addPauseItem('autopilot', { group: 'flight', title: 'Autopilot', html: `
       <div class="start-grid">
         ${AP_MODES.map((m, i) => `
@@ -3351,6 +3351,14 @@ export class Menus {
     if (fresh) fresh.textContent = w.fresh;
     card.dataset.resumeKind = info.kind || 'mission';
     card.hidden = false;
+  }
+
+  /** Damage instead of crashes, on the pause sheet's Flight row. */
+  syncDamageRow(on) {
+    const b = this.root.querySelector('[data-damagerow]');
+    if (!b) return;
+    b.textContent = `Damage instead of crashes: ${on ? 'on' : 'off'}`;
+    b.classList.toggle('is-live', !!on);
   }
 
   /** Show whether free look is on, on the pause-menu button. */

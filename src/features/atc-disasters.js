@@ -236,11 +236,21 @@ function fieldCentre() {
 
 /** The worst thing going on: { id, name, x, z, r, wide } or null. */
 export function currentHazard(sim) {
+  return activeHazards(sim)[0] || null;
+}
+
+/**
+ * Everything dangerous going on, worst first (the owner, 2026-11-28: "if a
+ * disaster passes it should be like all normal operations may resume or:
+ * tornado has diverted/ended. yet a tsunami etc remains").
+ */
+export function activeHazards(sim) {
+  const out = [];
   const ev = sim.activeEvents || {};
   const f = fieldCentre();
   const T = sim.tornado;
   if (T && T.active && T.strength > 0.05) {
-    return { id: 'tornado', name: `${T.label || 'EF1'} tornado`, x: T.pos.x, z: T.pos.z, r: Math.max(HAZARDS.tornado.r, (T.reach || 1400) * 2.4), moving: true };
+    out.push({ id: 'tornado', name: `${T.label || 'EF1'} tornado`, x: T.pos.x, z: T.pos.z, r: Math.max(HAZARDS.tornado.r, (T.reach || 1400) * 2.4), moving: true });
   }
   let breach = null;
   try {
@@ -249,17 +259,30 @@ export function currentHazard(sim) {
   } catch (e) {
     breach = null;
   }
-  if (breach) return { id: 'breach', name: HAZARDS.breach.name, x: f.x, z: f.z, r: HAZARDS.breach.r, scripted: true };
-  if (sim.erupting > 0) return { id: 'eruption', name: HAZARDS.eruption.name, x: f.x, z: f.z, r: HAZARDS.eruption.r, wide: true };
+  if (breach) out.push({ id: 'breach', name: HAZARDS.breach.name, x: f.x, z: f.z, r: HAZARDS.breach.r, scripted: true });
+  if (sim.erupting > 0) out.push({ id: 'eruption', name: HAZARDS.eruption.name, x: f.x, z: f.z, r: HAZARDS.eruption.r, wide: true });
   const m = sim.meteors;
   if (m && m.active && m.mode === 'shower' && !(sim.runner && sim.runner.def && sim.runner.def.category === 'meteor' && sim.runner.status !== 'idle')) {
-    return { id: 'meteors', name: HAZARDS.meteors.name, x: f.x, z: f.z, r: HAZARDS.meteors.r, wide: true };
+    out.push({ id: 'meteors', name: HAZARDS.meteors.name, x: f.x, z: f.z, r: HAZARDS.meteors.r, wide: true });
   }
+  // The tsunami is the wave itself (features/tsunami.js), not the event's clock: a wave that could not
+  // start (no sea) is no warning, and one still coming in after 240 s is still one.
+  const ts = typeof window !== 'undefined' ? window.__tsunami : null;
   for (const id of ['tsunami', 'wildfire', 'typhoon', 'eruption', 'ashCloud', 'stormCell', 'lightning', 'heatSeeker', 'microburst']) {
-    if (!(ev[id] > 0)) continue;
+    if (out.some((h) => h.id === id)) continue;
+    if (id === 'tsunami' && ts && typeof ts.state === 'function' ? !ts.state().on : !(ev[id] > 0)) continue;
     const H = HAZARDS[id];
     let x = f.x;
     let z = f.z;
+    if (id === 'tsunami' && ts && typeof ts.state === 'function') {
+      // Where the wave comes from (2 km out from the shore it is making for), so "leave the area" points inland,
+      // away from it: from the field's middle it told a pilot west of the field to fly west, into the wave.
+      const p = ts.state().plan;
+      if (p) {
+        x = p.fx - p.dx * 2000;
+        z = p.fz - p.dz * 2000;
+      }
+    }
     if (id === 'wildfire') {
       const W = wildfireDebug();
       const g = W && W.grid;
@@ -270,9 +293,9 @@ export function currentHazard(sim) {
         z = c.z;
       }
     }
-    return { id, name: H.name, x, z, r: H.r, wide: !!H.wide };
+    out.push({ id, name: H.name, x, z, r: H.r, wide: !!H.wide });
   }
-  return null;
+  return out;
 }
 
 /* ------------------------------------------------------------------ */
@@ -283,6 +306,8 @@ const X = {
   vary: makeVary(),
   sim: null,
   hz: null,
+  /** Every disaster on the frequency now: id → { hz, goneT } (goneT: seconds it has been quiet). */
+  active: new Map(),
   clearT: 0,
   acc: 0,
   q: [],
@@ -422,12 +447,43 @@ function broadcastStart(sim, hz) {
   X.q.push({ fn: () => tellPlayer(sim, hz), at: 4 + fb.length * 0.03 });
 }
 
-function broadcastEnd(sim, hz) {
-  const sl = slotsFor(sim, hz);
-  sl.hazard = hz.name;
-  const fb = `All stations, ${sl.un}, the ${hz.name} has passed. Normal operations resume. Departures may resume, expect delays.`;
-  transmit(sim, X.vary('x.resume', fb, sl, personaNow()), 0);
-  X.stats.resumes++;
+/** How each one is over, in a controller's words. */
+const ENDED = {
+  tornado: (n) => `the ${n} has moved off and dissipated`,
+  tsunami: () => 'the tsunami warning is cancelled, the water has drained back',
+  wildfire: () => 'the wildfire is out',
+  typhoon: () => 'the typhoon has moved off',
+  eruption: () => 'the eruption has died down',
+  ashCloud: () => 'the ash cloud has cleared',
+  stormCell: () => 'the thunderstorm has moved through',
+  lightning: () => 'the lightning storm has passed',
+  microburst: () => 'the microburst has passed',
+  heatSeeker: () => 'the missile threat is over',
+  meteors: () => 'the meteor shower is over',
+  breach: () => 'the containment breach is over',
+};
+const endedWords = (hz) => (ENDED[hz.id] || ((n) => `the ${n} has passed`))(hz.name);
+
+/**
+ * One or more over. With others still going, say so and keep their order
+ * (hold, or stay clear); only when nothing is left is it "all normal
+ * operations may resume" — and then the hold is lifted (publishZone(null)).
+ */
+export function endWords(sim, ended, remaining) {
+  const sl = slotsFor(sim, remaining[0] || ended[0]);
+  const over = ended.map(endedWords).join(', and ');
+  const Over = over.charAt(0).toUpperCase() + over.slice(1);
+  if (!remaining.length) return `All stations, ${sl.un}, ${over}. All normal operations may resume. Departures may resume, expect delays.`;
+  const left = remaining.map((h) => `${article(h.name)} ${h.name}`).join(' and ');
+  const Left = left.charAt(0).toUpperCase() + left.slice(1);
+  const order = playerAir(sim) ? 'Airborne traffic remain clear of the area' : 'Ground traffic hold position, departures remain suspended';
+  return `All stations, ${sl.un}. ${Over}. ${Left} warning remains in effect. ${order}.`;
+}
+
+function broadcastEnded(sim, ended, remaining) {
+  transmit(sim, endWords(sim, ended, remaining), remaining.length ? 1 : 0);
+  if (!remaining.length) X.stats.resumes++;
+  else X.stats.partial = (X.stats.partial || 0) + 1;
 }
 
 /** Still in it, or rolling when told to hold: once more, at most twice. */
@@ -496,7 +552,7 @@ function tornadoDamage(sim, dt) {
 
 export function atcDisasterState() {
   return {
-    hazard: X.hz ? { ...X.hz } : null, zone: X.sim && X.sim.atcDisaster, told: X.told, reminders: X.remind, queued: X.q.length,
+    hazard: X.hz ? { ...X.hz } : null, active: [...X.active.keys()], zone: X.sim && X.sim.atcDisaster, told: X.told, reminders: X.remind, queued: X.q.length,
     stats: { ...X.stats }, persona: personaNow(), damage: X.damage ? X.damage.state() : null,
   };
 }
@@ -514,6 +570,7 @@ registerExtension({
   startMode(sim) {
     X.sim = sim;
     X.hz = null;
+    X.active.clear();
     X.q.length = 0;
     X.told = null;
     X.clearT = 0;
@@ -526,6 +583,7 @@ registerExtension({
 
   stop(sim) {
     X.hz = null;
+    X.active.clear();
     X.q.length = 0;
     sim.atcDisaster = null;
     if (X.damage) X.damage.reset();
@@ -547,23 +605,44 @@ registerExtension({
     const step = X.acc;
     X.acc = 0;
     if (sim.state !== 'flying' && sim.state !== 'paused') return;
-    const hz = currentHazard(sim);
-    if (hz) {
-      X.clearT = 0;
-      const fresh = !X.hz;
-      X.hz = hz;
-      publishZone(sim, hz);
-      if (fresh && radioOurs(sim, hz)) broadcastStart(sim, hz);
-      else if (radioOurs(sim, hz)) maybeRemind(sim, hz, step);
-      return;
+    const list = activeHazards(sim);
+    // New ones: each gets its ALL STATIONS call (a tsunami after a tornado is news too).
+    for (const hz of list) {
+      const k = X.active.get(hz.id);
+      if (k) {
+        k.hz = hz;
+        k.goneT = 0;
+        continue;
+      }
+      X.active.set(hz.id, { hz, goneT: 0 });
+      if (radioOurs(sim, hz)) broadcastStart(sim, hz);
     }
-    if (!X.hz) return;
-    X.clearT += step;
-    if (X.clearT < CLEAR_S) return;
-    const was = X.hz;
-    X.hz = null;
-    X.told = null;
-    publishZone(sim, null);
-    if (radioOurs(sim, was) && !(sim.aircraft && sim.aircraft.crashed)) broadcastEnd(sim, was);
+    // Quiet for CLEAR_S: over.
+    const ended = [];
+    for (const [id, k] of X.active) {
+      if (list.some((h) => h.id === id)) continue;
+      k.goneT += step;
+      if (k.goneT >= CLEAR_S) {
+        ended.push(k.hz);
+        X.active.delete(id);
+      }
+    }
+    const worst = list[0] || (X.active.size ? [...X.active.values()][0].hz : null);
+    if (ended.length) {
+      const remaining = [...X.active.values()].map((k) => k.hz);
+      const ours = ended.filter((h) => radioOurs(sim, h));
+      if (ours.length && !(sim.aircraft && sim.aircraft.crashed)) broadcastEnded(sim, ours, remaining);
+      if (!remaining.length) {
+        X.hz = null;
+        X.told = null;
+        X.clearT = 0;
+        publishZone(sim, null);
+        return;
+      }
+    }
+    if (!worst) return;
+    X.hz = worst;
+    publishZone(sim, worst);
+    if (list.length && radioOurs(sim, worst)) maybeRemind(sim, worst, step);
   },
 });

@@ -107,7 +107,8 @@ export function nightLight(cp, family, fill, extra = []) {
       own,
       color: c,
       emissive: fillSet.has(m) ? m.emissive.clone() : first.emissive.clone(),
-      flood: v.yes > v.no,
+      // (`userData.noFlood`: a material that must not glow uniformly whatever its vertex colours, cockpit-hero/materials.js.)
+      flood: v.yes > v.no && !m.userData.noFlood,
       fill: fillSet.has(m),
       floodCol,
       baseIntensity: fillSet.has(m) ? m.emissiveIntensity : first.k,

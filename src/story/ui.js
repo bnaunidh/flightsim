@@ -923,7 +923,12 @@ export function installStoryUi(sim) {
     b.hidden = !on;
     U.pauseOpts.hidden = !on;
     if (!on) return;
-    b.querySelector('[data-pline]').textContent = `${info.chapter} · Saved at: ${info.checkpoint}${info.storageOk ? '' : ' (this device will not keep saves)'}`;
+    b.querySelector('[data-pline]').textContent = info.finale
+      ? `${info.chapter} · Chapter complete`
+      : `${info.chapter} · Saved at: ${info.checkpoint}${info.storageOk ? '' : ' (this device will not keep saves)'}`;
+    // The finale: the chapter is done, there is no checkpoint to go back to (Replay is on the debrief).
+    const retry = b.querySelector('[data-pact="retry"]');
+    if (retry) retry.hidden = !!info.finale;
     b.querySelector('[data-pmap]').classList.remove('on');
     U.pauseOpts.querySelector('[data-pskip]').checked = !!(D.data && D.data.flags.skipCinematics);
     U.pauseOpts.querySelector('[data-pdiff]').value = D.data ? D.data.difficulty : 'pilot';

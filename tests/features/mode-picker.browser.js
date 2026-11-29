@@ -56,4 +56,24 @@ export async function check(sim, r, say) {
   }
   r.ok('mode picker: the boat still exists behind switchGame — hidden, not deleted',
     !!boat && boat.game === 'boat' && boat.state === 'menu' && menus.currentGame !== 'boat', JSON.stringify(boat));
+
+  // A helicopter flown from the Flight game (story chapter 2 does it) lights the
+  // Heli half for the flight; back on the menus the switcher must say the game
+  // you are in. Left on Heli, its Heli tab was dead and Fly took off in the Skylark.
+  let lit = null;
+  try {
+    await sim.switchGame('flight');
+    await sim.startMode('free', { aircraft: 'harrier', time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 0 });
+    lit = menus.currentGame;
+    sim.quitToMenu('main');
+    const back = { game: sim.game, bar: menus.currentGame };
+    r.ok('mode picker: a helicopter flown from the Flight game leaves the switcher on Flight after the flight',
+      lit === 'heli' && back.game === 'flight' && back.bar === 'flight', JSON.stringify({ lit, ...back }));
+    const heliBtn = menus.bar.querySelector('[data-game="heli"]');
+    if (heliBtn) heliBtn.click();
+    r.ok('mode picker: and its Heli tab then switches to the Heli game', sim.game === 'heli' && menus.currentGame === 'heli', JSON.stringify({ game: sim.game, bar: menus.currentGame }));
+  } finally {
+    if (sim.state !== 'menu') sim.quitToMenu('main');
+    await sim.switchGame(g0 === 'boat' ? 'flight' : g0);
+  }
 }

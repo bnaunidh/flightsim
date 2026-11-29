@@ -13,7 +13,7 @@ import { isOnAnyRunway, isOnRunway, MAP } from '../world/terrain.js';
 import { UNITS } from '../aircraft/physics.js';
 import { setRadioField } from '../audio/atc.js';
 import { navField, thresholdOf, runwayWords, onFieldRunway } from '../world/navfield.js';
-import { keyNames } from '../flight/input.js';
+import { keyNames, isKey } from '../flight/input.js';
 
 /** "Report your intentions" has been followed by how, this session. (resetAtcHowSaid: a test's.) */
 let howSaid = false;
@@ -87,7 +87,8 @@ export class AtcDirector {
     // On the World Map, the field you are at (world/navfield.js).
     const nf = navField();
     if (nf) return nf.radio;
-    return (MAP && MAP.name ? String(MAP.name).split(' ')[0] : 'Kestrel');
+    // "The Stacks" is Stacks Ground, not The Ground; Task Force Resolute, Resolute; Port Kestrel, Kestrel.
+    return (MAP && MAP.name ? String(MAP.name).replace(/^(The|Task Force|Port) /, '').split(' ')[0] : 'Kestrel');
   }
 
   /** "zero nine", "two seven", from the runway this map actually has. */
@@ -294,7 +295,9 @@ export class AtcDirector {
         howSaid = true;
         let names = [];
         try {
-          names = keyNames('atcRequest', this.sim);
+          // Not Z while the Meteor zapper has it (pilot-systems.js zapperHas).
+          const m = this.sim.meteors;
+          names = keyNames('atcRequest', this.sim, (c) => !(m && m.zapping && isKey(this.sim, 'zap', c)));
         } catch (e) {
           names = [];
         }

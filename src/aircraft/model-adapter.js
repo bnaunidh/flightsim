@@ -23,6 +23,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { createAircraftModel as createLegacyModel, glowSprite } from './model.js';
+export { loadHeliModels, heliModelReady } from './model.js';
 import { getAircraft, DEFAULT_AIRCRAFT_ID } from './types.js';
 import { findLivery } from './liveries.js';
 import { strobeLevel, blinkLevel } from '../render/flash-safety.js';

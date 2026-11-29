@@ -1860,6 +1860,8 @@ export class Apron {
     const behind = !!(T && lay.bridges);
     const laneW = behind ? T.front - 8 : lay.apron.w0 + 6;
     const from = { x: F.x(endU), z: F.z(laneW) };
+    c.home = { from, laneZ: from.z };
+    c.leaving = null;
     c.moves = [];
     /*
      * A light aeroplane gets fuel, power and the tug. A catering truck, a
@@ -1894,18 +1896,23 @@ export class Apron {
   }
 
   /** Send the spare crew away again (after pushback). */
-  dismissCrew() {
+  dismissCrew(drive = false) {
     const c = this.spare;
     if (!c || c.state === 'away') return;
     c.state = 'away';
     c.train = null;
+    // After a pushback the tug unhooks and drives off; whatever is still driving away keeps going.
+    const going = drive ? this.driveOff(c, ['tug'], true) : new Set();
+    if (!drive) c.leaving = null;
+    else if (c.leaving) for (const mv of c.leaving) if (!mv.done) going.add(mv.kind);
     for (const k of Object.keys(c.v)) {
+      if (going.has(k)) continue;
       const v = c.v[k];
       const kind = k === 'cones' ? 'cone' : k === 'carts' ? 'cart' : k;
       if (Array.isArray(v)) v.forEach((i) => this.set(kind, i, HIDDEN));
       else this.set(kind, v, HIDDEN);
     }
-    for (const b of Object.values(c.beacons || {})) this.moveBeacon(b, 0, -1e4, 0);
+    for (const [k, b] of Object.entries(c.beacons || {})) if (!going.has(k)) this.moveBeacon(b, 0, -1e4, 0);
     // The bridge they docked goes home.
     for (const b of this.bridges) if (b.visitor === 'spare') this.undock(b);
   }
@@ -1922,6 +1929,7 @@ export class Apron {
     if (!c) return;
     trs(x, ELEV, z, yaw, 1, 1, 1, _m);
     this.set('tug', c.v.tug, _m);
+    c.tugAt = { x, z, yaw };
     const tb = V.TUG_BEACON;
     const cy = Math.cos(yaw);
     const sy = Math.sin(yaw);
@@ -1932,8 +1940,16 @@ export class Apron {
   clearForPushback() {
     const c = this.spare;
     if (!c) return;
+    /*
+     * The trucks drive away, they do not vanish (owner, 2026-11-28: "when i get
+     * push backed the staircase etc dispears"): the stairs, the belt loader, the
+     * caterer, the fuel truck and the power cart back off the aeroplane and drive
+     * to the end of the terminal they came from. The cones are picked up and the
+     * baggage train goes in with them.
+     */
+    const going = this.driveOff(c, ['gpu', 'stairTruck', 'beltLoader', 'cateringTruck', 'fuelTruck']);
     for (const k of Object.keys(c.v)) {
-      if (k === 'tug') continue;
+      if (k === 'tug' || going.has(k)) continue;
       const v = c.v[k];
       const kind = k === 'cones' ? 'cone' : k === 'carts' ? 'cart' : k;
       if (Array.isArray(v)) v.forEach((i) => this.set(kind, i, HIDDEN));
@@ -1944,6 +1960,78 @@ export class Apron {
     this.moveBeacon(c.beacons.tractor, 0, -1e4, 0);
     this.moveBeacon(c.beacons.cater, 0, -1e4, 0);
     for (const b of this.bridges) if (b.visitor === 'spare') this.undock(b);
+  }
+
+  /**
+   * Send these of the spare crew's vehicles home: each backs 9 m off the
+   * aeroplane, then drives out to the service lane and along it to where the
+   * crew came from, and is put away there. Returns the kinds now driving.
+   */
+  driveOff(c, kinds, add = false) {
+    const going = new Set();
+    const home = c.home;
+    if (!home) return going;
+    const list = add && c.leaving ? c.leaving : [];
+    let n = 0;
+    for (const kind of kinds) {
+      const slot = c.v[kind];
+      if (slot == null || Array.isArray(slot)) continue;
+      let at = null;
+      if (kind === 'tug' && c.tugAt) at = c.tugAt;
+      else {
+        const mv = c.moves && c.moves.find((q) => q.kind === kind);
+        if (mv && mv.done && mv.pose) at = { x: mv.pose.x, z: mv.pose.z, yaw: mv.pose.yaw };
+        else if (mv && mv.pos && mv.d >= 0) at = { x: mv.pos.x, z: mv.pos.z, yaw: mv.pos.yaw };
+      }
+      if (!at) continue;
+      const fx = -Math.sin(at.yaw);
+      const fz = -Math.cos(at.yaw);
+      const back = { x: at.x - fx * 9, z: at.z - fz * 9 };
+      const lane = { x: back.x, z: home.laneZ };
+      list.push({
+        kind, slot, done: false, d: -n * 0.35, v: 0,
+        rev: new Path([{ x: at.x, z: at.z }, back], false),
+        go: new Path([back, lane, home.from], false),
+      });
+      going.add(kind);
+      n++;
+    }
+    c.leaving = list.length ? list : null;
+    return going;
+  }
+
+  stepLeaving(c, dt) {
+    const p = this._p || (this._p = { x: 0, z: 0, yaw: 0 });
+    let all = true;
+    for (const mv of c.leaving) {
+      if (mv.done) continue;
+      all = false;
+      if (mv.d < 0) {
+        mv.d += dt;
+        continue;
+      }
+      const backing = mv.d < mv.rev.length;
+      mv.v = this.easeSpeed(mv.v, backing ? 2.2 : CREW_SPEED, dt);
+      mv.d += dt * mv.v;
+      if (mv.d >= mv.rev.length + mv.go.length) {
+        mv.done = true;
+        this.set(mv.kind, mv.slot, HIDDEN);
+        if (c.beacons && c.beacons[mv.kind] != null) this.moveBeacon(c.beacons[mv.kind], 0, -1e4, 0);
+        continue;
+      }
+      if (backing) {
+        mv.rev.sample(mv.d, p);
+        p.yaw += Math.PI;
+      } else mv.go.sample(mv.d - mv.rev.length, p);
+      trs(p.x, ELEV, p.z, p.yaw, 1, 1, 1, _m);
+      this.set(mv.kind, mv.slot, _m);
+      mv.pos = mv.pos || { x: 0, z: 0, yaw: 0 };
+      mv.pos.x = p.x;
+      mv.pos.z = p.z;
+      mv.pos.yaw = p.yaw;
+      if (mv.kind === 'tug' && c.beacons) this.moveBeacon(c.beacons.tug, p.x, ELEV + 2.6, p.z);
+    }
+    if (all) c.leaving = null;
   }
 
   dockVisitor(stand, tg, who = 'spare') {
@@ -2048,6 +2136,7 @@ export class Apron {
       }
       if (c.train && c.state === 'working') this.stepTrain(c, dt);
       if (c.state === 'arriving') this.stepArrival(c, dt);
+      if (c.leaving) this.stepLeaving(c, dt);
     }
     // The follow-me van.
     const fm = this.followMe;
@@ -2108,6 +2197,9 @@ export class Apron {
       if (tr && tr.pos && c.state === 'working') {
         M.add('tractor', tr.pos.x, tr.pos.z, tr.pos.yaw, tr.v ?? tr.speed, tr.path, tr.d, 1);
         for (const q of tr.carts || []) M.add('cart', q.x, q.z, q.yaw, tr.v ?? tr.speed);
+      }
+      if (c.leaving) {
+        for (const mv of c.leaving) if (!mv.done && mv.d >= 0 && mv.pos) M.add(mv.kind, mv.pos.x, mv.pos.z, mv.pos.yaw, mv.v || 1, null, 0, 1);
       }
       if (c.state === 'arriving' && c.moves) {
         for (const mv of c.moves) if (!mv.done && mv.d >= 0 && mv.pos) M.add(mv.kind, mv.pos.x, mv.pos.z, mv.pos.yaw, mv.v ?? CREW_SPEED, mv.path, mv.d, 1);

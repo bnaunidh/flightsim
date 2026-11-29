@@ -1472,6 +1472,18 @@ registerExtension({
 });
 
 /** For the browser check and the console. */
+/** Ground Service (./ground-service.js): has this aeroplane a drag chute, and is it out of its pack? */
+export function chuteToRepack() {
+  return !!(S.prof && S.prof.dragChute) && S.drag.state !== 'stowed' && S.drag.state !== 'out';
+}
+/** The chute packed again: a used one gone from the runway, a new one in the tail. */
+export function repackChute() {
+  if (!(S.prof && S.prof.dragChute) || S.drag.state === 'out') return false;
+  if (S.drag.model) S.drag.model.dispose();
+  S.drag = { state: 'stowed', fill: 0, model: null, airT: 0, armed: false, hinted: false, via: '', t: 0 };
+  return true;
+}
+
 export const eject = {
   get phase() {
     return S.phase;

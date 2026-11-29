@@ -117,7 +117,7 @@ export function fold(s) {
 
 /** The words the search box looks through for one aircraft. */
 export function searchText(type, shelfLabel = '') {
-  return fold(`${type.name} ${type.id} ${type.class || ''} ${type.blurb || ''} ${shelfLabel} ${isNew(type.id) ? 'new' : ''}`);
+  return fold(`${type.name} ${type.id} ${type.class || ''} ${type.classLabel || ''} ${type.blurb || ''} ${shelfLabel} ${isNew(type.id) ? 'new' : ''}`);
 }
 
 /** Does this aircraft answer to `query`? Every typed word has to appear somewhere. */

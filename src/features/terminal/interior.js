@@ -25,12 +25,37 @@ import { Atlas, floorTexture, ceilingTexture, boardCanvas, drawBoard, passengerA
 import { buildRoom, outerBands } from './look.js';
 import { kerbPalms } from './dress.js';
 import { warmShadersAsync } from '../../render/shader-warm.js';
+import { Activities } from './activities.js';
 
 const CELL = 6;
 const STRIDE = 3.9;
 /** People by tier. */
-const PEOPLE = { low: 26, medium: 44, high: 70, ultra: 100 };
+/**
+ * People by tier. One instanced crowd (life/people.js), so a person costs a
+ * few hundred vertices and no draw call: the owner, "more people for sure".
+ */
+const PEOPLE = { low: 48, medium: 90, high: 140, ultra: 190 };
+/**
+ * How busy the building is, by the airport (owner, 2026-11-28: "when i say more
+ * people i mean it... depending if its a int airport"): a regional terminal is
+ * quiet, a hub is busy, an international airport (the one with a parallel
+ * runway, `extraRunways`) is packed — longer queues, fuller gates, more at the glass.
+ * `max` multiplies the tier's head count; `busy` (0..1) fills the places.
+ */
+export function busyness(lay) {
+  const intl = !!(lay && lay.extraRunways && lay.extraRunways.length);
+  if (intl) return { kind: 'international', max: 2.4, busy: 1 };
+  if (lay && lay.shape === 'hub') return { kind: 'hub', max: 1.6, busy: 0.7 };
+  return { kind: 'regional', max: 1, busy: 0.4 };
+}
 const BOARD_EVERY = 12;
+/**
+ * The building's light, multiplied into its unlit paint: warm and bright, as
+ * a terminal at midday is (the owner: "less sad"). Was a cool grey (0xdcdcdc,
+ * 0xcfcdc8, 0xe4e4e4) that read as an overcast afternoon. Steady: nothing here
+ * changes from frame to frame (Reduce flashing).
+ */
+const LIT = { fit: 0xfaf3e6, floor: 0xece3d4, ceil: 0xfdf8ee };
 
 const _m = new THREE.Matrix4();
 const _p = new THREE.Vector3();
@@ -121,6 +146,8 @@ export function flightRows(sim, P, nowMin) {
       flight: `${radioBrand(l)} ${n}`,
       to: to(g.number + i),
       gate: g.number,
+      // For the board's own picker (activities.js): which stand, so the flight can be boarded.
+      stand: g.stand,
       status: left < 10 ? 'Final call' : left < 22 ? 'Boarding' : 'On time',
     });
     i++;
@@ -234,15 +261,15 @@ export class Interior {
       if (m) this.group.add(m);
       return m;
     };
-    this.fit = add(out.fit, basic({ map: sheet, vertexColors: true, color: 0xdcdcdc }), 'inside:fittings');
+    this.fit = add(out.fit, basic({ map: sheet, vertexColors: true, color: LIT.fit }), 'inside:fittings');
     // It does not rain in here: drawn before the rain, so the rain's own update cannot undo it.
     this.fit.onBeforeRender = () => {
       const rain = this.indoors && this.sim.rain;
       if (rain && rain.material) rain.material.uniforms.uOpacity.value = 0;
     };
     yield;
-    add(out.floor, basic({ map: floorT, vertexColors: true, color: 0xcfcdc8 }), 'inside:floors');
-    add(out.ceil, basic({ map: ceilT, vertexColors: true, color: 0xe4e4e4 }), 'inside:ceilings');
+    add(out.floor, basic({ map: floorT, vertexColors: true, color: LIT.floor }), 'inside:floors');
+    add(out.ceil, basic({ map: ceilT, vertexColors: true, color: LIT.ceil }), 'inside:ceilings');
     const glass = add(out.glass, basic({ vertexColors: true, transparent: true, opacity: 0.1, depthWrite: false }), 'inside:glass');
     if (glass) glass.renderOrder = 2;
     yield;
@@ -266,6 +293,14 @@ export class Interior {
     }
     yield;
     this.buildPeople();
+    yield;
+    // Things to do in here (activities.js): sit down, watch the aeroplanes, a coffee, the boards.
+    try {
+      this.acts = new Activities(this, flightRows);
+    } catch (e) {
+      console.warn('[walk-in] nothing to do inside this time', e);
+      this.acts = null;
+    }
     yield;
     // Up to the GPU one a frame, and the programs linked off the main thread, before anybody looks.
     const r = this.sim.renderer;
@@ -499,9 +534,12 @@ export class Interior {
 
   buildPeople() {
     const P = this.P;
-    const max = PEOPLE[this.tier] || PEOPLE.high;
+    const B = (this.busy = busyness(this.lay));
+    const max = Math.round((PEOPLE[this.tier] || PEOPLE.high) * B.max);
+    const busy = B.busy;
     const rnd = makeRandom(4021);
     const list = [];
+    this.taken = new Set();
     const e = this.e;
     const add = (u, b, y, fu, fb, o = {}) => {
       if (list.length >= max) return null;
@@ -516,47 +554,78 @@ export class Interior {
       list.push(person);
       return person;
     };
-    // Queues and check-in staff first: they say what the hall is for.
+    // Queues and check-in staff first: they say what the hall is for. Two desks open on each island, a line at each.
     for (const isl of P.islands) {
-      const c = isl.u0 + (rnd() * 0.6 + 0.2) * (isl.u1 - isl.u0);
-      add(c, isl.b - 0.2, FLOOR, 0, 1, { outfit: 7, bag: false });
-      const q = 1 + Math.floor(rnd() * 3);
-      for (let i = 0; i < q; i++) add(c + (rnd() - 0.5) * 0.4, isl.b + 1.5 + i * 0.95, FLOOR, 0, -1);
+      for (const f of [0.28, 0.72]) {
+        const c = isl.u0 + (f + (rnd() - 0.5) * 0.12) * (isl.u1 - isl.u0);
+        add(c, isl.b - 0.2, FLOOR, 0, 1, { outfit: 7, bag: false });
+        const q = 1 + Math.floor(rnd() * 3) + Math.round(busy * 6);
+        for (let i = 0; i < q; i++) add(c + (rnd() - 0.5) * 0.5, isl.b + 1.5 + i * 0.9, FLOOR, 0, -1, { bag: rnd() < 0.8 });
+      }
     }
+    // Security: a line at every lane, an officer at each scanner, one more past the frames.
     for (const l of P.sec.lanes) {
-      if (l.id % 2) add(l.u + 2, P.B + 0.5, FLOOR, 0, -1);
+      const q = 1 + Math.floor(rnd() * 3) + Math.round(busy * 6);
+      for (let i = 0; i < q; i++) add(l.u + 2 + (rnd() - 0.5) * 0.3, P.B + 0.6 + i * 0.85, FLOOR, 0, -1, { bag: rnd() < 0.7 });
+      add(l.u - 1.05, P.B - 1.2, FLOOR, 1, 0, { outfit: 7, bag: false });
       if (l.id === 2) add(l.u + 2, P.B - 3.8, FLOOR, 0, 1, { outfit: 7, bag: false });
+    }
+    // The shops: somebody behind every counter; a queue at the coffee; people at the tables and the shelves.
+    for (const s of P.shops) {
+      const mu = (s.u0 + s.u1) / 2;
+      const fitted = s.u1 - s.u0 - 3;
+      if (s.kind === 'coffee' || s.kind === 'burger' || s.kind === 'pizza') {
+        add(mu + (rnd() - 0.5) * 2, s.b1 - 1.6, UP + FLOOR, 0, -1, { outfit: 7, bag: false });
+        const q = (s.kind === 'coffee' ? 2 + Math.floor(rnd() * 3) : Math.floor(rnd() * 3)) + Math.round(busy * 3);
+        for (let i = 0; i < q; i++) add(mu + (rnd() - 0.5) * 0.6, s.b1 - 3.8 - i * 0.85, UP + FLOOR, 0, 1, { bag: rnd() < 0.5 });
+        for (const k of [-1, 1]) {
+          if (rnd() < 0.45 - busy * 0.4) continue;
+          const tu = mu + k * fitted * 0.28;
+          add(tu - 0.85, s.b0 + 1.9, UP + FLOOR, 1, 0, { bag: false });
+          if (rnd() < 0.6) add(tu + 0.85, s.b0 + 1.9, UP + FLOOR, -1, 0, { bag: false });
+        }
+      } else {
+        add(mu + (rnd() - 0.5) * fitted * 0.6, s.b0 + 1.2, UP + FLOOR, rnd() - 0.5, 1, { bag: rnd() < 0.6 });
+        if (rnd() < 0.7) add(mu + (rnd() - 0.5) * fitted * 0.6, s.b1 - 1.5, UP + FLOOR, 0, -1, { outfit: 7, bag: false });
+      }
+    }
+    // At the glass between the gates: somebody watching the aeroplanes.
+    for (let i = 0; i < P.gates.length - 1; i++) {
+      if (rnd() < 0.55 - busy * 0.5) continue;
+      const u = (P.gates[i].u + P.gates[i + 1].u) / 2 + (rnd() - 0.5) * 3;
+      add(u, 0.95, UP + FLOOR, 0, -1, { bag: rnd() < 0.5 });
+      if (rnd() < 0.3 + busy * 0.5) add(u + 0.7, 1.0, UP + FLOOR, 0, -1, { bag: false });
     }
     // The lounge: somebody at the desk, a few in the armchairs.
     const L = P.lounge;
     add(L.desk.u + 0.6, L.desk.b + 0.95, UP + FLOOR, 0, -1, { outfit: 7, bag: false });
     let guests = 0;
-    for (const q of L.sets) {
-      if (guests >= 6) break;
-      if (rnd() > 0.4) continue;
-      add(q.u + (rnd() < 0.5 ? -0.8 : 0.8), q.b + 0.02, UP + FLOOR, 0, 1, { sit: true, bag: false });
+    L.sets.forEach((q, k) => {
+      if (guests >= 4 + Math.round(busy * 8) || rnd() > 0.3 + busy * 0.4) return;
+      const s = rnd() < 0.5 ? -1 : 1;
+      if (add(q.u + s * 0.8, q.b + 0.02, UP + FLOOR, 0, 1, { sit: true, bag: false })) this.taken.add(`L${k}:${s}`);
       guests++;
-    }
+    });
     // A few on the move, downstairs and up.
-    const movers = Math.round(max * 0.3);
+    const movers = Math.round(max * 0.28);
     for (let i = 0; i < movers; i++) {
       const r = P.routes[i % P.routes.length];
       const t = rnd();
       const a = r.pts[0];
       const c = r.pts[1];
-      const p = add(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, r.y, 1, 0, { route: r, t, dir: rnd() < 0.5 ? 1 : -1, v: 1.05 + rnd() * 0.45, moving: true, outfit: i % 9 === 8 ? 6 : 5 });
+      const p = add(a[0] + (c[0] - a[0]) * t, a[1] + (c[1] - a[1]) * t, r.y, 1, 0, { route: r, t, dir: rnd() < 0.5 ? 1 : -1, v: 1.05 + rnd() * 0.45, moving: true, outfit: i % 9 === 8 ? 6 : 5, bag: rnd() < 0.75 });
       if (p) p.len = Math.hypot(c[0] - a[0], c[1] - a[1]);
     }
-    // And the gates fill up.
-    for (const q of P.seatBlocks) {
+    // And the gates fill up. Which seats are taken is kept, for a walker who wants one (activities.js).
+    P.seatBlocks.forEach((q, k) => {
       const n = Math.round((q.u1 - q.u0) / 0.62);
       const w = (q.u1 - q.u0) / n;
       for (let i = 0; i < n; i++) {
-        if (rnd() > 0.34) continue;
+        if (rnd() > 0.25 + busy * 0.5) continue;
         const s = rnd() < 0.5 ? -1 : 1;
-        add(q.u0 + (i + 0.5) * w, q.b + s * 0.42, UP + FLOOR, 0, s, { sit: true, bag: false });
+        if (add(q.u0 + (i + 0.5) * w, q.b + s * 0.42, UP + FLOOR, 0, s, { sit: true, bag: false })) this.taken.add(`${k}:${i}:${s}`);
       }
-    }
+    });
     this.people = list;
     this.crowd = new Crowd(Math.max(1, list.length), { simple: this.low, rnd, indoor: true });
     this.crowd.mesh.frustumCulled = false;
@@ -607,6 +676,7 @@ export class Interior {
   /** Into the world: see the note at the top. */
   show() {
     if (this.open || !this.ready) return false;
+    if (this.acts) this.acts.on();
     const ap = this.sim.apron;
     this.saved = [];
     for (const [mesh, ranges] of this.parts()) {
@@ -640,6 +710,7 @@ export class Interior {
   /** Out of the world: everything as it was. */
   hide() {
     if (!this.open) return;
+    if (this.acts) this.acts.off();
     this.open = false;
     this.group.visible = false;
     setFloorHook(null);
@@ -717,6 +788,7 @@ export class Interior {
     }
     if (moved) this.gateMesh.instanceMatrix.needsUpdate = true;
     this.stepPeople(dt, cam);
+    if (this.acts) this.acts.update(dt, walker);
     this.boardT -= dt;
     if (this.boardT <= 0) {
       this.boardT = BOARD_EVERY;
@@ -728,6 +800,8 @@ export class Interior {
 
   dispose() {
     this.hide();
+    if (this.acts) this.acts.dispose();
+    this.acts = null;
     if (this.crowd) this.crowd.dispose();
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();

@@ -58,8 +58,9 @@ export function pillsFor(s = {}) {
       id: 'parking',
       level: s.engineOn ? 'warn' : 'info',
       icon: 'brake',
-      text: 'Parking brake on',
-      how: touch ? 'tap to release' : `${k.power || 'Shift'} (power) releases it`,
+      // Set on its switch it is the steady PARK BRAKE lamp: power does not release it (physics.js parkSet).
+      text: s.parkSet ? 'PARK BRAKE' : 'Parking brake on',
+      how: touch ? 'tap to release' : s.parkSet ? `${k.park || '2'} releases it` : `${k.power || 'Shift'} (power) releases it`,
       action: 'releaseBrake',
     });
   }

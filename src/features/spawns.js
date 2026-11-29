@@ -355,7 +355,8 @@ function place(sim, r, opts) {
     try {
       atc.cool = 0;
       const where = r.atc || 'on the apron';
-      atc.say(`${atc.callsign}, ${atc.field} Ground, you are ${where}. Call when you are ready to taxi.`, 'ground');
+      // A helicopter on a pad lifts; it does not taxi.
+      atc.say(`${atc.callsign}, ${atc.field} Ground, you are ${where}. Call when you are ready to ${SPEC.rotor ? 'lift' : 'taxi'}.`, 'ground');
       // Not the runway start's "Taxi and hold" on top of it.
       if (atc.said) atc.said.start = true;
     } catch (e) {
