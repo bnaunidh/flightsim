@@ -329,7 +329,7 @@ function populateGround(sim, counts) {
     A.cars = null;
   }
   const tier = tierOf(sim);
-  const layer = new CarLayer(A.group, W.net, { shadows: shadowsFor(sim), variety: tier !== 'low', ground: heightAt, better: tier !== 'low', rich: tier === 'high' || tier === 'ultra' });
+  const layer = new CarLayer(A.group, W.net, { shadows: shadowsFor(sim), variety: tier !== 'low', ground: heightAt, better: tier !== 'low', rich: tier === 'high' || tier === 'ultra', jams: tier !== 'low' });
   for (const g of counts.ground) {
     if (!g.count) continue;
     if (g.on && typeof g.on === 'object' && g.on.park) {
@@ -652,6 +652,8 @@ export function ambientState() {
     routes: A.world ? A.world.routes.filter((r) => r.arrays).length : 0,
     cars: A.cars ? A.cars.cars.length : 0,
     carsDrawn: A.cars ? A.cars.stats.drawn : 0,
+    brakes: A.cars ? A.cars.stats.brakes || 0 : 0,
+    jams: A.cars && A.cars.jams ? { now: A.cars.jams.list.map((j) => ({ hw: j.hw, v: j.v, left: Math.round(j.left), fed: j.fed, lanes: j.lanes.length, queued: A.cars.cars.filter((c) => j.lanes.includes(c.lane) && !c.parked && c.speed < 6 && c.s < j.s1 && c.s > j.s0 - 1500).length })), started: A.cars.jams.started, cleared: A.cars.jams.cleared } : null,
     boats: A.boats ? A.boats.boats.length : 0,
     flyers: A.flyers.filter((f) => !f.gone).map((f) => ({ id: f.id, role: f.role, kind: f instanceof HeliFlyer ? 'heli' : 'plane', x: Math.round(f.pos.x), y: Math.round(f.pos.y), z: Math.round(f.pos.z), minClear: Math.round(f.minClear), evades: f.stats.evades, knocked: !!f.knocked })),
     pendingAir: A.pendingAir.length,
@@ -850,7 +852,11 @@ registerExtension({
     }
     // Not driving: the cars still stop for your aeroplane on the ground, and for you on foot.
     if (!carPlayer && A.cars) carPlayer = groundPlayer(sim);
-    if (A.cars) A.cars.update(dt, cam, A.night, carPlayer);
+    if (A.cars) {
+      // The game clock, for the rush hours (ambient/jams.js).
+      if (w && Number.isFinite(w.hour)) A.cars.hour = w.hour;
+      A.cars.update(dt, cam, A.night, carPlayer);
+    }
     if (A.boats) A.boats.update(dt, cam, boatPlayer, w && w.cond ? w.cond.turb || 0 : 0);
     // A disaster (features/atc-disasters.js sim.atcDisaster): the flyers leave its circle and nobody new comes into the sky.
     const dis = sim.atcDisaster;
@@ -916,6 +922,14 @@ registerExtension({
   },
 
   devActions: [
+    {
+      label: 'Traffic: start a jam near here',
+      hint: 'Puts a bottleneck on a highway or town road 350 m to 1.1 km away; the queue forms behind it and clears when it lifts (2.5 minutes)',
+      run(sim) {
+        const cam = sim.camera && sim.camera.position;
+        if (A.cars && A.cars.jams && cam) A.cars.jams.force(cam, { v: 2.5, last: 150 });
+      },
+    },
     {
       label: 'Ambient: thin it out here',
       hint: 'Clears the ambient cars and boats within 600 m, and keeps the flyers off',

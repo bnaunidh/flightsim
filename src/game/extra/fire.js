@@ -500,7 +500,7 @@ const DEFS = [
     steps: [
       withMachineText(
         fillStep({
-          atc: { text: 'Tempest one, Kestrel Fire. Grass fire south of town, wind one nine zero at eighteen. It is heading for the houses. Scoop and drop, fast as you can.', voice: 'tower' },
+          atc: { text: 'Tempest one, Kestrel Fire. Grass fire south of town, wind one nine zero at one eight. It is heading for the houses. Scoop and drop, fast as you can.', voice: 'tower' },
         })
       ),
       dropStep({ text: 'Tank full. Hit the FRONT of the fire — the part nearest the town. X to drop when the ring goes green.' }),

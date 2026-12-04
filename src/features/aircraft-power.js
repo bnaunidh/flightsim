@@ -96,6 +96,13 @@ export function powerOf(sim) {
  * ------------------------------------------------------------------ */
 
 /** Quick Start: every switch made and every engine running, as the I key has always done. */
+const COUNT_WORDS = ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve'];
+/** "both engines", "all four engines" — the count in words, never "all 2 engines". */
+export function allEngines(n) {
+  if (n === 2) return 'both engines';
+  return `all ${COUNT_WORDS[n] || n} engines`;
+}
+
 export function quickStart(sim) {
   const ac = sim && sim.aircraft;
   const p = powerOf(sim);
@@ -113,7 +120,7 @@ export function quickStart(sim) {
       return false;
     }
   }
-  notify(sim, p.n > 1 ? `Quick start — all ${p.n} engines coming up` : 'Quick start — engine coming up', 'good', 2);
+  notify(sim, p.n > 1 ? `Quick start — ${allEngines(p.n)} coming up` : 'Quick start — engine coming up', 'good', 2);
   return true;
 }
 
@@ -360,6 +367,41 @@ export function togglePanel(sim) {
   return openPanel(sim);
 }
 
+/**
+ * Each engine's trouble, left to right: 'FIRE', 'FAILED', 'NO FUEL', or null (the owner: "if a engine is broken
+ * btw it should say broken or smth" — a failed engine read OFF, or 0%, like one that was only switched off).
+ * Fire from the warnings (sim.warnings.fireSide); FAILED from a lost engine (damage, the break-up, a story's
+ * scripted loss such as Chapter 6's), the failure trigger, or an engine that stopped by failure; NO FUEL from an
+ * empty tank or an engine that stopped for fuel.
+ */
+export function engineConditions(sim) {
+  const ac = sim && sim.aircraft;
+  const p = ac ? powerOf(sim) : null;
+  const n = Math.max(1, (p && p.n) || 1);
+  const out = new Array(n).fill(null);
+  if (!ac || ac.crashed) return out;
+  const W = sim.warnings || null;
+  const at = (x) => (n === 1 ? 0 : (+x || 0) < 0 ? 0 : n - 1);
+  const hurt = ac.hurt && Array.isArray(ac.hurt.engines) && ac.hurt.engines.length === n ? ac.hurt.engines : null;
+  if (hurt) hurt.forEach((e, i) => { if (e && e.d >= 1) out[i] = 'FAILED'; });
+  else if (ac.lost && Array.isArray(ac.lost.engines)) for (const l of ac.lost.engines) out[at(l && l.x)] = 'FAILED';
+  const stop = W ? W.engineStop : null;
+  const off = !ac.engineOn && !(ac.starting > 0);
+  if (off && ((ac.failures && ac.failures.engine) || stop === 'failure')) out.fill('FAILED');
+  const dry = typeof ac.fuelFraction === 'function' && ac.fuelFraction() <= 0.0005;
+  if ((off && stop === 'fuel') || dry) for (let i = 0; i < n; i++) out[i] = out[i] || 'NO FUEL';
+  const side = W ? W.fireSide : 0;
+  if (side) out[n === 1 ? 0 : side < 0 ? 0 : n - 1] = 'FIRE';
+  return out;
+}
+
+/** One word for the whole aeroplane when no engine is giving power ('FIRE' first), else null: the Power readouts. */
+export function powerWord(sim) {
+  const c = engineConditions(sim);
+  if (!c.every(Boolean)) return null;
+  return c.includes('FIRE') ? 'FIRE' : c.includes('FAILED') ? 'FAILED' : 'NO FUEL';
+}
+
 /** What the panel reads. */
 function view(sim) {
   const ac = sim.aircraft;
@@ -368,7 +410,7 @@ function view(sim) {
     p, ac, kind: p ? p.kind : 'piston', n: p ? p.n : 1, bus: PW.bus(p), next: p ? PW.nextStep(p, ctxOf(ac)) : null,
     realistic: P.realistic, trim: P.trim, tac: P.tac, rudderTrim: ac ? ac.rudderTrim || 0 : 0,
     parkingBrake: !!(ac && ac.parkingBrake), parkSet: !!(ac && ac.parkSet),
-    running: !!(ac && ac.engineOn), touch: !!(P.ui && P.ui.touch),
+    running: !!(ac && ac.engineOn), touch: !!(P.ui && P.ui.touch), cond: engineConditions(sim),
   };
 }
 
@@ -408,13 +450,16 @@ function syncTouch(sim) {
   const ui = P.ui;
   if (!ui || !ui.sheetBtns || !sim.touch || sim.touch.openSheet !== 'systems') return;
   const p = powerOf(sim);
+  const cond = engineConditions(sim);
   ui.sheetBtns.eng.forEach((b, i) => {
     const e = p && p.eng[i];
     if (!e) return;
     const name = p.n > 1 ? `ENG ${i + 1}` : 'ENGINE';
-    const t = e.st === 'run' ? `${name}: RUN` : e.st === 'start' ? `${name}: START ${Math.round(e.n * 100)}%` : `${name}: OFF`;
+    const bad = cond[i];
+    const t = bad ? `${name}: ${bad}` : e.st === 'run' ? `${name}: RUN` : e.st === 'start' ? `${name}: START ${Math.round(e.n * 100)}%` : `${name}: OFF`;
     if (b.textContent !== t) b.textContent = t;
-    b.classList.toggle('is-on', e.st === 'run');
+    b.classList.toggle('is-on', e.st === 'run' && !bad);
+    b.classList.toggle('is-failed', !!bad);
   });
 }
 
@@ -507,6 +552,10 @@ registerExtension({
     radioButton(sim);
     if (!sim.aircraft || sim.mode === 'drive') return;
     step(sim, dt);
+    // The Power readouts (the HUD's strip, the touch throttle) say FAILED / FIRE / NO FUEL with no engine giving power.
+    const word = powerWord(sim);
+    if (sim.hud && sim.hud.setEngineWord) sim.hud.setEngineWord(word);
+    if (sim.touch && sim.touch.setEngineWord) sim.touch.setEngineWord(word);
     if (P.ui) {
       // A touch layer is the iPad's (main.js builds it on a touch screen): its sheets, not the dock button.
       const t = !!sim.touch;

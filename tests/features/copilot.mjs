@@ -5,8 +5,8 @@
  *
  *   1. THE WAY IN. hook.js registers the key (copilotControl) and nothing
  *      else; it fetches ./index.js only when the seat is chosen; the door
- *      menu, the walk-up and the SYSTEMS panel go through it; Passenger stays
- *      greyed. main.js's static graph reaches none of it (first load).
+ *      menu, the walk-up and the SYSTEMS panel go through it; Passenger is
+ *      the passenger lane's (features/passenger). main.js's static graph reaches none of it (first load).
  *   2. WHO HAS A RIGHT SEAT. The airliners and airlifters (C-17, B-52) do;
  *      the trainer, the fighters, the helicopters say "single pilot".
  *   3. THE CAPTAIN'S WORDS. Every line fills its slots and never comes twice
@@ -48,8 +48,8 @@ ok('hook.js fetches the co-pilot only by import() — no static import of it', /
 ok('features/index.js brings in only the hook', /import '\.\/copilot\/hook\.js'/.test(src('src/features/index.js')) && !/copilot\/index\.js/.test(src('src/features/index.js')));
 const board = src('src/features/jetway/board.js');
 ok('the door menu offers Fly as co-pilot through the hook, greyed with the reason when it cannot', /data-seat="copilot"\$\{no \? ' disabled' : ''\}/.test(board) && /flyAsCopilot\(sim, \{ from: 'door' \}\)/.test(board));
-ok('Passenger stays greyed "coming soon" (the next lane)', /data-seat="passenger" disabled>Passenger<small>coming soon/.test(board));
-ok('a walk-up to a parked airliner offers it (rides.js, E)', /id: 'rides:copilot'/.test(src('src/features/rides.js')) && /flyAsCopilot\(s, \{ from: 'ride'/.test(src('src/features/rides.js')));
+ok('Passenger is no longer "coming soon": the passenger lane has it (features/passenger)', !/coming soon/.test(board) && /data-seat="passenger"/.test(board));
+ok('a walk-up to a parked airliner offers it (rides.js, E: the seat menu)', /id: 'rides:copilot'/.test(src('src/features/rides.js')) && /flyAsCopilot\(sim, \{ from: 'ride'/.test(src('src/features/rides.js')));
 ok('the SYSTEMS panel has FLY AS CO-PILOT', /act: 'sysCopilot'/.test(src('src/features/systems-panel.js')));
 const sw = src('sw.js');
 const files = ['hook', 'index', 'captain', 'lines', 'ui'];

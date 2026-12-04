@@ -82,6 +82,7 @@ registerActions({
 import { aircraftLookahead, shoalConflict } from '../ui/minimap.js';
 import { platformAt } from '../world/terrain.js';
 import * as R from './warnings-rules.js';
+import { profileFor, mmoFor } from './aural/profiles.js';
 import { FLASH } from '../render/flash-safety.js';
 
 const FT = 3.28084;
@@ -115,6 +116,8 @@ const W = {
   apOffPending: false,
   airborneWas: false,
   inhibitWas: false,
+  scene: false,
+  sceneT: 0,
   sawPause: false,
   lastMs: 0,
   // hold: the caller puts it out (putOutFire), not the handle or the clock; side: -1 the left engine of a pair, +1 the right.
@@ -149,11 +152,14 @@ function kindOf(sim) {
  * says (the new aircraft do — see the brief's contract) and from the old
  * `class` label otherwise.
  */
-const typeInfo = { id: null, category: 'light', needsFlaps: false, stallLandingKt: 50, engineParts: ['nose'] };
+const typeInfo = { id: null, category: 'light', needsFlaps: false, stallLandingKt: 50, engineParts: ['nose'], profile: 'light', mmo: 0 };
 function info() {
   const t = TYPE;
   if (!t || typeInfo.id === t.id) return typeInfo;
   typeInfo.id = t.id;
+  // What its cockpit sounds like (aural/profiles.js): airbus, boeing, light, fighter, heli.
+  typeInfo.profile = profileFor(t);
+  typeInfo.mmo = mmoFor(t);
   const cls = String(t.class || '').toLowerCase();
   const pw = (t.shape && t.shape.power) || {};
   typeInfo.category =
@@ -203,11 +209,41 @@ function info() {
 /* The reading                                                          */
 /* ------------------------------------------------------------------ */
 
+/**
+ * A replay on screen (a crash's, or a flight recording: both put a class on
+ * the page) or a story cutscene with its letterbox up: the warning computer
+ * keeps its lamps right underneath, but says nothing. A recording replays
+ * the PICTURE; "PULL UP" over the replay of a crash that has already
+ * happened is the scene being broken, and so is SINK RATE across the
+ * letterboxed shot of the bridge. Looked at four times a second.
+ */
+function quietScene(sim, dt) {
+  W.sceneT -= dt;
+  if (W.sceneT > 0) return W.scene;
+  W.sceneT = 0.25;
+  let q = false;
+  try {
+    const cl = typeof document !== 'undefined' && document.documentElement && document.documentElement.classList;
+    if (cl && (cl.contains('is-replaying') || cl.contains('is-flight-replay'))) q = true;
+    const st = sim.story;
+    if (!q && st && st.cinema) {
+      const c = st.cinema;
+      q = !!(c.cutscene || c.bars);
+    }
+  } catch (e) {
+    q = false;
+  }
+  W.scene = q;
+  return q;
+}
+
 function reading(sim, dt, kind) {
   const r = W.r;
   const E = W.E;
   r.kind = kind;
-  r.inhibit = !!(sim.bracing || sim.chute);
+  r.inhibit = !!(sim.bracing || sim.chute) || quietScene(sim, dt);
+  // Settings → Sound: "Cockpit callouts" (the heights, MINIMUMS, RETARD). On unless switched off.
+  r.callouts = !(sim.settings && sim.settings.cockpitCallouts === false);
   r.wheelsUpMeant = !!(sim.runner && sim.runner.status === 'running' && sim.runner.def && sim.runner.def.allowDitch);
   /*
    * A lightning strike takes the panel out (main.js, instrumentBlackout), and
@@ -234,6 +270,10 @@ function reading(sim, dt, kind) {
     const ti = info();
     const heli = kind === 'heli';
     r.category = ti.category;
+    r.profile = ti.profile;
+    r.mmo = ti.mmo;
+    r.mach = Number.isFinite(ac.mach) ? ac.mach : 0;
+    r.rotorNr = heli && Number.isFinite(ac.rotorNr) ? ac.rotorNr : 1;
     r.needsFlaps = ti.needsFlaps;
     r.stallLandingKt = ti.stallLandingKt;
     r.airborne = !ac.onGround;
@@ -336,6 +376,7 @@ function reading(sim, dt, kind) {
     W.apWas = engaged;
   } else if (kind === 'boat') {
     const v = sim.vehicle;
+    r.profile = 'boat';
     r.airborne = false;
     r.crashed = !!v.crashed;
     r.aground = !!v.aground;
@@ -502,13 +543,24 @@ function logPlay(entry) {
   if (W.log.length > 60) W.log.shift();
 }
 
+/** The first-load synth for a sound only aural.js has (a voice, a type's horn). */
+const FALLBACK = { rotorLow: 'masterWarning', altitude: 'gpwsCaution' };
+
 function playDecided(sim, E) {
   if (!E.play) return;
   const a = sim.audio;
   logPlay({ n: 0, t: +E.t.toFixed(2), sound: E.play.sound, id: E.play.id, arg: E.play.arg ?? null });
-  if (a && a.available && a.alerts) {
-    const fn = a.alerts[E.play.sound];
-    if (typeof fn === 'function') fn.call(a.alerts, E.play.arg);
+  /*
+   * The cockpit's own sounds first (aural.js: this aircraft's chimes, horns
+   * and, when the clips exist, the callout voice). It answers false when it
+   * has nothing loaded for this one, and the first-load synth plays it as
+   * it always has.
+   */
+  const aural = sim.aural;
+  const voiced = !!(aural && aural.play && aural.play(E.play, W.r));
+  if (!voiced && a && a.available && a.alerts) {
+    const fn = a.alerts[E.play.sound] || a.alerts[FALLBACK[E.play.sound]];
+    if (typeof fn === 'function') fn.call(a.alerts, E.play.sound in FALLBACK ? undefined : E.play.arg);
   }
   if (E.say && speechOn(sim) && E.t - W.sayT > 0.9) {
     W.sayT = E.t;
@@ -1498,6 +1550,14 @@ registerExtension({
       get terrainAheadS() {
         return W.terrainS;
       },
+      /** Why the engine last stopped ('fuel' | 'failure' | 'shutdown' | null while it runs): the systems panel's words. */
+      get engineStop() {
+        return W.engineStop;
+      },
+      /** The burning engine's side (-1 left, 1 right), or 0 with no fire. */
+      get fireSide() {
+        return W.fire.on ? (W.fire.side > 0 ? 1 : -1) : 0;
+      },
       get shoalAheadS() {
         return W.shoalS;
       },
@@ -1516,6 +1576,14 @@ registerExtension({
         return W.logN;
       },
       engine: W.E,
+      /** Is the aural channel quiet right now (a brace, a replay, a cutscene, the panel dark)? aural.js asks. */
+      get quiet() {
+        return !!(W.r.inhibit || W.r.blackout);
+      },
+      /** The cockpit profile of what is being flown (aural/profiles.js). */
+      get profile() {
+        return W.kind === 'plane' || W.kind === 'heli' ? info().profile : null;
+      },
       reset: () => resetAll(sim),
     };
   },

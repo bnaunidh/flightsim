@@ -39,7 +39,7 @@ const FT = 3.28084;
 const field = { name: 'Kestrel', x: -350, z: 0, elev: 0, crs: 90, rw: 'zero nine' };
 function snap(o = {}) {
   return {
-    t: 0, cs: 'Island 123', field, wind: 'wind 0 9 0 at 5', onGround: false, onRunway: false, nearRunway: false, lined: false,
+    t: 0, cs: 'Island 123', field, wind: 'wind zero nine zero at five', onGround: false, onRunway: false, nearRunway: false, lined: false,
     gs: 60, airborneTime: 100, x: -20000, z: 0, altFt: 3000, aglFt: 3000, hdg: 90, kts: 150, vsFpm: 0, cls: 'jet',
     zone: { name: 'KESTREL APPROACH', freq: '119.20' }, dest: null, runwayBusy: false, crashed: false, traffic: [], ...o,
   };
@@ -248,7 +248,7 @@ function run(ctl, secs, mk) {
   ok('ILS: flying the instructions draws no reminders', reminders === 0, `${reminders} reminders`);
   const fr = C.frameOf(mk());
   ok('ILS: established on the centreline, on the approach side, lined up', Math.abs(fr.cross) < 350 && fr.along > 3000 && Math.abs(C.angDiff(p.hdg, 90)) < 30, `along ${Math.round(fr.along)} cross ${Math.round(fr.cross)} hdg ${Math.round(p.hdg)}`);
-  ctl.heard('Island 123, cleared to land runway zero nine, wind 0 9 0 at 5.', mk());
+  ctl.heard('Island 123, cleared to land runway zero nine, wind zero nine zero at five.', mk());
   ctl.readback(mk());
   run(ctl, 6, snap({ onGround: true, gs: 0, altFt: 0, aglFt: 0, x: 0 }));
   const sc = ctl.score();

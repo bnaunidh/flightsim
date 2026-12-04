@@ -396,6 +396,70 @@ export function arrivalGeometry(field, perf, dir, side, layer) {
   return { rw, dir, side, A, TD, dF, faf, gate, dw, yGate, yFaf, yGround, R, tan, steep: gs.steep };
 }
 
+/**
+ * The parallel runway (field.par: an international field's 09R/27L) as a field of its own for the
+ * planner: the same field with the parallel's centreline and ends, its exits the lines straight across
+ * to the apron (field.js parallelOf), and its "holding point" the one short of the MAIN runway on the B
+ * link — so an approach planned on it lands, rolls out, turns off and stops short of the main runway,
+ * off both, to be cleared across (traffic.js 'cross'). Kept on the field (its glide paths are its own).
+ */
+export function parallelField(field) {
+  const P = field && field.par;
+  if (!P) return null;
+  if (field._parField && field._parField.par === P) return field._parField;
+  const pf = {
+    ...field,
+    cz: P.cz,
+    west: P.west,
+    east: P.east,
+    length: P.length,
+    halfWidth: P.halfWidth,
+    connectors: P.crossX.slice(),
+    holdZ: P.holdZ,
+    // (Nothing of the crosswind runway is on these lines: field.js kept them clear of it.)
+    r2: null,
+    _glide: {},
+    _parField: null,
+    isParallel: true,
+    par: P,
+    main: field,
+  };
+  field._parField = pf;
+  return pf;
+}
+
+/**
+ * An arrival on to the PARALLEL from where it is, at the main runway's gate (it holds there like
+ * everybody else): its own geometry for the parallel, flown from that gate, so nothing jumps — the
+ * curve on to the final takes in the 240 m step across. Null if the parallel will not take it.
+ */
+export function parallelGeometry(field, perf, dir, side, layer, gate) {
+  const pf = parallelField(field);
+  if (!pf) return null;
+  const geo = arrivalGeometry(pf, perf, dir, side, layer);
+  // Wants the parallel's whole roll-out and more: else it lands on the main runway as it always did.
+  if (pf.length < perf.rollout + 900) return null;
+  if (gate) geo.gate = { ...gate };
+  geo.par = true;
+  geo.field = pf;
+  if (Array.isArray(pf.par.idents)) geo.rw = { ...geo.rw, name: dir > 0 ? pf.par.idents[0] : pf.par.idents[1] };
+  return geo;
+}
+
+/**
+ * The way across the main runway from the parallel's holding point at exit x: straight over it, up the
+ * A connector to its holding point on the apron side. One leg, driven without stopping once cleared.
+ */
+export function crossMainPath(field, perf, x) {
+  const P = field.par;
+  const d = new Draft(x, P.holdZ);
+  d.line(x, field.holdZ, 6);
+  const p = d.finish();
+  groundify(p);
+  p.setSpeeds(() => Math.max(perf.taxi, 7), { v0: 0, vEnd: perf.taxi * 0.6, accel: 0.9, decel: 0.9, latAccel: 1.5 });
+  return leg('cross', p, { phase: 'crossing the runway', needs: 'crossing', exit: x });
+}
+
 /** Flown distance from the gate to the start of the final straight. */
 function baseToFinal(perf, side) {
   return side ? perf.baseLeg + (Math.PI / 2) * perf.rApp : perf.baseLeg + perf.rApp;
@@ -1176,6 +1240,23 @@ function clearanceWhy(p, worst) {
 export function airClearance(p, field, minClear, fromS = 0, toS = Infinity) {
   const worst = clearanceMargin(p, field, minClear, fromS, toS);
   return worst >= 0 ? null : clearanceWhy(p, worst);
+}
+
+/**
+ * Inbound to the gate from `back` metres further out along the way it faces there, level at gate
+ * height: an arrival that must first come in from out of sight (traffic.js NO_POP_M). Ends at the
+ * gate, where it is cleared or holds like anyone else.
+ */
+export function planInbound(field, perf, geo, back) {
+  const g = geo.gate;
+  const x0 = g.x - Math.sin(g.hdg) * back;
+  const z0 = g.z + Math.cos(g.hdg) * back;
+  const d = new Draft(x0, z0);
+  d.line(g.x, g.z, 40);
+  const p = d.finish();
+  for (let i = 0; i < p.n; i++) p.y[i] = geo.yGate;
+  p.setSpeeds(() => perf.vGate, { v0: perf.vGate, vEnd: perf.vGate, accel: 0.5, decel: 0.5 });
+  return leg('route', p, { phase: 'flying in' });
 }
 
 /** A 360 at the gate, turning away from the runway. */

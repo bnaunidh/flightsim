@@ -9,11 +9,12 @@
  */
 
 import { RUNWAY, runwayName, spokenRunway } from '../world/airport.js';
-import { isOnAnyRunway, isOnRunway, MAP } from '../world/terrain.js';
+import { isOnAnyRunway, MAP, runwayLanes } from '../world/terrain.js';
 import { UNITS } from '../aircraft/physics.js';
 import { setRadioField } from '../audio/atc.js';
 import { navField, thresholdOf, runwayWords, onFieldRunway } from '../world/navfield.js';
 import { keyNames, isKey } from '../flight/input.js';
+import { radioWind } from '../world/wx.js';
 
 /** "Report your intentions" has been followed by how, this session. (resetAtcHowSaid: a test's.) */
 let howSaid = false;
@@ -24,15 +25,20 @@ export function resetAtcHowSaid() {
 const ft = (m) => m * UNITS.FT;
 
 function windCall(weather) {
-  const dir = String(Math.round(weather.windDirDeg / 10) * 10).padStart(3, '0');
-  const digits = dir.split('').join(' ');
-  const kts = Math.round(weather.windSpeedKts);
   // The rolled sky (world/wx.js) has gusts and, some days, poor visibility: the tower says both.
   if (weather.isRandom && weather.describe) {
     const d = weather.describe();
     return `${d.windRadio}${d.vis ? `, ${d.vis}` : ''}`;
   }
-  return `wind ${digits} at ${kts}`;
+  // "wind zero nine zero at five", "wind calm" under 3 kt — said like "runway zero nine" beside it.
+  return radioWind(weather);
+}
+
+/** Which of `lanes` (side-by-side runways, see AtcDirector.lanes) a point at `z` is in line with: the nearest centreline. */
+export function laneIndex(lanes, z) {
+  let best = 0;
+  for (let i = 1; i < lanes.length; i++) if (Math.abs(z - lanes[i].cz) < Math.abs(z - lanes[best].cz)) best = i;
+  return best;
 }
 
 export class AtcDirector {
@@ -162,13 +168,24 @@ export class AtcDirector {
     return true;
   }
 
-  /** Is one of the AI traffic's aeroplanes on the main runway, on the ground (sim.traffic: the traffic feature's published list)? */
+  /** Side-by-side runways at this field, main first (the parallel at an international field). */
+  lanes() {
+    const nf = navField();
+    if (!nf) return runwayLanes();
+    const m = { cx: nf.cx, cz: nf.cz, length: nf.length, halfWidth: nf.halfWidth };
+    return Number.isFinite(nf.pz) ? [m, { cx: nf.cx, cz: nf.pz, length: nf.length, halfWidth: nf.halfWidth }] : [m];
+  }
+
+  /** AI traffic on the ground on YOUR runway (the lane nearest you); the parallel never counts. */
   runwayBusy(sim) {
     const list = sim.traffic;
     if (!Array.isArray(list)) return false;
+    const lanes = this.lanes();
+    const ac = sim.aircraft;
+    const r = lanes.length > 1 && ac ? lanes[laneIndex(lanes, ac.pos.z)] : lanes[0];
     for (let i = 0; i < list.length; i++) {
       const e = list[i];
-      if (e && e.onGround && e.pos && typeof e.phase === 'string' && isOnRunway(e.pos.x, e.pos.z, 6)) return true;
+      if (e && e.onGround && e.pos && typeof e.phase === 'string' && Math.abs(e.pos.z - r.cz) <= r.halfWidth + 6 && Math.abs(e.pos.x - r.cx) <= r.length / 2 + 6) return true;
     }
     return false;
   }

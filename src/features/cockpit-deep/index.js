@@ -38,7 +38,7 @@ import { fitSwitchgear } from './switchgear.js';
 import { bakeWindowLight } from './bake.js';
 import { rainGlass } from './rain.js';
 import { rooms } from '../cockpit-rooms/index.js';
-import { hero, finish as finishHero, isHero, HERO } from '../cockpit-hero/index.js';
+import { hero, finish as finishHero, isHero, heroSkip, HERO } from '../cockpit-hero/index.js';
 
 export const DEEP = Object.freeze({
   /** The most the fittings mesh may be, in triangles (tests/features/cockpit-deep.mjs holds every type to it). */
@@ -70,6 +70,12 @@ export function deep(cp, sim, { low = false } = {}) {
     }
   } catch (e) {
     console.warn('[cockpit-deep] rooms', e);
+  }
+  // A hero room's own switchgear stands where some of the printed switches are: what it leaves to the hero.
+  try {
+    ud.heroSkip = heroSkip(cp);
+  } catch (e) {
+    ud.heroSkip = null;
   }
   const parts = new Parts();
   const movers = new Movers(cp);

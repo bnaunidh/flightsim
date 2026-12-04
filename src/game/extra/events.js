@@ -29,8 +29,9 @@ import { RUNWAY } from '../../world/airport.js';
 import { forceHijack, hijackInfo, eventsHeartbeat } from '../../features/events/bridge.js';
 import { cruiseSpeed, longHaulId } from '../../features/events/common.js';
 import * as Prog from '../../game/progression.js';
-// The other seat in each hijack: fly the lead fighter (src/game/roles/hijack-lead.js).
-import { HIJACK_FILM_ROLES, HIJACK_REAL_ROLES } from '../roles/hijack-lead.js';
+// The other seat in each hijack: fly the lead fighter (src/game/roles/hijack-lead.js, which arrives
+// with the features and fills these cards in: src/game/roles/seats.js).
+import { HIJACK_FILM_ROLES, HIJACK_REAL_ROLES } from '../roles/seats.js';
 
 const T1 = new THREE.Vector3();
 

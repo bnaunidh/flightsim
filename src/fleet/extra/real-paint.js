@@ -224,11 +224,38 @@ function sortScraps(mesh, P) {
     if (!list.length) return;
     const uv = new Float32Array(q.count * 2);
     for (const i of new Set(list)) skinUV(P, uv, i, q.getZ(i), q.getY(i), s === 0); // only what these triangles use
-    out.skin.push(part(list, s === 0 ? 'skin_l' : 'skin_r', uv));
+    const m = part(list, s === 0 ? 'skin_l' : 'skin_r', uv);
+    outwardNormals(m.geometry, list, hull);
+    out.skin.push(m);
   });
   if (cowl.length) out.cowl.push(part(cowl, 'cowl', null));
   if (out.skin.length || out.cowl.length) g.setIndex(keep);
   return out;
+}
+
+/**
+ * The belly-fairing scraps keep the WING mesh's normals, and some of those face into the body: lit from inside,
+ * they were dark wedges across a fairing that should read as one smooth shape (the 737 from below). Their own
+ * copy of the normals, every one turned to face out from the body's axis.
+ */
+function outwardNormals(g, list, hull) {
+  const n = g.attributes.normal;
+  const p = g.attributes.position;
+  if (!n || !p) return 0;
+  const own = new THREE.BufferAttribute(new Float32Array(n.array.length), 3);
+  own.array.set(n.array);
+  let flipped = 0;
+  for (const i of new Set(list)) {
+    const z = clamp(p.getZ(i), hull.zMin, hull.zMax);
+    const ox = p.getX(i);
+    const oy = p.getY(i) - hull.section(z).yc;
+    if (own.getX(i) * ox + own.getY(i) * oy < 0) {
+      own.setXYZ(i, -own.getX(i), -own.getY(i), -own.getZ(i));
+      flipped++;
+    }
+  }
+  g.setAttribute('normal', own);
+  return flipped;
 }
 
 const jets = (P) => (P.engines || []).filter((e) => e.kind === 'jet');

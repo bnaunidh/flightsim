@@ -47,6 +47,10 @@ import { NpcFlyer } from './npc-flyer.js';
 import { registerStory, castStory, castSkip, worldOf, localOf, clearanceTo } from './cast.js';
 import { fighterId } from './hijack-lead.js';
 import { PRESIDENT_NORMAL, PRESIDENT_ATTACK } from './afo-president.js';
+// The seats' cards (label, line) and the attack's air start are in the first load; this file fills the escort in (seats.js).
+import { seat, ATTACK_AIR_START, AFO_NORMAL_ROLES, AFO_ATTACK_ROLES } from './seats.js';
+
+export { ATTACK_AIR_START, AFO_NORMAL_ROLES, AFO_ATTACK_ROLES };
 
 export const STORY_NORMAL = 'afo-normal-escort';
 export const STORY_ATTACK = 'afo-attack-escort';
@@ -242,12 +246,7 @@ function waitNormal(fn, why = 'The airliner is not running — carry on.') {
   };
 }
 
-const ESCORT_NORMAL = {
-  id: 'escort',
-  label: 'The lead fighter',
-  line: 'Scramble, join up on his wing, and bring him home.',
-  icon: '✈️',
-  actor: 'lead',
+const ESCORT_NORMAL = seat(AFO_NORMAL_ROLES[1], {
   get aircraft() {
     return fighterId();
   },
@@ -344,18 +343,17 @@ const ESCORT_NORMAL = {
   onComplete(ctx) {
     ctx.sim.speak(`${LEAD}, ${field()} Approach. Nicely flown, Guardian. Welcome home.`, 'approach');
   },
-};
+});
 
 /* ================================================================== *
  * Air Force One — Under Attack, seat 'escort'
  * ================================================================== */
 
 /*
- * Exported: the captain's own mission (src/game/extra/afo.js) spawns the
- * player at this exact point when THEY are the 747 — the one fixed fact
- * both seats of this mission must agree on, wherever it is edited.
+ * ATTACK_AIR_START (seats.js, re-exported above): the captain's own mission
+ * (src/game/extra/afo.js) spawns the player at this exact point when THEY are
+ * the 747 — the one fixed fact both seats of this mission must agree on.
  */
-export const ATTACK_AIR_START = { x: -9800, z: -2300, y: 1450, hdg: 100 };
 
 /*
  * How long this seat's drones hold fire after they appear, in seconds (each
@@ -549,12 +547,7 @@ function gearUp(ctx) {
   }
 }
 
-const ESCORT_ATTACK = {
-  id: 'escort',
-  label: 'The lead fighter',
-  line: 'Shoot down the drones before their missiles get through, then escort him home.',
-  icon: '✈️',
-  actor: 'lead',
+const ESCORT_ATTACK = seat(AFO_ATTACK_ROLES[1], {
   onStart: gearUp,
   get aircraft() {
     return fighterId();
@@ -669,20 +662,11 @@ const ESCORT_ATTACK = {
   onComplete(ctx) {
     ctx.sim.speak(`${LEAD}, ${field()} Approach. He is down safe. Good flying, Guardian.`, 'approach');
   },
-};
-
-/* ================================================================== *
- * The seat lists the two missions carry (`roles:` in src/game/extra/afo.js)
- * ================================================================== */
-
-const captain = (line) => ({
-  id: 'captain',
-  base: true,
-  actor: 'airliner',
-  label: 'The president\'s captain',
-  line,
-  icon: '👨‍✈️',
 });
 
-export const AFO_NORMAL_ROLES = [captain('Fly Air Force One: a proper departure, cruise, approach and landing.'), ESCORT_NORMAL, PRESIDENT_NORMAL];
-export const AFO_ATTACK_ROLES = [captain('Fly evasive, decoy the missiles, and get Air Force One down safely.'), ESCORT_ATTACK, PRESIDENT_ATTACK];
+/* The seat lists the two missions carry (`roles:` in src/game/extra/afo.js) are seats.js's
+ * AFO_NORMAL_ROLES / AFO_ATTACK_ROLES, re-exported above: the captain's card, ESCORT_NORMAL /
+ * ESCORT_ATTACK (filled in here) and PRESIDENT_NORMAL / PRESIDENT_ATTACK (afo-president.js). */
+if (AFO_NORMAL_ROLES[1] !== ESCORT_NORMAL || AFO_NORMAL_ROLES[2] !== PRESIDENT_NORMAL || AFO_ATTACK_ROLES[1] !== ESCORT_ATTACK || AFO_ATTACK_ROLES[2] !== PRESIDENT_ATTACK) {
+  throw new Error('afo-lead.js: the seat cards and the seats are not the same objects');
+}

@@ -7,8 +7,12 @@
  *                instruments' shadows and the wear on the paint; solid
  *                switchgear (rockers in bezels, the key, the parking brake,
  *                the flap lever, breakers); every switch clickable
- *   a320.js      the airliner's: the screens framed, the switches that matter
- *                clickable
+ *   airliner.js  the A320, the 737 and the 747 (round 2): the gear, the flaps,
+ *                the parking brake, the overhead's switches that MOVE, the
+ *                FCU / MCP worked by hand (fcu.js), crisp screens and worn
+ *                sheets (glass.js), the pedestal's detail
+ *   fighter.js   the F-22 (round 2): the gear handle, MASTER ARM, the panel
+ *   heli.js      the Bell 407 (round 2): a proper panel, the collective's head
  *   clickable.js hover / click with the mouse, tap on an iPad (the owner's
  *                long-standing request), wired to the game's own actions
  *   parts.js     all of it ONE vertex-coloured mesh whose switches move and
@@ -30,18 +34,20 @@ import * as THREE from '../../vendor/three.module.js';
 import { HeroParts } from './parts.js';
 import { Clickables } from './clickable.js';
 import { buildSkylark, stateOf, applyPower } from './skylark.js';
-import { buildA320, a320State } from './a320.js';
+import { buildAirliner, LINERS, heroSkip as linerSkip } from './airliner.js';
+import { buildFighter } from './fighter.js';
+import { buildHeli } from './heli.js';
 import { bakeAO } from './ao.js';
 import { dressSurfaces } from './materials.js';
 import { bakeTargets } from '../cockpit-deep/bake.js';
 
 export const HERO = Object.freeze({
   /** Which rooms are heroes (by builder). */
-  rooms: ['light:skylark', 'airliner:a320'],
+  rooms: ['light:skylark', 'airliner:a320', 'airliner:b737', 'airliner:b747', 'jet:f22', 'heli:bell407'],
   /** A hero light aeroplane's cabin gets cockpit-rooms' moulded surrounds and door cards (ROOMS.light keeps them off elsewhere). */
   mouldLight: true,
-  triangles: 9000,
-  lowTriangles: 3500,
+  triangles: 12000,
+  lowTriangles: 4500,
   /** The colour a switch takes under the pointer. */
   lit: 0xffd36b,
 });
@@ -52,6 +58,17 @@ let current = null;
 
 export function isHero(cp) {
   return !!(cp && cp.userData && HERO.rooms.includes(cp.userData.builder));
+}
+
+/** What cockpit-deep leaves to a hero room (its switchgear and deck kit read cp.userData.heroSkip): null for any other room. */
+export function heroSkip(cp) {
+  if (!isHero(cp) || cp.userData.noHero) return null;
+  try {
+    if (LINERS[cp.userData.builder]) return linerSkip(cp);
+  } catch (e) {
+    console.warn('[cockpit-hero] skip', e);
+  }
+  return null;
 }
 
 /** Build the hero parts into `cp`. Returns made: { mesh, parts, clicks, triangles, draws, kind }. */
@@ -72,12 +89,18 @@ export function hero(cp, sim, { low = false } = {}) {
     } catch (e) {
       console.warn('[cockpit-hero] surfaces', e);
     }
-  } else if (ud.builder === 'airliner:a320') {
-    built = buildA320(cp, hp, clicks, { low });
-    made.kind = 'a320';
-    state = a320State;
+  } else if (LINERS[ud.builder]) {
+    built = buildAirliner(cp, hp, clicks, { low });
+    made.kind = ud.builder.split(':')[1];
+  } else if (ud.builder === 'jet:f22') {
+    built = buildFighter(cp, hp, clicks, { low });
+    made.kind = 'f22';
+  } else if (ud.builder === 'heli:bell407') {
+    built = buildHeli(cp, hp, clicks, { low });
+    made.kind = 'bell407';
   }
   if (!built) return made;
+  if (built.state) state = built.state;
   frame = built.frame || cp;
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.48, metalness: 0.18, emissive: new THREE.Color().setRGB(0.3, 0.3, 0.3), emissiveIntensity: 0 });
   mat.name = 'hero switchgear';
@@ -115,6 +138,8 @@ export function hero(cp, sim, { low = false } = {}) {
     clicks.update();
     hp.light(clicks.lit() ? clicks.lit().id : null, HERO.lit);
     if (made.kind === 'skylark') applyPower(cp, g);
+    if (built.fcu) built.fcu.refresh(g);
+    if (built.tick) built.tick(dt, g);
   };
   ud.hero = made;
   return made;

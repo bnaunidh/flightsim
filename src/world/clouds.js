@@ -593,7 +593,8 @@ export class CloudField {
     const fScud = c.scud || 0;
     const S = this.slots;
     // Low draws a few less of the many (a Chromebook's fill rate; Low's frame time is the old one's).
-    const trim = this.quality === 'low' ? 0.8 : 1;
+    // `saver`: Battery saver's share, 0.7 of them (features/battery-saver.js); they fade, never pop.
+    const trim = (this.quality === 'low' ? 0.8 : 1) * (this.saver || 1);
     const wantCu = Math.round(clamp(fCu, 0, 1) * S.cu * trim);
     const wantTowers = Math.round(clamp(fTcu, 0, 1) * S.towerGroups * trim);
     const wantCells = Math.round(clamp(fCb, 0, 1) * S.cells + (fCb > 0.15 ? 0.49 : 0));
@@ -849,7 +850,7 @@ export class CloudField {
 
     if (this.shadows) {
       this._shadowT += dt;
-      if (this._shadowT >= 0.5) {
+      if (this._shadowT >= (this.saver ? 1 : 0.5)) {
         this._shadowT = 0;
         this.paintShadows(weather, camPos, this.puffs.length);
       }

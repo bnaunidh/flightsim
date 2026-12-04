@@ -3,8 +3,9 @@
  *
  * Standing in the cab's mouth there is a small menu — Fly as pilot, Fly as
  * co-pilot (features/copilot: the right-hand seat, an AI captain flying a
- * short trip; greyed "single pilot" in a type flown by one), and Passenger
- * greyed out ("coming soon": the next lane) — and one thing to do as pilot,
+ * short trip; greyed "single pilot" in a type flown by one), and Fly as
+ * passenger (features/passenger: the boarding pass, then a seat in the cabin
+ * while the crew flies; greyed in a type with no cabin) — and one thing to do as pilot,
  * on E (or a tap on the prompt, the Use button, or the menu's own button) and
  * on O like every other way of getting in:
  *
@@ -27,6 +28,7 @@ import { extLayer } from '../../game/extensions.js';
 import { spawnFuel } from '../spawns.js';
 import { CAB_MOUTH } from './shape.js';
 import { seatWhy, flyAsCopilot } from '../copilot/hook.js';
+import { paxWhy, offerPass } from '../passenger/hook.js';
 
 /** Metres from the cab's mouth: the door can be used. */
 const REACH = 2.2;
@@ -233,9 +235,42 @@ async function takeParked(sim, A) {
   return true;
 }
 
-/** Fly as pilot — or, with `seat` 'copilot', as the first officer. Returns a line to say, or ''. */
-export function board(sim, A, seat = 'pilot') {
+/** The paint on the airport's aeroplane at this stand (an airline's livery id), or null. */
+function paintAt(sim, st) {
+  const ap = sim.apron;
+  const prop = ap && Array.isArray(ap.parked) ? ap.parked.find((q) => q.stand === st) : null;
+  return prop ? String(prop.key || '').split('|')[1] || null : null;
+}
+
+/**
+ * Fly as passenger: the boarding pass first (features/passenger), and its
+ * BOARD takes the seat — this aeroplane, through the same way in as the
+ * pilot's. `info`: a departures board's { flight, to }, kept on the pass.
+ */
+function boardPassenger(sim, A, info) {
+  const t = typeAt(sim, A);
+  const no = paxWhy(sim, t);
+  if (no) return no === 'no passenger cabin' ? 'This aeroplane has no passenger cabin' : no;
+  const st = A.b && A.b.st;
+  if (A.who === 'player') {
+    hideMenu();
+    offerPass(sim, { from: 'door', typeId: t.id, gate: st ? st.number : '', airline: sim.flightPaint || null, ...(info || {}), go: () => {
+      if (onFoot.active) onFoot.end(sim);
+      return true;
+    } });
+    return '';
+  }
+  const why = whyNot(sim, A);
+  if (why) return why;
+  hideMenu();
+  offerPass(sim, { from: 'door', typeId: t.id, gate: st.number, airline: paintAt(sim, st), ...(info || {}), go: () => takeParked(sim, A) });
+  return '';
+}
+
+/** Fly as pilot — or, with `seat` 'copilot', as the first officer; 'passenger', in the cabin. Returns a line to say, or ''. */
+export function board(sim, A, seat = 'pilot', info = null) {
   if (B.busy || !A || !A.who) return '';
+  if (seat === 'passenger') return boardPassenger(sim, A, info);
   const copilot = seat === 'copilot';
   if (copilot) {
     const no = seatWhy(sim, typeAt(sim, A));
@@ -326,9 +361,9 @@ function build() {
   el.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
     const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
-    if (!btn || btn.disabled || (btn.dataset.seat !== 'pilot' && btn.dataset.seat !== 'copilot')) return;
+    if (!btn || btn.disabled || !['pilot', 'copilot', 'passenger'].includes(btn.dataset.seat)) return;
     ev.preventDefault();
-    const fn = btn.dataset.seat === 'copilot' ? B.onCopilot : B.onPilot;
+    const fn = btn.dataset.seat === 'copilot' ? B.onCopilot : btn.dataset.seat === 'passenger' ? B.onPassenger : B.onPilot;
     if (fn) fn();
   });
   B.el = el;
@@ -346,7 +381,8 @@ export function atDoor(sim, A, w) {
   const why = whyNot(sim, A);
   const key = sim.touch ? '' : keyName('interact', sim);
   const no = why || seatWhy(sim, t);
-  const sig = `${A.i}|${t ? t.id : ''}|${why}|${key}|${no}`;
+  const pno = why || paxWhy(sim, t);
+  const sig = `${A.i}|${t ? t.id : ''}|${why}|${key}|${no}|${pno}`;
   const el = build();
   if (!el) return;
   B.onPilot = () => {
@@ -357,13 +393,17 @@ export function atDoor(sim, A, w) {
     const say = board(sim, A, 'copilot');
     if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'info', 2.8);
   };
+  B.onPassenger = () => {
+    const say = board(sim, A, 'passenger');
+    if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'info', 2.8);
+  };
   if (B.shown === sig) return;
   B.shown = sig;
   const name = t ? t.name : 'aircraft';
   el.innerHTML = `<h4>Board the ${name}</h4><div class="row">`
     + `<button type="button" data-seat="pilot"${why ? ' disabled' : ''}>Fly as pilot${key && !why ? `<kbd>${key}</kbd>` : ''}${why ? `<small>${why}</small>` : ''}</button>`
     + `<button type="button" data-seat="copilot"${no ? ' disabled' : ''}>Fly as co-pilot<small>${no || 'the captain flies, you help'}</small></button>`
-    + '<button type="button" data-seat="passenger" disabled>Passenger<small>coming soon</small></button></div>';
+    + `<button type="button" data-seat="passenger"${pno ? ' disabled' : ''}>Fly as passenger<small>${pno || 'a seat and a boarding pass'}</small></button></div>`;
   el.classList.add('on');
 }
 
@@ -372,6 +412,7 @@ export function hideMenu() {
   B.shown = '';
   B.onPilot = null;
   B.onCopilot = null;
+  B.onPassenger = null;
 }
 
 export function menuState() {

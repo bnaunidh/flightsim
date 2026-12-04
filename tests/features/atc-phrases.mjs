@@ -38,7 +38,7 @@ const SLOTS = {
   fqt: '118.30', who: ', traffic on final, Meridian two two zero, a Meridian 220', nm: 'Haven Departure', fq: '124.35', climbc: ', climb and maintain 8,000',
   n: 'two', type: 'Meridian 220', lcs: 'Meridian two two zero', v: 160, clk: 'two', mi: 3, miles: 'miles', tcs: 'Kanal four seven', rel: '1,000 feet below',
   trend: ', descending', what: 'check altitude, maintain 3,000', hazard: 'an EF3 tornado', hazardC: 'An EF3 tornado', nearby: 'reported 3 miles north of the field',
-  awayc: ', to the south', divert: 'Longbank Regional', doNow: 'Leave the area, fly heading 180.',
+  awayc: ', to the south', divert: 'Longbank Regional', doNow: 'Leave the area, fly heading 180.', letter: 'Bravo',
 };
 
 /* ---- twenty, and distinct ---- */
@@ -124,6 +124,16 @@ const v3 = makeVary({ rand });
 ok('phrases: an unknown key says the game\'s own words', v3('nope.nothing', 'the original', SLOTS) === 'the original');
 ok('phrases: a moment without the slot a line needs says the game\'s own words', v3('c.traffic', 'the original', { cs: 'X' }) === 'the original');
 ok('phrases: the [a|b] expansion takes every way', expand('a[b|c]d[e|]').join(',') === 'abde,abd,acde,acd');
+
+/* ---- every way of saying it still says it ---- */
+const askBad = variants('c.atisAsk').filter((t) => !/\{letter\}/.test(t) || !/\?$/.test(t.trim()));
+ok('phrases: every ATIS question names the letter and asks it', askBad.length === 0, askBad.join(' / '));
+const NEXT = /(another approach|another ILS|(report|call)( me)? downwind|vectors|re-sequencing|bring you round)/i;
+const missBad = [...variants('c.missedContact'), ...variants('c.missedCircuit')].filter((t) => !NEXT.test(t));
+ok('phrases: every missed-approach call says what happens next', missBad.length === 0, missBad.join(' / '));
+
+const maydayBad = variants('c.mayday').filter((t) => !/priority|number one/i.test(t) || !/(emergency services|crews|rescue)/i.test(t) || !/cleared to land/.test(t));
+ok('phrases: every MAYDAY answer gives priority, the crews and the landing clearance', maydayBad.length === 0, maydayBad.slice(0, 3).join(' / '));
 
 /* ---- wired in ---- */
 const dir = src('src/game/atc-director.js');

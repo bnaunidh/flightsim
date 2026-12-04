@@ -216,6 +216,11 @@ for (const t of AIRCRAFT) {
       light: { 'control wheel': 2 },
       jet: { HOTAS: NO_THROTTLE.includes(id) ? 1 : 2 },
     }[kit] || {};
+    // A hero airliner (features/cockpit-hero fcu.js) builds its FCU / MCP keys itself, solid and working: tests/features/cockpit-hero.mjs holds them.
+    if (cp.userData.heroSkip && cp.userData.heroSkip.fcu) {
+      delete needs['FCU keys'];
+      delete needs['MCP keys'];
+    }
     const short = Object.entries(needs).filter(([k, v]) => (all[k] || 0) !== v).map(([k, v]) => `${k} ${all[k] || 0}/${v}`);
     if (kit) ok(`cockpit deep: ${tag}: its own deck (${kit}): ${Object.keys(needs).join(', ')}`, made.kit === kit && short.length === 0, `${made.kit}; ${short.join(', ') || 'all there'}`);
     const want = (WANT[fam] || []).filter((n) => !(EXCUSED[id] || []).includes(n));

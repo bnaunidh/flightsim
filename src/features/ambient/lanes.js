@@ -293,7 +293,7 @@ export function buildLanes({ streets = [], roads = [], loops = [], town = null, 
     const p = { pts, hw, kind: 'road', name, lanes: [], oneWay: true, highway: !ring };
     const offs = ring ? [0] : [PAVED_HALF * 0.5, -PAVED_HALF * 0.5];
     for (let k = 0; k < offs.length; k++) {
-      const L = laneFrom(pts, rev ? -offs[k] : offs[k], rev, { kind: 'road', name, poly: polylines.length, dir: rev ? -1 : 1, oneWay: true, ring, fast: ring ? 0.7 : HIGHWAY_FAST, take: ring ? 0 : 0.45, slot: k });
+      const L = laneFrom(pts, rev ? -offs[k] : offs[k], rev, { kind: 'road', name, poly: polylines.length, dir: rev ? -1 : 1, oneWay: true, ring, highway: !ring, fast: ring ? 0.7 : HIGHWAY_FAST, take: ring ? 0 : 0.45, slot: k });
       if (!(L.len > 10)) return;
       L.reverse = -1;
       p.lanes.push(lanes.length);

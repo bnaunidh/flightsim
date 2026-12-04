@@ -155,7 +155,7 @@ export function climateFor(map, region = null) {
 }
 
 /** Rain where it is cold falls as snow; nothing else changes. */
-function localise(id, climate) {
+export function localise(id, climate) {
   if (climate !== 'cold') {
     if (id === 'snow') return 'rain';
     if (id === 'snowShowers') return 'showers';
@@ -588,18 +588,22 @@ export function visibilityWords(c, visM = c ? c.visM : 99999) {
   return `visibility ${visibilityPhrase(visM)}${why ? ` ${why}` : ''}`;
 }
 
-/**
- * "wind 240 at 14 gusting 22" (radio: digits spoken one at a time, "wind
- * 2 4 0 at 14 gusting 22"). Gusts are reported when they run 7 kt or more
- * over the mean (a METAR's rule is 10; the game's winds are gentler).
- */
+/** Wind for the radio, every figure a word ("wind two four zero at one four"), "wind calm" under 3 kt. */
+const FIGURE = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'];
+const figures = (n) => [...String(n)].map((d) => FIGURE[Number(d)]).join(' ');
 export function windWords(dirDeg, kts, gustKts = kts, { radio = false } = {}) {
   const k = Math.round(kts);
-  if (k < 1) return 'wind calm';
+  if (k < (radio ? 3 : 1)) return 'wind calm';
   const d3 = String(Math.round(dirDeg / 10) * 10 % 360 || 360).padStart(3, '0');
-  const dir = radio ? d3.split('').join(' ') : d3;
   const g = Math.round(gustKts);
-  return `wind ${dir} at ${k}${g - k >= 7 ? ` gusting ${g}` : ''}`;
+  const gust = g - k >= 7;
+  if (radio) return `wind ${figures(d3)} at ${figures(k)}${gust ? ` gusting ${figures(g)}` : ''}`;
+  return `wind ${d3} at ${k}${gust ? ` gusting ${g}` : ''}`;
+}
+
+/** The radio's wind for a weather object (anything with windDirDeg / windSpeedKts / gustKts). */
+export function radioWind(w) {
+  return windWords(w.windDirDeg || 0, w.windSpeedKts || 0, w.gustKts ?? w.windSpeedKts ?? 0, { radio: true });
 }
 
 /** "Showers in ~2 min" — the HUD's notice of a change. */

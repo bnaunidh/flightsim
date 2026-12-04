@@ -723,6 +723,7 @@ export const AIRCRAFT = [
     id: 'nightjar',
     name: 'Nightjar B-2',
     class: 'Fighter',
+    classLabel: 'Bomber', // what the cards say (a flying-wing bomber); class stays the flight model's
     blurb:
       'A flying wing with no tail at all. Enormous range, almost no directional stability, and a yaw '
       + 'damper working quietly the whole time. Smooth hands, or it will wander.',

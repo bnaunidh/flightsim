@@ -643,6 +643,7 @@ export const LOOKOUT = {
   aircraft: 'harrier',
   blurb: 'Signal Zero, chapter 2.',
   weather: { time: 'day', condition: 'clear', windSpeedKts: 12, windDirDeg: WIND_FROM },
+  season: 'summer', // fire season: no winter snow or dormant straw under the fire (flash-safe, 2026-12-01)
   spawn: BASE_SPAWN,
   startLabel: 'Departure',
   onStart(ctx) {
@@ -923,6 +924,7 @@ export const LINE = adapt(BASE, {
   aircraft: 'harrier',
   blurb: 'Signal Zero, chapter 2.',
   weather: { time: 'day', condition: 'clear', windSpeedKts: 12, windDirDeg: WIND_FROM },
+  season: 'summer', // fire season: no winter snow or dormant straw under the fire (flash-safe, 2026-12-01)
   // A fresh start of this beat (a retry with no pose): over the bench, clear of the smoke.
   spawn: {
     get pos() {

@@ -411,6 +411,16 @@ export class TouchControls {
     stick.addEventListener('pointercancel', release);
   }
 
+  /** The throttle's label says FAILED / FIRE / NO FUEL instead of a percentage while no engine gives power. */
+  setEngineWord(word) {
+    const w = word || null;
+    if (w === (this.engineWord || null)) return;
+    this.engineWord = w;
+    if (this.throttleEl) this.throttleEl.classList.toggle('is-failed', !!w);
+    if (this.paintThrottle && this._thrV != null) this.paintThrottle(this._thrV);
+    else if (this.throttleLabel && w) this.throttleLabel.textContent = w;
+  }
+
   /* ---------------------------------------------------------- throttle -- */
 
   buildThrottle() {
@@ -428,7 +438,10 @@ export class TouchControls {
     let id = null;
     const paint = (v) => {
       fill.style.height = `${v * 100}%`;
-      label.textContent = `${Math.round(v * 100)}%`;
+      this._thrV = v;
+      // With no engine giving power, why (features/aircraft-power.js powerWord): FAILED, FIRE, NO FUEL.
+      const t = this.engineWord || `${Math.round(v * 100)}%`;
+      if (label.textContent !== t) label.textContent = t;
     };
     this.paintThrottle = paint;
     const set = (e) => {
@@ -897,6 +910,8 @@ export class TouchControls {
   _markOpen() {
     if (typeof document === 'undefined' || !document.documentElement) return;
     document.documentElement.classList.toggle('has-touch-sheet', !!this.openSheet);
+    // The action buttons that step aside for the pads place themselves again now (features/heatseek/hud.js).
+    if (typeof window !== 'undefined' && typeof CustomEvent === 'function') window.dispatchEvent(new CustomEvent('ifs-touch-sheet'));
   }
 
   /** The sheets' words and lights, from main.js touchState(). Writes on change only. */

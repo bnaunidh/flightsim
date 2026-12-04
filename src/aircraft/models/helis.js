@@ -415,13 +415,15 @@ function buildH145(b) {
   const { S, m } = b;
   tintGlass(b);
   const Gm = HELI_GEOMETRY.h145;
-  const nz = -4.52;
+  // 25 cm shorter than the first redraw (-4.52, 1.6 m): from the front quarter it read long and pointed.
+  const nz = -4.27;
   // A tall, squarer cabin with a flat rear end for the clamshell doors and
   // the boom taken off its roof, rising a little to the fenestron fin.
   const h = hull({
     stations: [
       // The deep raked windscreen down to a short blunt chin (it was a capsule with a hemisphere on the front).
-      ...heliNose(nz, 1.6, { w: 0.9, top: 0.92, bot: -1.1, yc: -0.08, nT: 2.9, nB: 3.0 }, { tipTop: -0.24, tipBot: -0.82, rake: 1.8, chin: 2.2, plan: 0.3 }),
+      // A short, round nose (the bug team: 1.6 m to a point was long from the front quarter): a taller tip, a broader front in plan.
+      ...heliNose(nz, 1.35, { w: 0.9, top: 0.92, bot: -1.1, yc: -0.08, nT: 2.9, nB: 3.0 }, { tipTop: -0.1, tipBot: -0.86, rake: 1.8, chin: 2.2, plan: 0.2 }),
       { z: -0.4, w: 0.9, top: 0.94, bot: -1.1, yc: -0.07, nT: 3.0, nB: 3.0 },
       { z: 1.55, w: 0.86, top: 0.92, bot: -1.0, yc: -0.05, nT: 2.9, nB: 2.9 },
       // The clamshell end, then a boom 70 cm through at the root, off the roof.

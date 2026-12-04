@@ -546,7 +546,11 @@ export async function check(sim, r, say = () => {}) {
       const amb = sim.ambient ? sim.ambient.state() : null;
       const moving = sim.ambient ? sim.ambient.vehicles().filter((v) => !v.parked && v.lane >= 0) : [];
       const T0 = await import('../../src/world/terrain.js');
-      const onRoad = moving.filter((v) => Math.abs(v.py - T0.heightAt(v.px, v.pz)) < 2.5).length;
+      // (A car on a flyover's deck is on its road, eight metres up: street-life.js. With the 2026-11-30 highways there
+      // are ten flyovers, and one or two of the cars round you were on a deck, which this counted as off the ground.)
+      const netNow = sim.ambient.net ? sim.ambient.net() : null;
+      const onDeck = (v) => !!(netNow && netNow.lanes[v.lane] && netNow.lanes[v.lane].flyover);
+      const onRoad = moving.filter((v) => onDeck(v) || Math.abs(v.py - T0.heightAt(v.px, v.pz)) < 2.5).length;
       r.ok('world preview: cars, vans and lorries drive the World Map\'s roads, on the ground', !!amb && amb.mapId === 'world-preview' && moving.length >= 10 && onRoad === moving.length,
         amb ? `${amb.cars} vehicles on ${amb.lanes} lanes, ${onRoad} of ${moving.length} moving ones on the ground` : 'no ambient');
     }

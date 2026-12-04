@@ -325,7 +325,7 @@ export function seatColumns(cab) {
   let blocks;
   if (cab.aisles === 1) blocks = [Math.ceil(n / 2), Math.floor(n / 2)];
   else {
-    const mid = Math.max(2, n - 2 * Math.floor((n - 2) / 3));
+    const mid = Math.max(2, n - 2 * Math.ceil((n - 2) / 3));
     const side = (n - mid) / 2;
     blocks = [Math.floor(side), mid, Math.ceil(side)];
   }

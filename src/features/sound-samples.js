@@ -189,7 +189,7 @@ export class SoundSamples {
    * new nodes after the first call. A loop starts from silence and comes up
    * over `fade` seconds (a time constant), never at full level.
    */
-  follow(slot, level, rate = 1, bus = 'environment', { cut = 20000, fade = 0.6 } = {}) {
+  follow(slot, level, rate = 1, bus = 'environment', { cut = 20000, fade = 0.6, release = 0.25 } = {}) {
     const def = this.slots.get(slot);
     const m = this.mixer;
     if (!def || !m.ctx) return false;
@@ -219,7 +219,7 @@ export class SoundSamples {
       this.loops.set(slot, v);
     }
     const t = m.time;
-    v.g.gain.setTargetAtTime(Math.max(0, level) * v.base, t, level > 0 ? fade : 0.25);
+    v.g.gain.setTargetAtTime(Math.max(0, level) * v.base, t, level > 0 ? fade : release);
     v.src.playbackRate.setTargetAtTime(rate, t, 0.2);
     v.lp.frequency.setTargetAtTime(Math.min(20000, Math.max(200, cut)), t, 0.25);
     return true;

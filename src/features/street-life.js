@@ -30,7 +30,7 @@
 import * as THREE from '../vendor/three.module.js';
 import { registerExtension } from '../game/extensions.js';
 import { MAP, FLATS, heightAt, groundHeightAt, isOnAnyRunway, addObstacle, OBSTACLES } from '../world/terrain.js';
-import { ribbonSampler } from '../world/roads.js';
+import { ribbonSampler, distanceToRoads, PAVED_HALF } from '../world/roads.js';
 import { makeRandom } from '../core/noise.js';
 import { planHighways } from '../world/highway-plan.js';
 import { buildLinkDress, buildFlyoverLook, disposeLook } from './streetlife/highway-look.js';
@@ -42,6 +42,8 @@ import { onFoot } from './onfoot.js';
 export const SEE = Object.freeze({ low: 3000, medium: 4500, high: 6000, ultra: 9000 });
 /** The flyover's crash boxes are in the world while the aeroplane is this low and this near. */
 const SOLID_AGL = 160;
+/** Metres: how far out from a town's or a field's edge a highway is lit at night. */
+const LIT_REACH = 1800;
 const SOLID_NEAR = 900;
 /**
  * The people are round the player, not spread over the town (a city is two kilometres across and
@@ -172,10 +174,26 @@ async function prepare(sim, group) {
       return (y === -Infinity ? heightAt(x, z) : y) + lift;
     } : null;
     const pause = () => new Promise((r) => setTimeout(r, 0));
+    // Every road that is not a highway carriageway: where one meets a highway, its guardrail stops.
+    const others = roads.filter((r) => r && r.kind !== 'highway' && r.path && r.path.length > 1);
+    // Lit where a highway nears a town or a field, and round each interchange (the flyover); dark between.
+    const litNear = [
+      ...towns.map((t) => ({ x: t.cx, z: t.cz, r: (t.radius || 500) + LIT_REACH })),
+      ...airports.map((a) => ({ x: a.x, z: a.z, r: (a.length || 2000) / 2 + LIT_REACH })),
+      ...S.towns.map((t) => ({ x: t.x, z: t.z, r: t.r + LIT_REACH })),
+      ...plan.flyovers.map((f) => ({ x: f.mid.x, z: f.mid.z, r: 700 })),
+    ];
     for (const link of plan.links) {
       await pause();
       if (gen !== S.gen) return false;
-      const g = buildLinkDress(link, { surface, paint: tier !== 'low', every: tier === 'ultra' ? 12 : 15, shadows });
+      // Guardrails and lamp standards from Medium up (Low keeps the barrier alone): no rail across another road.
+      const dress = tier !== 'low';
+      const g = buildLinkDress(link, {
+        surface, paint: dress, every: tier === 'ultra' ? 12 : 15, shadows,
+        rails: dress, lamps: dress, ground: heightAt,
+        clear: (x, z) => distanceToRoads(others, x, z, PAVED_HALF + 6) > PAVED_HALF + 5 && !isOnAnyRunway(x, z, 20),
+        lit: (x, z) => litNear.some((q) => Math.hypot(x - q.x, z - q.z) < q.r),
+      });
       g.visible = false;
       group.add(g);
       S.looks.push(g);
@@ -207,9 +225,12 @@ function moreLanes(more) {
 /** Show what is near enough to see, and keep the flyover's crash boxes round a low aeroplane. */
 function look(sim, cam) {
   const see = SEE[S.tier] || SEE.high;
+  // The lamps are lit at night: one steady light each, switched with the dusk (never flickered).
+  const night = !!(sim.weather && sim.weather.isNight);
   for (const g of S.looks) {
     const u = g.userData;
     g.visible = Math.hypot(u.x - cam.x, u.z - cam.z) < see + u.r;
+    if (u.glow) u.glow.visible = night;
   }
   const ac = sim.aircraft;
   const p = sim.mode === 'drive' && sim.vehicle && sim.vehicle.pos ? sim.vehicle.pos : ac && ac.pos;
@@ -408,6 +429,9 @@ const API = {
       links: S.plan ? S.plan.links.length : 0,
       flyovers: S.plan ? S.plan.flyovers.length : 0,
       shown: S.looks.filter((g) => g.visible).length,
+      railM: S.looks.reduce((m, g) => m + (g.userData.railM || 0), 0),
+      lamps: S.looks.reduce((m, g) => m + (g.userData.lamps || 0), 0),
+      lit: S.looks.filter((g) => g.visible && g.userData.glow && g.userData.glow.visible).length,
       solids: S.solid.length,
       town: S.town ? { x: S.town.x, z: S.town.z, r: S.town.r } : null,
       people: S.walkers ? S.walkers.count : 0,

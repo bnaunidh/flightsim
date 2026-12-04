@@ -56,6 +56,10 @@ import { iceRunwayTexture } from '../render/textures.js';
 import { C17_RAMP } from '../aircraft/extra/c17.js';
 import { FLASH, CAPS } from '../render/flash-safety.js';
 import { createPerson, posePerson, disposePerson } from './staff/person.js';
+import { provide } from '../core/late.js';
+import * as self from './scp-site.js';
+// The mission (game/extra/scp.js) reads this module through core/late.js: it is not in the first load.
+provide('scp-site', self);
 
 const D2R = Math.PI / 180;
 

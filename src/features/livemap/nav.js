@@ -74,6 +74,15 @@ export const NAV = {
   get active() {
     return S.armed && S.plan.state !== 'idle';
   },
+  /** Back onto the route (a hero cockpit's HDG pushed, LNAV): false if there is none. */
+  resume() {
+    if (S.plan.state === 'idle') return false;
+    if (!S.armed) {
+      S.armed = true;
+      refresh(S.sim, true);
+    }
+    return true;
+  },
 };
 
 /** The guidance (the heading tape's marker, the minimap's target, the beacon) while the route is armed. */

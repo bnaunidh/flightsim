@@ -43,6 +43,46 @@ if (typeof AudioParam !== 'undefined' && AudioParam.prototype && !AudioParam.pro
   P.__oneGlidePerInstant = true;
 }
 
+/* Sound off: the context sleeps; one-shots asked for meanwhile are dropped, beds resume on wake. */
+// (AudioBufferSourceNode has a start() of its own, so each prototype that does is wrapped.)
+const ASN = typeof AudioScheduledSourceNode !== 'undefined' ? AudioScheduledSourceNode : null;
+const stop = ASN && ASN.prototype.stop;
+for (const C of ASN ? [ASN, globalThis.AudioBufferSourceNode] : []) {
+  const P = C && C.prototype;
+  const own = (k) => !!P && Object.prototype.hasOwnProperty.call(P, k);
+  if (!P || own('__dropWhileAsleep')) continue;
+  const start = P.start;
+  if (own('start')) {
+    P.start = function (...a) {
+      const r = start.apply(this, a);
+      if (this.context && this.context.__asleep) {
+        this.__asleepStart = true;
+        if (this.buffer !== undefined && !this.loop) {
+          try {
+            stop.call(this, 0);
+          } catch (e) {
+            /* already stopped */
+          }
+        }
+      }
+      return r;
+    };
+  }
+  if (own('stop')) {
+    P.stop = function (...a) {
+      if (this.__asleepStart && this.context && this.context.__asleep) {
+        try {
+          return stop.call(this, 0);
+        } catch (e) {
+          return undefined;
+        }
+      }
+      return stop.apply(this, a);
+    };
+  }
+  P.__dropWhileAsleep = true;
+}
+
 export class AudioMixer {
   constructor() {
     this.ctx = null;
@@ -201,6 +241,21 @@ export class AudioMixer {
     this.muted = m;
     // Off at once; back on over about a second, never a blast.
     if (this.ctx) this.master.gain.setTargetAtTime(m ? 0 : this.volumes.master, this.time, m ? 0.04 : 0.3);
+    if (m) this.sleep();
+    else this.wake();
+  }
+
+  sleep() {
+    if (!this.ctx || this.lab) return;
+    this.ctx.__asleep = true;
+    if (this.ctx.state === 'running') this.ctx.suspend().catch(() => {});
+  }
+
+  /** Sound on: the context runs, unless the game holds it (suspend(): the pause card, a hidden tab). */
+  wake() {
+    if (!this.ctx || this.lab) return;
+    this.ctx.__asleep = false;
+    if (!this.held && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
   }
 
   /** The engine and environment beds from silence over `seconds` (a new flight). */
@@ -368,11 +423,18 @@ export class AudioMixer {
   }
 
   suspend() {
+    this.held = true;
     if (this.ctx && this.ctx.state === 'running') this.ctx.suspend();
   }
 
-  /** From a gesture, or back from another tab. iOS parks a context as 'interrupted', not 'suspended'. */
+  /** From a gesture, or back from another tab. iOS parks a context as 'interrupted', not 'suspended'. Sound off: asleep. */
   resume() {
+    this.held = false;
+    if (this.muted) {
+      this.sleep();
+      return;
+    }
+    if (this.ctx) this.ctx.__asleep = false;
     if (this.ctx && this.ctx.state !== 'running' && this.ctx.state !== 'closed') this.ctx.resume().catch(() => {});
   }
 }

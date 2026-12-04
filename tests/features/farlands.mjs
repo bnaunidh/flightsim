@@ -406,8 +406,9 @@ const SKYLARK_M = 14000 / 3.28084;
   ok('first load: nothing of the ring is in main.js\'s static graph', ring.length === 0, ring.join(' '));
   // HONEST since v81.7 (2026-11-27): the walker sees the whole static graph, multi-line imports too (2,795,937 B
   // at v81.7). v81.8 made multiplayer, the wildfire, the blasts, two missions' features and the drive HUDs lazy: 2,385,343 B.
-  // Still to win: missions-boat.js 29 KB, jobs.js 50 KB and afo-president.js 22 KB are mission/role lists.
-  ok('first load: no bigger than v81.8 (2,392,000 B gzipped, the whole static graph)', gz <= 2392000, `${gz} B`);
+  // v83.2 made the seats' role files and the cockpit lazy: 2,098,355 B; the line is that + 15 KB.
+  // Still to win: missions-boat.js 29 KB and jobs.js 50 KB are mission lists.
+  ok('first load: no bigger than v83.2 + 15 KB (2,114,000 B gzipped, the whole static graph)', gz <= 2114000, `${gz} B`);
 }
 
 const fails = results.filter((r) => !r.pass);

@@ -1,0 +1,105 @@
+{
+ "clacker": {
+  "seconds": 2.622,
+  "rms_db": -24.8,
+  "peak_db": -1.1,
+  "strongest_hz": 629,
+  "centroid_hz": 1752,
+  "seam_db": -22.6,
+  "bytes": 22883
+ },
+ "shaker": {
+  "seconds": 1.601,
+  "rms_db": -16.1,
+  "peak_db": -4.1,
+  "strongest_hz": 23,
+  "centroid_hz": 128,
+  "seam_db": -21.8,
+  "bytes": 19356
+ },
+ "stall-horn": {
+  "seconds": 1.601,
+  "rms_db": -18.0,
+  "peak_db": -13.2,
+  "strongest_hz": 1050,
+  "centroid_hz": 1558,
+  "seam_db": -29.4,
+  "bytes": 14512
+ },
+ "gear-horn": {
+  "seconds": 1.601,
+  "rms_db": -20.3,
+  "peak_db": -10.1,
+  "strongest_hz": 391,
+  "centroid_hz": 829,
+  "seam_db": -30.8,
+  "bytes": 9331
+ },
+ "crc": {
+  "seconds": 1.81,
+  "rms_db": -19.3,
+  "peak_db": -8.4,
+  "strongest_hz": 1320,
+  "centroid_hz": 1397,
+  "seam_db": -27.1,
+  "bytes": 11686
+ },
+ "single-chime": {
+  "seconds": 1.113,
+  "rms_db": -22.1,
+  "peak_db": -9.9,
+  "strongest_hz": 1319,
+  "centroid_hz": 1354,
+  "bytes": 7782
+ },
+ "cavalry": {
+  "seconds": 1.322,
+  "rms_db": -20.0,
+  "peak_db": -16.1,
+  "strongest_hz": 1567,
+  "centroid_hz": 1498,
+  "bytes": 10307
+ },
+ "wailer": {
+  "seconds": 2.019,
+  "rms_db": -21.0,
+  "peak_db": -16.7,
+  "strongest_hz": 757,
+  "centroid_hz": 1052,
+  "bytes": 12730
+ },
+ "fire-bell": {
+  "seconds": 1.415,
+  "rms_db": -20.0,
+  "peak_db": -11.9,
+  "strongest_hz": 1040,
+  "centroid_hz": 1121,
+  "bytes": 11154
+ },
+ "rotor-horn": {
+  "seconds": 1.601,
+  "rms_db": -19.0,
+  "peak_db": -13.1,
+  "strongest_hz": 599,
+  "centroid_hz": 1079,
+  "seam_db": -32.1,
+  "bytes": 14059
+ },
+ "fighter-tone": {
+  "seconds": 1.601,
+  "rms_db": -21.0,
+  "peak_db": -13.4,
+  "strongest_hz": 1599,
+  "centroid_hz": 1661,
+  "seam_db": -28.1,
+  "bytes": 9853
+ },
+ "pa-chime": {
+  "seconds": 2.622,
+  "rms_db": -23.1,
+  "peak_db": -10.9,
+  "strongest_hz": 1174,
+  "centroid_hz": 1084,
+  "bytes": 16610
+ }
+}

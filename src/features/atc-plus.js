@@ -23,7 +23,8 @@
  *   an emergency    sim.atcEmergency: the AI traffic holds (features/traffic.js)
  *                   and the fire crews stand by beside the runway.
  */
-import { AtcController, frameOf, runwayConflict } from '../game/atc-controller.js';
+import { AtcController, frameOf, runwayConflict, PLUS_REQUESTS } from '../game/atc-controller.js';
+import * as RADIO from './atc-radio-ui.js';
 import { isOnAnyRunway } from '../world/terrain.js';
 import { RUNWAY } from '../world/airport.js';
 import { navField, thresholdOf, onFieldRunway } from '../world/navfield.js';
@@ -39,7 +40,7 @@ const SCORE_FOR = 14;
 const P = {
   ctl: new AtcController({ seed: (Date.now() & 0xffff) || 1 }),
   sim: null, api: null, acc: 0, q: [], mine: false, ui: null, hinted: false,
-  scene: null, sceneT: 0, score: null, scoreT: 0, menuKey: '', nowKey: '', snap: null, lastYou: '',
+  scene: null, sceneT: 0, score: null, scoreT: 0, menuKey: '', nowKey: '', snap: null, lastYou: '', gated: false, saidSnap: null,
 };
 
 const TRAFFIC = [];
@@ -107,13 +108,27 @@ export function snapOf(sim) {
   } catch (e) {
     busy = false;
   }
+  // Side-by-side runways (09L/09R), as offsets across the field's centreline, and which one is yours (sameLane).
+  let lanes = null;
+  let lane = 0;
+  try {
+    const L = typeof sim.atc.lanes === 'function' ? sim.atc.lanes() : null;
+    if (L && L.length > 1) {
+      const c = (field.crs * Math.PI) / 180;
+      lanes = L.map((r) => (r.cx - field.x) * Math.cos(c) + (r.cz - field.z) * Math.sin(c));
+      const me = (ac.pos.x - field.x) * Math.cos(c) + (ac.pos.z - field.z) * Math.sin(c);
+      for (let i = 1; i < lanes.length; i++) if (Math.abs(me - lanes[i]) < Math.abs(me - lanes[lane])) lane = i;
+    }
+  } catch (e) {
+    lanes = null;
+  }
   const ctx = P.api ? P.api.radioContext(sim) : {};
   return {
     t: performance.now() / 1000, cs: sim.atc.callsign, field, wind: ctx.wind || null,
     onGround, onRunway, nearRunway: onGround && !onRunway && onRw(55), lined, gs: ac.groundSpeed || 0,
     airborneTime: ac.airborneTime || 0, x: ac.pos.x, z: ac.pos.z, altFt: r.altFt, aglFt: r.aglFt, hdg: r.heading, kts: r.iasKts, vsFpm: r.vsFpm,
     cls: clsOf(sim.aircraftType), zone: zone ? { name: zone.name, freq: zone.freq } : null, dest, directTo: null,
-    runwayBusy: busy, crashed: !!ac.crashed || !!ac.ditched, traffic: TRAFFIC,
+    runwayBusy: busy, crashed: !!ac.crashed || !!ac.ditched, traffic: TRAFFIC, lanes, lane, atis: RADIO.atisSnap(),
   };
 }
 
@@ -131,12 +146,14 @@ function sayNow(sim, e) {
   if (!d) return true;
   if (e.force) d.cool = 0;
   P.mine = true;
+  P.gated = false;
   let said = false;
   try {
     said = d.say(e.text, e.voice, e.urgency || 0);
   } finally {
     P.mine = false;
   }
+  if (P.gated) e.gated = true;
   return said !== false;
 }
 
@@ -162,7 +179,14 @@ function handle(sim, events, { delay = 0, force = false } = {}) {
       continue;
     }
     if (e.fx) applyFx(sim, e.fx);
-    if (e.text) P.q.push({ text: e.text, voice: e.voice, urgency: e.urgency || 0, at: delay, force: force || e.urgency > 0, instr: e.instr, life: 14 });
+    // An instruction is waiting for a readback once it has been heard (atc-radio-ui.js: not on a frequency you are not on).
+    if (e.text && e.instr) e.instr.unheard = true;
+    if (!e.text) continue;
+    const item = { text: e.text, voice: e.voice, urgency: e.urgency || 0, at: delay, force: force || e.urgency > 0, instr: e.instr, life: 14 };
+    // The answer to your call (and anything urgent) goes before the controller's own lines still waiting for a gap.
+    const k = item.force ? P.q.findIndex((x) => !x.force) : -1;
+    if (k >= 0) P.q.splice(k, 0, item);
+    else P.q.push(item);
   }
 }
 
@@ -172,8 +196,15 @@ function flush(sim, dt) {
   e.at -= dt;
   e.life -= dt;
   if (e.at > 0) return;
-  if (sayNow(sim, e) || e.life <= 0) {
+  const said = sayNow(sim, e);
+  if (said || e.life <= 0) {
     P.q.shift();
+    if (e.instr) {
+      e.instr.unheard = false;
+      // Never heard (the radio was on another frequency): missed. Heard: due for its readback from now.
+      if (!said && e.gated) e.instr.missed = true;
+      else if (said) e.instr.t = P.ctl.st.t;
+    }
     if (e.instr && !P.hinted && P.api) {
       P.hinted = true;
       notify(sim, sim.touch || (P.ui && P.ui.touch) ? 'Tap READBACK to read the instruction back' : `Read it back: the READBACK button, or ${P.api.radioKeyName(sim)}`, 'info', 5);
@@ -188,6 +219,13 @@ function wrapSay(sim) {
   const inner = d.say;
   d.__plusHeard = true;
   d.say = function sayHeard(text, ...rest) {
+    // Not on this controller's frequency (the radio's channels): not heard. The director's call is not lost: it comes again.
+    if (live(sim) && !RADIO.hearsLine(sim, rest[0] || 'tower', P.ctl, P.snap)) {
+      P.gated = true;
+      if (!P.mine && P.saidSnap) for (const k in this.said) if (this.said[k] && !P.saidSnap[k]) this.said[k] = false;
+      if (!P.mine) this.cool = Math.max(this.cool, 1.5);
+      return false;
+    }
     if (!P.mine && live(sim)) {
       // An arrival on final while you were told to hold short: no take-off clearance, whoever asked.
       try {
@@ -260,6 +298,7 @@ export function attach(sim, api) {
   P.sim = sim;
   P.api = api;
   sim.atcPlus = { centre: '127.85', state };
+  RADIO.attach(sim, api);
   wrapSay(sim);
 }
 
@@ -270,6 +309,7 @@ export function reset(sim) {
   P.acc = 0;
   P.menuKey = '';
   P.nowKey = '';
+  RADIO.reset();
   if (sim) {
     sim.atcEmergency = null;
     clearCrews(sim);
@@ -289,14 +329,69 @@ export function request(sim, id) {
   if (!inCockpit(sim) || !sim.atc) return null;
   const s = snapOf(sim);
   P.ctl.vary = sim.atcVary || null;
+  if (id !== 'readback' && silent(sim, id, (PLUS_REQUESTS.find((q) => q.id === id) || {}).words || id, s)) return { you: P.lastYou, events: [], silent: true };
+  const atisWith = id === 'readback' || id === 'atis' ? '' : RADIO.youSuffix(P.ctl);
   const r = P.ctl.request(id, s);
   if (!r) return null;
-  if (r.you) notify(sim, `You: "${r.you}."`, id === 'mayday' || id === 'panpan' ? 'warn' : 'info', REPLY + 1.6);
+  if (r.you) r.you += atisWith;
+  if (r.you) notify(sim, `You: "${r.you}."`, id === 'mayday' || id === 'panpan' || id === 'rto' ? 'warn' : 'info', REPLY + 1.6);
   P.lastYou = r.you || '';
   handle(sim, r.events, { delay: id === 'readback' ? 1 : REPLY, force: true });
+  if (!/^(readback|atis|mayday|panpan|rto|cancel)$/.test(id)) askAtis(sim, s);
+  if (id === 'goaround' || id === 'cancelapp') steerAutopilot(sim);
   if (P.api) P.api.closeRadio();
   syncAll(sim, true);
   return r;
+}
+
+/**
+ * A call on a frequency nobody working you is on: the "You:" note goes up and
+ * nobody answers (a word on what to try follows). True when it was silent.
+ */
+export function silent(sim, id, words, s = P.snap || snapOf(sim)) {
+  if (!live(sim) || RADIO.callReaches(sim, id, P.ctl, s)) return false;
+  const c = RADIO.headLine();
+  P.lastYou = `${c ? c.name : 'Radio'}, ${s.cs}, ${words}`;
+  notify(sim, `You: "${P.lastYou}."`, 'info', REPLY + 1.6);
+  RADIO.noReply();
+  if (P.api) P.api.closeRadio();
+  return true;
+}
+
+/** The first call to a field: "do you have information Bravo?" (unless you said you had it). */
+function askAtis(sim, s) {
+  const e = P.ctl.atisCheck(s);
+  if (e) handle(sim, [e], { delay: 1.2, force: true });
+}
+
+/** One of the four basic requests was answered (pilot-systems.js deliver): the ATIS question, as for any first call. */
+export function answered(sim) {
+  if (inCockpit(sim) && sim.atc) askAtis(sim, P.snap || snapOf(sim));
+}
+
+/** ", with information Bravo" on a first call when you listened to the ATIS first. */
+export function youSuffix() {
+  return RADIO.youSuffix(P.ctl);
+}
+
+/**
+ * A go-around or a cancelled approach with the autopilot ON: it is given the
+ * controller's height and heading (a level change). With it off nothing is
+ * flown for you: the targets are on the card.
+ */
+function steerAutopilot(sim) {
+  const ap = sim.autopilot;
+  const tg = P.ctl.st.tg;
+  if (!ap || !ap.engaged || !tg.alt) return;
+  try {
+    ap.setMode('level');
+    ap.setSelectedAlt(tg.alt.v);
+    if (tg.hdg) ap.setSelectedHeading(tg.hdg.v);
+    if (sim.hud && typeof sim.hud.setAutopilot === 'function') sim.hud.setAutopilot(true, ap.status(sim.activeTarget), ap);
+    notify(sim, `Autopilot: ${tg.hdg ? `heading ${String(Math.round(tg.hdg.v)).padStart(3, '0')}, ` : ''}climb to ${Math.round(tg.alt.v).toLocaleString('en-GB')} ft`, 'info', 3);
+  } catch (e) {
+    void e;
+  }
 }
 
 /** Read back everything waiting. */
@@ -316,7 +411,7 @@ export function readback(sim) {
 /** The head line of the radio card / ATC window: "KESTREL TOWER 118.30". */
 export function freqLabel(sim) {
   if (!sim || !sim.aircraft || !sim.atc) return '';
-  const c = P.ctl.current(P.snap || snapOf(sim));
+  const c = RADIO.headLine() || P.ctl.current(P.snap || snapOf(sim));
   return `${c.name.toUpperCase()} ${c.freq}`;
 }
 
@@ -334,6 +429,8 @@ export function update(sim, dt) {
     if (P.ui && P.ui.chip.classList.contains('is-shown')) P.ui.chip.classList.remove('is-shown');
     return;
   }
+  // What the director has said so far this frame: a call it makes while you are on another frequency is put back (wrapSay).
+  P.saidSnap = RADIO.mistuned() ? { ...sim.atc.said } : null;
   flush(sim, dt);
   P.acc += dt;
   if (P.acc >= 0.25) {
@@ -341,8 +438,10 @@ export function update(sim, dt) {
     P.snap = s;
     P.ctl.vary = sim.atcVary || null;
     const ev = live(sim) ? P.ctl.step(P.acc, s) : [];
+    const step = P.acc;
     P.acc = 0;
     handle(sim, ev);
+    handle(sim, RADIO.tick(sim, s, P.ctl, step, live(sim)));
     syncAll(sim);
   }
 }
@@ -356,7 +455,7 @@ export function state() {
     targets: { alt: P.ctl.st.tg.alt && P.ctl.st.tg.alt.v, hdg: P.ctl.st.tg.hdg && P.ctl.st.tg.hdg.v, kts: P.ctl.st.tg.kts && P.ctl.st.tg.kts.v, direct: P.ctl.st.tg.direct && P.ctl.st.tg.direct.name },
     approach: P.ctl.st.approach, seq: P.ctl.st.seq, holdShort: P.ctl.st.holdShort, emergency: P.ctl.st.emergency, squawk: P.ctl.st.squawk,
     reminders: P.ctl.reminders, score: P.ctl.score(), shownScore: P.score, queued: P.q.length, lastYou: P.lastYou,
-    menu: P.snap ? P.ctl.menu(P.snap).map((r) => r.id) : [], scene: !!P.scene,
+    menu: P.snap ? P.ctl.menu(P.snap).map((r) => r.id) : [], scene: !!P.scene, radio: RADIO.radioState(),
   };
 }
 
@@ -402,6 +501,7 @@ function buildUi(sim) {
   now.innerHTML = '<div class="ap-unit"><b class="ap-who"></b><span class="ap-fq"></span></div><div class="ap-instr"></div><div class="ap-tg"></div><button class="ps-btn is-wide ap-rb" type="button" data-readback hidden>READBACK<small></small></button>';
   const head = radio.querySelector('.ps-head');
   head.after(now);
+  RADIO.build(sim, now);
   const grid = document.createElement('div');
   grid.className = 'ps-grid ap-grid';
   const base = radio.querySelector('.ps-grid:not(.ap-grid)');
@@ -440,11 +540,13 @@ export function syncAll(sim, force = false) {
   const c = P.ctl.current(s);
   const pend = P.ctl.pending();
   const rbWords = pend.map((i) => i.words).slice(-2).join(' · ');
-  const nowKey = `${c.name}|${c.freq}|${c.now}|${c.targets}|${rbWords}`;
+  // The head: the frequency the radio is on (the controller's, with auto-tune).
+  const hl = RADIO.headLine() || c;
+  const nowKey = `${hl.name}|${hl.freq}|${c.now}|${c.targets}|${rbWords}`;
   if (force || nowKey !== P.nowKey) {
     P.nowKey = nowKey;
-    ui.who.textContent = c.name.toUpperCase();
-    ui.fq.textContent = c.freq;
+    ui.who.textContent = hl.name.toUpperCase();
+    ui.fq.textContent = hl.freq;
     ui.instr.textContent = c.now;
     ui.tg.textContent = c.targets;
     ui.rb.hidden = !pend.length;
@@ -452,6 +554,7 @@ export function syncAll(sim, force = false) {
     ui.chipSmall.textContent = ui.touch ? rbWords : `${rbWords} · ${P.api.radioKeyName(sim)}`;
   }
   const open = P.api.state().radioOpen;
+  RADIO.sync(sim, force);
   if (open) {
     // The emergency calls are always there; the rest by the moment, fewer on a touchscreen's column.
     const all = P.ctl.menu(s).filter((r) => r.id !== 'readback');

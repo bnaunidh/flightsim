@@ -142,6 +142,7 @@ export function installRocketMenu(sim, api) {
     b.className = 'switch-btn';
     b.dataset.game = 'rocket';
     b.title = 'Island Rockets — fly to space';
+    b.setAttribute('aria-label', 'Rocket'); // the word hides on a narrow touch screen (icon only)
     b.innerHTML = `${rocketIcon(19)}<span>Rocket</span>`;
     bar.appendChild(b);
   }

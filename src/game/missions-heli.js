@@ -1229,7 +1229,7 @@ export const HELI_MISSIONS = [
         text: 'Lift off and fly out to the deck. It is dark and it is raining — fly the instruments.',
         hint: 'The beacon is the only thing out there. Hold a height and let it come to you.',
         atc: {
-          text: 'Rescue three, Rescue Coordination. Casualty on the deck, wind two seven zero at twenty, deck lights are on for you.',
+          text: 'Rescue three, Rescue Coordination. Casualty on the deck, wind two seven zero at two zero, deck lights are on for you.',
           voice: 'approach',
           urgency: 1,
         },

@@ -342,17 +342,39 @@ export function updateClaim(cl, p, rws, t) {
         rw = r;
       }
     }
-    // Lined up with a runway, low enough to be landing on it.
+    // Lined up with a runway, low enough to be landing on it. Side by side runways (09L/09R, 240 m
+    // apart) both pass the 700 m window: the one claimed is the one whose CENTRELINE you are nearest,
+    // so a final to 09R never holds or sends round traffic on 09L (Bug Test Team C, 2026-11-30; the
+    // owner: "dont let atc make them go around if u arriving/departing").
     if (!kind) {
       let best = Infinity;
+      let bestLat = Infinity;
       for (const r of rws) {
         const f = frame(r, p);
         const d = isFinal(r, p, f);
-        if (d != null && d < best) {
+        if (d == null) continue;
+        const lat = Math.abs(f.b);
+        const par = rw && sideBySide(r, rw);
+        if (par ? lat < bestLat : d < best) {
           best = d;
+          bestLat = lat;
           kind = 'final';
           rw = r;
           eta = Math.max(0, d) / Math.max(p.gs, 25);
+        }
+      }
+      // Low along 09R near its far end, 09R's final window has ended but 09L's (from further back) has
+      // not: still the strip you are over, not the one 240 m away (Team C's parallel check, 2026-12-01).
+      if (kind === 'final') {
+        const lat0 = Math.abs(frame(rw, p).b);
+        for (const r of rws) {
+          if (r === rw || !sideBySide(r, rw)) continue;
+          const f = frame(r, p);
+          if (Math.abs(f.b) < lat0 && Math.abs(f.a) < r.half + P.finalDist) {
+            rw = r;
+            eta = 0;
+            break;
+          }
         }
       }
     }
@@ -381,6 +403,16 @@ export function updateClaim(cl, p, rws, t) {
         // Round the circuit to the nearer end: half as far again as straight there.
         const dEnd = Math.min(Math.hypot(f.a - r.half, f.b), Math.hypot(f.a + r.half, f.b));
         eta = Math.max(30, (dEnd * 1.5) / Math.max(p.gs, 25));
+        // Low along 09R, past its end: the circuit of the strip you are on, not 09L's (Team C, 2026-12-01).
+        const lat0 = Math.abs(f.b);
+        for (const q of rws) {
+          if (q === r || !sideBySide(q, r)) continue;
+          const g = frame(q, p);
+          if (Math.abs(g.b) < lat0 && Math.abs(g.b) < q.hw + 100 && Math.abs(g.a) < q.half + 1500) {
+            rw = q;
+            break;
+          }
+        }
       }
     }
   }
@@ -443,6 +475,30 @@ function endClaim(cl) {
 /** Does this claim keep the traffic off its runway (09/27)? */
 export function blocksMain(cl) {
   return !!(cl && cl.kind && cl.rw && cl.rw.crossesMain && !cl.parkedOff);
+}
+
+/**
+ * Does this claim keep traffic off runway `rw`: a claim on `rw` itself, or on a runway that crosses it?
+ * Per runway: a claim on 09R (beside 09L, never across it) does not keep anybody off 09L, and the other
+ * way round. (blocksMain is this for 09/27, with the parked-off exception.)
+ */
+export function blocksRunway(cl, rw) {
+  if (!cl || !cl.kind || !cl.rw || !rw) return false;
+  if (cl.rw === rw || cl.rw.id === rw.id) return !(cl.parkedOff && rw.id === 'main');
+  return crosses(cl.rw, rw);
+}
+
+/** Two runways side by side: the same way (either end), not crossing. */
+export function sideBySide(a, b) {
+  if (!a || !b || a === b) return false;
+  return Math.abs(Math.sin((a.headingDeg - b.headingDeg) * DEG)) < 0.05 && !crosses(a, b);
+}
+
+/** The runway that lies beside the traffic's own (09/27): an international field's 09R/27L, or null. */
+export function parallelOf(rws) {
+  const m = rws && rws[0];
+  if (!m) return null;
+  return rws.find((r) => r !== m && sideBySide(r, m)) || null;
 }
 
 /** Stronger of two claims (for the one the tower talks about): on it, then final, circuit, climb; then the sooner. */

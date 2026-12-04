@@ -8,7 +8,7 @@
  *     Try again and Main menu; she goes on sinking behind the card
  *   - a bad arrival (banked, steep, nose down, too fast) is the crash it was
  *   - an airliner's rafts at its doors, a fast jet's dinghy and helicopter
- *   - a helicopter on the water is what it was
+ *   - a helicopter on the water ditches its own way (floats, or a slow roll over; v83.1)
  *   - quit while afloat, restart mid-sink, back to the airfield
  *   - a mission that does not expect it fails in the runner's own words;
  *     Both Engines Out expects it and pays
@@ -257,7 +257,9 @@ export async function check(sim, r, say) {
   ac.onGround = false;
   sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
   held(20, 0.05);
-  r.ok('helicopter: no ditching of ours: what it always did', st().phase === null && !ac.ditched && ac.crashed, ac.crashReason);
+  // Since v83.1 (GM decision on Bug Test Team C's report) a helicopter that touches the sea gently ditches:
+  // the R44's floats come out and she sits upright (tests/features/heli-ditch.*). It crashed here before.
+  r.ok('helicopter: a gentle touch on the sea is a ditching of its own — floats out, upright, no crash', st().phase === 'heli' && ac.ditched && !ac.crashed && st().floats, `${st().phase}, ditched ${ac.ditched}, crashed ${ac.crashed} ${ac.crashReason || ''}`);
   sim.override = null;
   sim.quitToMenu('main');
 

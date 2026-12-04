@@ -589,6 +589,7 @@ function stepCrashPrep(sim) {
     S.prepAt = Infinity;
     loadSea();
     loadScars();
+    loadBuilding();
   }
   // A program is keyed on how many lights are lit, and that moves as you fly (the lamps of a town, your own landing
   // light). What is only drawn in a crash has no draw to catch that, so it is looked at here, every couple of seconds.
@@ -979,6 +980,8 @@ function resetAll(sim) {
   endReplay(sim, false);
   closeUnderwater();
   if (S.scars) S.scars.clear();
+  if (S.bldg) S.bldg.clear();
+  BLDG.pending = null;
   endSink();
   clearRafts(sim);
   S.npcs.length = 0;
@@ -1082,6 +1085,17 @@ function crashed(sim, c) {
     normal.normalize();
   } else groundNormal(world.x, world.z, normal);
   hit.normal = normal;
+  // Into a building's wall: the wall breaks apart a bit where it went in (./breakup/building.js).
+  if (kind === 'concrete' && !COMIC.on) {
+    const ob = obstacleAt(world.x, world.y, world.z) || obstacleAt(world.x + vel.x * 0.03, world.y + vel.y * 0.03, world.z + vel.z * 0.03);
+    if (ob && (!BLDG.mod || BLDG.mod.isBuilding(ob))) {
+      try {
+        buildingHit(sim, ob, world, vel, S.clock);
+      } catch (err) {
+        console.warn('[breakup] the building hit could not run', err);
+      }
+    }
+  }
   // The tail struck the ground (a nose-high landing, a rotation too far): the rear fuselage, so the fin and
   // BOTH tailplanes next to it share the blow. The centre line is a tie between the tailplanes, and one of them
   // alone came off, on one side only (the crash sweep, finding 8). A helicopter's tail rotor is its own zone.
@@ -1224,6 +1238,55 @@ function lightSea(sim) {
 }
 
 const SCARS = { mod: null, loading: null };
+
+/*
+ * A building hit (the owner, 2026-11-30: "if you fly into a building maybe the building should also break
+ * apart a bit"): ./breakup/building.js, fetched with the slide marks a few seconds into a flight. A crash
+ * into a wall before it has arrived waits for it (a few milliseconds) and is posed by the time since the hit.
+ */
+const BLDG = { mod: null, loading: null, pending: null };
+function loadBuilding() {
+  if (BLDG.mod || BLDG.loading) return BLDG.loading;
+  BLDG.loading = import('./breakup/building.js')
+    .then((m) => {
+      BLDG.mod = m;
+      BLDG.loading = null;
+      if (BLDG.pending) {
+        const p = BLDG.pending;
+        BLDG.pending = null;
+        buildingHit(p.sim, p.ob, p.world, p.vel, p.t0);
+      }
+    })
+    .catch((e) => {
+      console.warn('[breakup] the building hit did not load', e);
+      BLDG.loading = null;
+      BLDG.pending = null;
+    });
+  return BLDG.loading;
+}
+
+/** For the tests and the dev console: the building hits of this flight ({ hits, chunks, posed }), or null. */
+export function buildingHits() {
+  return S.bldg ? { ...S.bldg.stats, kept: S.bldg.hits.length, gapShown: S.bldg.gaps.some((g) => g.visible), drawn: !!(S.bldg.mesh && S.bldg.mesh.visible) } : null;
+}
+
+/** The aeroplane went into `ob` (a building's obstacle box) at `world`, at crash time `t0`: break the wall a bit. */
+function buildingHit(sim, ob, world, vel, t0 = S.clock) {
+  if (!BLDG.mod) {
+    BLDG.pending = { sim, ob, world: world.clone(), vel: vel.clone(), t0 };
+    loadBuilding();
+    return;
+  }
+  if (!BLDG.mod.isBuilding(ob)) return;
+  const parent = fxParent();
+  if (!parent) return;
+  if (!S.bldg || S.bldg.parent !== parent) {
+    if (S.bldg) S.bldg.dispose();
+    S.bldg = new BLDG.mod.BuildingHits(parent, S.quality);
+  }
+  S.bldg.hit(ob, world, vel, { t0, seed: (S.seed || 1) ^ 0x5bd1e995, ground: (x, z) => renderedHeight(x, z), fx: S.fx });
+  S.bldg.pose(S.clock);
+}
 
 function loadScars() {
   if (S.scars || SCARS.loading) return;
@@ -2489,6 +2552,7 @@ function frame(sim, dt, inner, args) {
   if (U.env) stepUnderwater(sim, gdt);
   // The effects: live they run on the game's clock; in a replay, playReplay steps them to its own.
   if (S.fx && running && !S.replay) S.fx.update(gdt, sim.camera);
+  if (S.bldg && running && !S.replay) S.bldg.pose(S.clock);
   if (S.replay) playReplay(sim, dt);
   recordPre(sim, gdt);
   const ms = now() - t0;
@@ -3071,6 +3135,7 @@ export function seekReplay(sim, t) {
     wreckSeek(R.t);
   }
   poseAt(R.t);
+  if (S.bldg && r && !R.flight) S.bldg.pose(r.t0 + R.t);
   syncBar();
   return true;
 }
@@ -3259,6 +3324,7 @@ function playReplay(sim, dt) {
   const t = Math.min(R.t, R.end);
   poseAt(t);
   if (S.scars && !R.flight) S.scars.showUpTo(t);
+  if (S.bldg && S.rec && !R.flight) S.bldg.pose(S.rec.t0 + t);
   // The camera, orbiting — from the airframe towards where it all ended up — unless the player has another one chosen.
   const cam = sim.camera;
   if (cam) {
@@ -3671,6 +3737,8 @@ registerExtension({
     if (S.fx) S.fx.dispose();
     if (S.scars) S.scars.dispose();
     S.scars = null;
+    if (S.bldg) S.bldg.dispose();
+    S.bldg = null;
     S.fxGroup = group;
     S.fx = recordFx(new BreakupFx(group, S.quality));
     seaOnFx();

@@ -131,6 +131,10 @@ export const PLUS_REQUESTS = Object.freeze([
   { id: 'ils', label: 'ILS approach', words: 'request the ILS' },
   { id: 'visual', label: 'Visual approach', words: 'request a visual approach' },
   { id: 'goaround', label: 'Go around', words: 'going around' },
+  // The aborts (the owner, 2026-12-01: "an ABORT landing or arrival in ATC"), and the ATIS acknowledged.
+  { id: 'rto', label: 'Abort take-off', words: 'stopping', warn: true },
+  { id: 'cancelapp', label: 'Cancel approach', words: 'cancel the approach', warn: true },
+  { id: 'atis', label: 'Have the ATIS', words: 'we have the information' },
   { id: 'following', label: 'Flight following', words: 'request flight following' },
   { id: 'freq', label: 'Freq change', words: 'request frequency change' },
   { id: 'position', label: 'Position', words: 'position report' },
@@ -155,9 +159,25 @@ export function runwayConflict(s) {
   for (const o of s.traffic || []) {
     if (o.onGround || (o.phase !== 'approach' && o.phase !== 'landing')) continue;
     const f = frameOf(s, o.x, o.z);
-    if (f.along > -200 && f.along < 7000 && Math.abs(f.cross) < 1500) return { busy: false, o };
+    if (f.along > -200 && f.along < 7000 && Math.abs(f.cross) < 1500 && sameLane(s, f.cross)) return { busy: false, o };
   }
   return null;
+}
+
+/**
+ * Is something `cross` metres off the field's centreline in line with the
+ * runway YOU are using? Only a question at a field with a parallel: the
+ * snapshot's `lanes` are the side-by-side centrelines in the same frame
+ * (`cross`, metres; atc-plus.js snapOf) and `lane` is yours. Traffic on
+ * final to the other one is no reason to hold you short or send you round
+ * (the owner: "only for conflicts on the same runway").
+ */
+export function sameLane(s, cross) {
+  const L = s.lanes;
+  if (!Array.isArray(L) || L.length < 2) return true;
+  let best = 0;
+  for (let i = 1; i < L.length; i++) if (Math.abs(cross - L[i]) < Math.abs(cross - L[best])) best = i;
+  return best === (s.lane || 0);
 }
 
 function squawkFrom(rand) {
@@ -193,6 +213,7 @@ export class AtcController {
       approach: null, seq: null, holdShort: false, lineup: null, conflictSaid: false,
       emergency: null, emgStill: 0, still: 0, scoreShown: false, gaSaid: false,
       adv: {}, advNext: 0, zoneGone: 0, chaseNext: 0, vs: 0, altWas: NaN, lastTraffic: null,
+      rto: null, gsWas: NaN, gsRate: 0, missed: null, hold: null, apCancelled: false, atisAsked: false, atisHave: null,
     };
     this.instr = [];
     this.reminders = 0;
@@ -249,7 +270,7 @@ export class AtcController {
   }
 
   pending() {
-    return this.instr.filter((i) => !i.read && !i.missed);
+    return this.instr.filter((i) => !i.read && !i.missed && !i.cancelled && !i.unheard);
   }
 
   /* ---------------- the menu ---------------- */
@@ -264,7 +285,10 @@ export class AtcController {
     };
     if (this.pending().length) add('readback', this.pending().map((i) => i.words).slice(-2).join(' · '));
     if (s.crashed) return out;
+    if (st.atisAsked && !st.atisHave && s.atis && s.atis.letter) add('atis', `information ${s.atis.letter}`);
     if (s.onGround) {
+      // On the runway at speed and still speeding up: the take-off can be rejected.
+      if (this.canReject(s)) add('rto', `runway ${s.field.rw}`);
       if (!st.clearance && !st.departed) add('clearance', s.cls === 'jet' ? 'IFR' : 'VFR departure');
       if (st.emergency) add('cancel', st.emergency === 'mayday' ? 'MAYDAY' : 'PAN-PAN');
       return out;
@@ -280,7 +304,8 @@ export class AtcController {
       if (low) add('goaround', `runway ${s.field.rw}`);
       return out;
     }
-    if (low && fr.along > -500 && fr.along < 8000) add('goaround', `runway ${s.field.rw}`);
+    if (this.onFinal(s)) add('goaround', `runway ${s.field.rw}`);
+    else if ((st.approach || st.seq) && !st.missed) add('cancelapp', st.approach ? `${st.approach.kind === 'ils' ? 'ILS' : 'visual'} ${s.field.rw}` : 'the arrival');
     if (near && !st.departing && !(st.approach && st.approach.kind === 'ils')) add('ils', `runway ${s.field.rw}`);
     if (near && !st.departing && !(st.approach && st.approach.kind === 'visual')) add('visual', `runway ${s.field.rw}`);
     if (a.up) add('climb', `to ${altWords(a.up)}`);
@@ -292,6 +317,79 @@ export class AtcController {
     add('mayday', 'distress');
     add('panpan', 'urgency');
     return out;
+  }
+
+  /** Rolling on the runway and still speeding up (not a landing's roll-out): a take-off you can reject. */
+  canReject(s) {
+    return !!(s.onGround && s.onRunway && s.gs > 8 && this.st.gsRate > 0.15 && !this.st.rto);
+  }
+
+  /** On the final approach, anywhere from established (or lined up within 15 km) down to the runway: a go-around. */
+  onFinal(s) {
+    if (s.onGround) return false;
+    const st = this.st;
+    const fr = frameOf(s);
+    const d = Math.hypot(s.x - s.field.x, s.z - s.field.z);
+    if (s.aglFt < 2000 && d < 8000 && fr.along > -500 && fr.along < 8000) return true;
+    if (st.approach && st.approach.stage === 'established' && fr.along > -500 && fr.along < 30000) return true;
+    return fr.along > 0 && fr.along < 15000 && Math.abs(fr.cross) < 1500 && Math.abs(angDiff(s.hdg, s.field.crs)) < 45 && s.aglFt < 4000 && (st.unit === 'tower' || !!st.approach);
+  }
+
+  /** Cancel what was waiting for a readback (a take-off clearance overtaken by the abort): off the score, off the chip. */
+  cancelPending(kinds) {
+    for (const i of this.pending()) if (!kinds || kinds.includes(i.kind)) i.cancelled = true;
+  }
+
+  /**
+   * After a go-around: the missed approach. With an approach controller the
+   * tower hands you over for another approach; at a field without one, the
+   * tower keeps you in its circuit. An AI arrival behind moves up to number one.
+   */
+  missedApproach(s, ev) {
+    const st = this.st;
+    const from = st.unit;
+    const fq = freqsFor(s.field.name, s.zone && s.zone.freq);
+    for (const o of s.traffic || []) {
+      if (o.onGround || (o.phase !== 'approach' && o.phase !== 'landing')) continue;
+      const f = frameOf(s, o.x, o.z);
+      if (f.along > 0 && f.along < 20000 && Math.abs(f.cross) < 2500 && sameLane(s, f.cross)) {
+        ev.push(this.line(`${o.cs}, ${s.field.name} Tower, continue approach runway ${s.field.rw}, you are number one.`, { unit: 'tower' }));
+        break;
+      }
+    }
+    if (s.zone) {
+      const nm = unitName('approach', s);
+      const i = this.issue('contact', `Contact ${nm} ${fq.approach}`, `${nm}, ${fq.approach}`);
+      ev.push(this.line(`${s.cs}, contact ${nm}, ${fq.approach}, for another approach.`, { unit: from, instr: i, key: 'c.missedContact', slots: { nm, fq: fq.approach } }));
+      st.unit = 'approach';
+      st.missed = { t: st.t, called: false };
+    } else {
+      st.missed = { t: st.t, called: true };
+      ev.push(this.line(`${s.cs}, after the climb, make right traffic runway ${s.field.rw}, report downwind for another approach.`, { unit: 'tower', key: 'c.missedCircuit' }));
+    }
+  }
+
+  /** The ATC's question on your first call, if you did not say you have the ATIS: null when not to ask. */
+  atisCheck(s) {
+    const st = this.st;
+    const a = s && s.atis;
+    if (!a || !a.letter || st.atisAsked || st.atisHave === a.letter) return null;
+    st.atisAsked = true;
+    if (a.have === a.letter) {
+      st.atisHave = a.letter;
+      return null;
+    }
+    this.snap = s;
+    return this.line(`${s.cs}, do you have information ${a.letter}?`, { key: 'c.atisAsk', slots: { letter: a.letter } });
+  }
+
+  /** A controller's hand-off line when the frequency changes without one (the radio's manual tuning). */
+  handoffLine(s, from, to) {
+    this.snap = s;
+    const fq = freqsFor(s.field.name, s.zone && s.zone.freq);
+    const nm = unitName(to, s);
+    const i = this.issue('contact', `Contact ${nm} ${fq[to]}`, `${nm}, ${fq[to]}`);
+    return this.line(`${s.cs}, contact ${nm}, ${fq[to]}.`, { unit: from, instr: i, key: 'c.handoff', slots: { nm, fq: fq[to] } });
   }
 
   /* ---------------- requests ---------------- */
@@ -384,6 +482,13 @@ export class AtcController {
         you = `${un}, ${cs}, ${fromField(s)} of ${s.field.name}, request ${id === 'ils' ? 'the ILS' : 'a visual approach'} runway ${rw}`;
         st.departing = false;
         st.seq = null;
+        st.hold = null;
+        st.missed = null;
+        // Rejoining after a cancelled approach: the director's landing calls are back.
+        if (st.apCancelled) {
+          st.apCancelled = false;
+          ev.push({ text: '', fx: { unblock: ['final', 'continue', 'shortfinal'] } });
+        }
         if (id === 'ils') this.startIls(s, ev);
         else this.startVisual(s, ev);
         break;
@@ -397,7 +502,86 @@ export class AtcController {
         this.setHdg(s.field.crs, i);
         st.approach = null;
         st.seq = null;
+        st.hold = null;
         say(`${cs}, ${un}, roger, ${w.toLowerCase()}.`, { instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] }, key: 'c.goaround', slots: { gaw: w.toLowerCase() } });
+        this.cancelPending(['land', 'sequence', 'approach']);
+        this.missedApproach(s, ev);
+        break;
+      }
+      case 'rto': {
+        you = `${un}, ${cs}, stopping`;
+        if (!s.onGround) {
+          say(`${cs}, ${un}, you are airborne. Say intentions.`, { key: 'c.rtoAirborne' });
+          break;
+        }
+        st.rto = { t: st.t, stage: 'stopping', still: 0 };
+        st.lineup = null;
+        st.holdShort = false;
+        this.clearTargets();
+        this.cancelPending(['takeoff', 'lineup']);
+        const tw = unitName('tower', s);
+        st.unit = 'tower';
+        const i = this.issue('rto', 'Stop, hold position', 'Holding position');
+        say(`${cs}, ${tw}, roger, stop, hold position.`, { unit: 'tower', urgency: 1, instr: i, fx: { block: ['clearance'] }, key: 'c.rto' });
+        // Whoever was following holds; an arrival on final to this runway goes around.
+        for (const o of s.traffic || []) {
+          const f = frameOf(s, o.x, o.z);
+          if (!sameLane(s, f.cross) || Math.abs(f.cross) > 2500) continue;
+          if (!o.onGround && (o.phase === 'approach' || o.phase === 'landing') && f.along > 0 && f.along < 9000) {
+            say(`${o.cs}, ${tw}, go around, runway occupied. Fly runway heading.`, { unit: 'tower' });
+            break;
+          }
+          if (o.onGround && f.along > -800 && f.along < 400) {
+            say(`${o.cs}, ${tw}, hold position, aircraft stopping on the runway.`, { unit: 'tower' });
+            break;
+          }
+        }
+        break;
+      }
+      case 'cancelapp': {
+        you = `${un}, ${cs}, cancelling the approach`;
+        if (s.onGround) {
+          say(`${cs}, ${un}, roger.`, { key: 'c.cancelGround' });
+          break;
+        }
+        const A = this.approachAlts(s);
+        const d = Math.hypot(s.x - s.field.x, s.z - s.field.z);
+        const busy = (s.traffic || []).some((o) => !o.onGround && (o.phase === 'approach' || o.phase === 'landing') && Math.hypot(o.x - s.field.x, o.z - s.field.z) < 20000);
+        this.cancelPending(['approach', 'vector', 'sequence', 'land', 'direct']);
+        this.clearTargets();
+        st.approach = null;
+        st.seq = null;
+        st.missed = null;
+        st.apCancelled = true;
+        const fx = { block: ['final', 'continue', 'shortfinal'] };
+        const alt = Math.max(A.vec, Math.round(s.altFt / 500) * 500);
+        if (busy) {
+          // Traffic in the sequence: a hold over the field until they are in.
+          st.hold = { t: st.t, said: false };
+          const w = `Hold over ${s.field.name}, maintain ${altWords(alt)}`;
+          const i = this.issue('hold', w, `Hold over ${s.field.name}, ${altWords(alt)}`, { alt });
+          this.setAlt(alt, s, i);
+          st.tg.direct = { name: s.field.name, x: s.field.x, z: s.field.z, t0: st.t, off: 0, i };
+          say(`${cs}, ${un}, roger, approach cancelled. Hold over ${s.field.name}, maintain ${altWords(alt)}, right-hand turns. Expect further clearance in five minutes, traffic in the sequence.`, { instr: i, fx, key: 'c.cancelHold', slots: { alt: altWords(alt) } });
+        } else if (d < 15000) {
+          // Close in: vectors round for another go.
+          const h = Math.round(s.hdg / 10) * 10;
+          const w = `Fly heading ${hdgWords(h)}, maintain ${altWords(alt)}`;
+          const i = this.issue('vector', w, w, { hdg: h, alt });
+          this.setHdg(h, i);
+          this.setAlt(alt, s, i);
+          say(`${cs}, ${un}, roger, approach cancelled. Fly heading ${hdgWords(h)}, maintain ${altWords(alt)}. Report ready for another approach.`, { instr: i, fx, key: 'c.cancelVectors', slots: { hdg: hdgWords(h), alt: altWords(alt) } });
+        } else {
+          say(`${cs}, ${un}, roger, approach cancelled. Own navigation, rejoin at your discretion, and call me when you want the approach.`, { fx, key: 'c.cancelRejoin' });
+        }
+        break;
+      }
+      case 'atis': {
+        const L = (s.atis && s.atis.letter) || '';
+        you = `${un}, ${cs}, we have information ${L}`;
+        st.atisAsked = true;
+        st.atisHave = L;
+        say(`${cs}, ${un}, roger, information ${L} is current.`, { key: 'c.atisHave', slots: { letter: L } });
         break;
       }
       case 'freq': {
@@ -720,6 +904,10 @@ export class AtcController {
     // Our own climb rate from the altitudes we are given, smoothed (ft/min).
     if (Number.isFinite(st.altWas) && dt > 0) st.vs += (((s.altFt - st.altWas) / dt) * 60 - st.vs) * Math.min(1, dt / 2);
     st.altWas = s.altFt;
+    // The ground speed's rate (m/s per s), smoothed: a take-off roll speeds up, a landing roll slows down.
+    if (Number.isFinite(st.gsWas) && dt > 0) st.gsRate += (((s.gs || 0) - st.gsWas) / dt - st.gsRate) * Math.min(1, dt / 1.5);
+    st.gsWas = s.gs || 0;
+    if (air && st.rto) st.rto = null;
     if (!air) st.lastGround = { onRunway: s.onRunway, nearRunway: s.nearRunway };
     if (air !== st.wasAir) st.still = 0;
     if (air) st.scoreShown = false;
@@ -743,6 +931,24 @@ export class AtcController {
 
   groundStep(dt, s, ev) {
     const st = this.st;
+    if (st.rto) {
+      // The rejected take-off: stopped, then off the runway and back to the holding point for another go.
+      const r = st.rto;
+      st.unit = 'tower';
+      r.still = s.gs < 1.5 ? r.still + dt : 0;
+      if (r.stage === 'stopping' && r.still > 2 && !this.busy()) {
+        r.stage = 'stopped';
+        const w = `Vacate the runway, taxi back to the holding point runway ${s.field.rw}`;
+        const i = this.issue('taxiback', w, `Vacating, back to the holding point runway ${s.field.rw}`);
+        ev.push(this.line(`${s.cs}, ${s.field.name} Tower, when able, vacate the runway and taxi back to the holding point runway ${s.field.rw}. Report ready for departure.`, { unit: 'tower', instr: i, key: 'c.rtoTaxi' }));
+      } else if (r.stage === 'stopped' && !s.onRunway) {
+        // Clear of it: the tower lines you up again from the holding point (the director's own clearance stays held).
+        st.rto = null;
+        st.holdShort = true;
+        st.conflictSaid = false;
+      } else if (st.t - r.t > 600) st.rto = null;
+      return;
+    }
     st.unit = this.unitFor(s);
     if (st.departed) {
       st.departing = false;
@@ -845,7 +1051,7 @@ export class AtcController {
           st.unit = want;
           return;
         }
-        if (want === 'tower' && !(st.approach && st.approach.kind === 'ils' && st.approach.stage !== 'established')) {
+        if (want === 'tower' && !(st.missed && st.t - st.missed.t < 150) && !(st.approach && st.approach.kind === 'ils' && st.approach.stage !== 'established')) {
           const i = this.issue('contact', `Contact ${s.field.name} Tower ${fq.tower}`, `${s.field.name} Tower, ${fq.tower}`);
           ev.push(this.line(`${s.cs}, contact ${s.field.name} Tower, ${fq.tower}.`, { instr: i, key: 'c.towerContact', slots: { fqt: fq.tower } }));
           st.unit = 'tower';
@@ -862,11 +1068,35 @@ export class AtcController {
       }
     }
     if (st.emergency) return;
+    if (!this.busy() && !ev.length) this.missedStep(s, ev);
     if (!this.busy() && !ev.length) this.approachStep(s, ev);
     if (!ev.length) this.sequenceStep(s, ev);
     if (!this.busy() && !ev.length) this.goAroundStep(s, ev);
     if (!this.busy() && !ev.length) this.advisoryStep(s, ev);
     if (!ev.length) this.complianceStep(dt, s, ev);
+  }
+
+  /** After a missed approach, approach takes you for another one; out of a hold once the traffic is in. */
+  missedStep(s, ev) {
+    const st = this.st;
+    const m = st.missed;
+    if (m && !m.called && st.t - m.t > 12) {
+      m.called = true;
+      ev.push(this.line(`${s.cs}, ${unitName(st.unit, s)}, radar contact. Vectors for another ILS approach runway ${s.field.rw}.`, { key: 'c.missedRadar' }));
+      st.departing = false;
+      this.startIls(s, ev);
+      return;
+    }
+    if (m && st.t - m.t > 150) st.missed = null;
+    const h = st.hold;
+    if (h && !h.said) {
+      const busy = (s.traffic || []).some((o) => !o.onGround && (o.phase === 'approach' || o.phase === 'landing') && Math.hypot(o.x - s.field.x, o.z - s.field.z) < 20000);
+      if ((st.t - h.t > 90 && !busy) || st.t - h.t > 300) {
+        h.said = true;
+        st.hold = null;
+        ev.push(this.line(`${s.cs}, ${unitName(st.unit, s)}, the traffic is in. Leave the hold, request the ILS or a visual approach when ready.`, { key: 'c.holdOut' }));
+      }
+    }
   }
 
   /** Behind an AI arrival on final: number two, follow it; the landing clearance waits until it is down. */
@@ -880,7 +1110,7 @@ export class AtcController {
       for (const o of s.traffic || []) {
         if (o.onGround || (o.phase !== 'approach' && o.phase !== 'landing')) continue;
         const f = frameOf(s, o.x, o.z);
-        if (f.along > 0 && f.along < fr.along - 300 && Math.abs(f.cross) < 2500) ahead.push({ o, along: f.along });
+        if (f.along > 0 && f.along < fr.along - 300 && Math.abs(f.cross) < 2500 && sameLane(s, f.cross)) ahead.push({ o, along: f.along });
       }
     }
     if (!ahead.length || (st.seq && st.t - st.seq.t > 180)) {
@@ -926,6 +1156,9 @@ export class AtcController {
     st.approach = null;
     st.seq = null;
     ev.push(this.line(`${s.cs}, go around, traffic on the runway. Fly runway heading, climb and maintain ${altWords(alt)}.`, { unit: 'tower', urgency: 1, instr: i, fx: { unblock: ['final', 'continue', 'shortfinal'] }, key: 'c.goaroundTower', slots: { alt: altWords(alt) } }));
+    this.cancelPending(['land', 'sequence', 'approach']);
+    st.unit = 'tower';
+    this.missedApproach(s, ev);
   }
 
   /** "Traffic, two o'clock, 3 miles, Kanal 47, a Meridian 220, 1,000 feet below, descending." */
@@ -1013,7 +1246,7 @@ export class AtcController {
   /* ---------------- the score ---------------- */
 
   score() {
-    const all = this.instr;
+    const all = this.instr.filter((i) => !i.cancelled);
     const read = all.filter((i) => i.read && !i.late).length;
     const late = all.filter((i) => i.read && i.late).length;
     const missed = all.filter((i) => i.missed || (!i.read && !i.missed)).length;

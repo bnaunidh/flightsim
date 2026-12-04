@@ -135,7 +135,8 @@ const rng = () => {
   const fl = A.flares;
   ok('flares is an action in Weapons for the aeroplane and the helicopter (the disaster works in both)', !!fl && fl.group === 'Weapons' && fl.ctx.includes('plane') && fl.ctx.includes('heli'), JSON.stringify(fl));
   const flareSharers = Object.entries(A).filter(([id, a]) => id !== 'flares' && a.default.some((c) => fl.default.includes(c))).map(([id]) => id).sort();
-  ok('the flares key is shared only with Air Force One\'s decoys and quick chat, by design', JSON.stringify(flareSharers) === JSON.stringify(['afoFlare', 'mpChat2']), flareSharers.join(', '));
+  // paxSkip (passenger mode, v83.2) acts only while riding in an airliner's cabin, where no flares exist.
+  ok('the flares key is shared only with Air Force One\'s decoys, quick chat and the passenger skip, by design', JSON.stringify(flareSharers) === JSON.stringify(['afoFlare', 'mpChat2', 'paxSkip']), flareSharers.join(', '));
   const clashes = Input.findConflicts(Input.defaultBindings());
   ok('no two default keys clash with the weapons in the registry', Object.keys(clashes).length === 0, JSON.stringify(clashes).slice(0, 200));
   // Every other key a plane-context action uses, against the fire key, by walking the whole registry.

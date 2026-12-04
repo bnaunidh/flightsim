@@ -55,6 +55,7 @@ import { groundAt } from './staff/walk.js';
 import { raceState } from './race.js';
 import { addInteractSource } from './interact.js';
 import { multiCrew, seatWhy, flyAsCopilot } from './copilot/hook.js';
+import { paxWhy, offerPass } from './passenger/hook.js';
 
 const R = {
   sim: null,
@@ -340,11 +341,81 @@ const PROVIDER = {
 const RESET_BUTTONS = [{ id: 'reset', label: 'Reset' }];
 
 /*
- * FLY AS CO-PILOT at a parked airliner (features/copilot): beside its body,
- * E (or the Use button) takes the right-hand seat — a new Free Flight in it,
- * where it stands, as O does for the left — and an AI captain flies a short
- * trip. Only for a type with two pilots, and only one you own, as any ride.
+ * BOARD a parked airliner (the owner: "if you walk up to sum plane itll be
+ * like: fly as pilot, fly as passenger, fly as co pilot"): beside its body, E
+ * (or the Use button) opens the jet bridge door's own small menu — FLY AS
+ * PILOT (the ride, as O is), FLY AS CO-PILOT (features/copilot: the
+ * right-hand seat, an AI captain flying a short trip) and FLY AS PASSENGER
+ * (features/passenger: the boarding pass, then a seat in the cabin). Only for
+ * a type with two pilots, and only one you own, as any ride.
  */
+const SEATS = { el: null };
+
+function closeSeats() {
+  if (SEATS.el && SEATS.el.parentNode) SEATS.el.parentNode.removeChild(SEATS.el);
+  SEATS.el = null;
+  const ctl = onFoot.control;
+  if (ctl && ctl.seatsMenu) onFoot.setControl(null);
+}
+
+async function openSeats(sim, ride, type) {
+  if (SEATS.el || typeof document === 'undefined') return;
+  try {
+    const BD = await import('./jetway/board.js');
+    BD.addMenuCss();
+  } catch (e) {
+    /* the buttons still work unstyled */
+  }
+  if (!onFoot.active) return;
+  const no = seatWhy(sim, type);
+  const pno = paxWhy(sim, type);
+  const k = sim.touch ? '' : keyName('interact', sim);
+  const el = document.createElement('div');
+  el.className = 'jw-menu on rides-seats';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', `Board the ${type.name}`);
+  el.innerHTML = `<h4>Board the ${type.name}</h4><div class="row">`
+    + '<button type="button" data-seat="pilot">Fly as pilot<small>your aeroplane</small></button>'
+    + `<button type="button" data-seat="copilot"${no ? ' disabled' : ''}>Fly as co-pilot<small>${no || 'the captain flies, you help'}</small></button>`
+    + `<button type="button" data-seat="passenger"${pno ? ' disabled' : ''}>Fly as passenger<small>${pno || 'a seat and a boarding pass'}</small></button>`
+    + `<button type="button" data-seat="close">Close${k ? `<kbd>${k}</kbd>` : ''}</button></div>`;
+  const go = (seat) => {
+    closeSeats();
+    if (seat === 'pilot') takeRide(sim, ride);
+    else if (seat === 'copilot') {
+      if (takeRide(sim, ride)) flyAsCopilot(sim, { from: 'ride', wait: true, typeId: type.id });
+    } else if (seat === 'passenger') offerPass(sim, { from: 'ride', typeId: type.id, airline: ride.paint || null, gate: ride.gate, go: () => takeRide(sim, ride) });
+  };
+  el.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    const btn = ev.target && ev.target.closest ? ev.target.closest('button') : null;
+    if (!btn || btn.disabled) return;
+    ev.preventDefault();
+    go(btn.dataset.seat);
+  });
+  (document.querySelector('.of-root') || extLayer()).appendChild(el);
+  SEATS.el = el;
+  onFoot.setControl({
+    locked: true,
+    seatsMenu: true,
+    prompt: `Board the ${type.name}`,
+    promptAction: closeSeats,
+    buttons: [{ id: 'close', label: 'Close' }],
+    onButton: closeSeats,
+    onO: () => go('pilot'),
+    key: (s, code, down) => {
+      if (!down) return true;
+      if (isKey(s, 'interact', code)) closeSeats();
+      return true;
+    },
+  });
+}
+
+/** For the tests: the walk-up's seat menu, if it is open. */
+export function seatsMenu() {
+  return SEATS.el;
+}
+
 addInteractSource({
   id: 'rides:copilot',
   list(sim, w, add) {
@@ -361,10 +432,9 @@ addInteractSource({
       if (d > reach) continue;
       const ride = { ...r };
       add({
-        id: `copilot:${r.typeId}`, label: `Fly as co-pilot — ${type.name}`, short: 'Co-pilot', x: w.x, z: w.z, reach, look: 180,
-        why: seatWhy(sim, type),
+        id: `copilot:${r.typeId}`, label: `Board the ${type.name} — pilot, co-pilot or passenger`, short: 'Board', x: w.x, z: w.z, reach, look: 180,
         run: (s) => {
-          if (takeRide(s, ride)) flyAsCopilot(s, { from: 'ride', wait: true, typeId: type.id });
+          openSeats(s, ride, type);
           return '';
         },
       });
@@ -505,6 +575,9 @@ addRideSource({
         headingDeg: tg.heading,
         reach: 2.6,
         where: p.kind === 'hangar' ? 'the maintenance hangar' : 'the stand',
+        // The airline's paint it wears (a passenger's boarding pass names that airline).
+        paint: String(p.key || '').split('|')[1] || null,
+        gate: p.stand && p.stand.number != null ? p.stand.number : null,
         onTake: () => {
           p.rideTaken = true;
           for (const m of p.meshes || []) {

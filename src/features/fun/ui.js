@@ -8,7 +8,7 @@
  * built; neither file knows it exists.
  */
 
-import { extLayer } from '../../game/extensions.js';
+import { extLayer, sheetCovers } from '../../game/extensions.js';
 import { keyName, bindingsVersion } from '../../flight/input.js';
 import { SMOKE_COLOURS } from './smoke.js';
 
@@ -134,7 +134,7 @@ export class FunHud {
     // this chip a quarter-second after a resize (multiplayer/ui.js), and with
     // the chip still where the old layout had it, the badge sat on it.
     // And when the passengers card moves into this corner (passengers/ui.js), so it is never on top of it.
-    if (typeof window !== 'undefined' && window.addEventListener) for (const ev of ['resize', 'hud-moved']) window.addEventListener(ev, () => { this.placeT = 0; });
+    if (typeof window !== 'undefined' && window.addEventListener) for (const ev of ['resize', 'hud-moved', 'ifs-touch-sheet']) window.addEventListener(ev, () => { this.placeT = 0; });
   }
 
   setVisible(on) {
@@ -238,6 +238,8 @@ export class FunHud {
     this.chip.style.left = `${Math.round(left)}px`;
     this.side.style.top = `${Math.round(top + (this.chip.offsetHeight || 44) + 8)}px`;
     this.side.style.left = `${Math.round(left)}px`;
+    // Under an open touch sheet (a phone upright: SYSTEMS spans the screen) the chip steps out of sight; it sat on the sheet's AUTOPILOT.
+    sheetCovers(this.chip);
   }
 
   /**

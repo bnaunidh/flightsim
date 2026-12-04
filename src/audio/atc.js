@@ -575,12 +575,16 @@ export class Radio {
       return this.speakWithBrowser(text, v, level, subtitle, urgency);
     }
     const syl = syllabify(text);
-    const start = Math.max(this.ctx.currentTime + 0.05, this.busyUntil + 0.28);
+    // Sound off, the context sleeps (mixer.sleep): timed for the subtitle, nothing queued for the unmute.
+    const dry = !!this.ctx.__asleep;
+    const start = dry ? 0 : Math.max(this.ctx.currentTime + 0.05, this.busyUntil + 0.28);
 
     // Carrier opens.
-    this.click(start, 0.14 * level);
-    this.squelch(start + 0.02, 0.11, 0.18 * level * v.radio);
-    if (urgency > 0.5) {
+    if (!dry) {
+      this.click(start, 0.14 * level);
+      this.squelch(start + 0.02, 0.11, 0.18 * level * v.radio);
+    }
+    if (urgency > 0.5 && !dry) {
       this.beep(start + 0.1, 1180, 0.08, 0.1);
       this.beep(start + 0.22, 1480, 0.08, 0.1);
     }
@@ -594,7 +598,7 @@ export class Radio {
       // Declarative pitch fall across the phrase, with a lift on stress.
       const progress = i / Math.max(1, syl.length - 1);
       const contour = 1 - progress * 0.14 + (s.stressed ? 0.05 : 0);
-      this.syllable(t, dur, f0 * contour, s.vowel, s.stressed, v.radio, v.spread);
+      if (!dry) this.syllable(t, dur, f0 * contour, s.vowel, s.stressed, v.radio, v.spread);
       t += dur;
       if (s.wordEnd) t += 0.035 + this.rnd() * 0.03;
       if (s.punct === ',') t += 0.12;
@@ -603,6 +607,10 @@ export class Radio {
 
     const speechEnd = t;
     const duration = speechEnd - start;
+    if (dry) {
+      if (subtitle && this.onSubtitle) this.onSubtitle({ text, voice: voiceLabel(v), duration: duration + 0.4, urgency });
+      return duration;
+    }
 
     // Static bed while the carrier is open, with dropouts and interference.
     const sg = this.staticGain.gain;

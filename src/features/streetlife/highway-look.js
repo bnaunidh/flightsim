@@ -39,6 +39,13 @@ function plainTarmac() {
   return PLAIN_TARMAC;
 }
 
+/** The sodium-white of a highway lamp seen from afar: one shared material, steady (never animated). */
+let LAMP_GLOW = null;
+function lampGlowMat() {
+  if (!LAMP_GLOW) LAMP_GLOW = new THREE.PointsMaterial({ color: 0xffd9a0, size: 2.2, sizeAttenuation: true, transparent: true, opacity: 0.85, depthWrite: false, blending: THREE.AdditiveBlending });
+  return LAMP_GLOW;
+}
+
 const UV0 = [0, 0, 1, 1];
 /** A quad whose corners carry world-mapped UVs (10 m a repeat, as the road's asphalt). */
 function worldQuad(b, a, c, d, e, ox, oz) {
@@ -61,12 +68,83 @@ function barrier(b, p, q, pn, qn, h = 0.85, foot = 0.32, top = 0.11, colour = CO
   b.quad(at(p, pn, -top, h), at(p, pn, top, h), at(q, qn, top, h), at(q, qn, -top, h), UV0, colour);
 }
 
+/** Galvanised steel: the guardrails and the lamp standards. */
+const STEEL = 0x9ea3a6;
+const STEEL_DARK = 0x6d7276;
+/** Metres: a guardrail's posts, and a lamp standard's spacing down the median. */
+export const RAIL_POST = 20;
+export const LAMP_EVERY = 54;
+/** A lamp standard's height, and how far each of its two arms reaches out over the lanes. */
+export const LAMP_H = 10;
+const LAMP_ARM = 3.6;
+/** Where a guardrail stands, out from a carriageway's own centre line: the paved half (roads.js PAVED_HALF) and a hard shoulder. */
+const RAIL_OUT = 5.9;
+
+/**
+ * Where a link's guardrails run, either side: the barrier's runs (no rail over a river's gap, at a roundabout
+ * or across the flyover's footprint), less wherever `clear(x, z)` says another road meets it.
+ * Pure: [{ side, i0, i1 }] runs of station indices.
+ */
+export function railRuns(link, clear = null) {
+  const st = link.stations;
+  const out = [];
+  for (const [r0, r1] of barrierRuns(link, 70)) {
+    for (const side of [-1, 1]) {
+      let start = -1;
+      for (let i = r0; i <= r1; i++) {
+        const p = st[i];
+        const o = side * (p.half + RAIL_OUT);
+        const ok = !clear || clear(p.x + p.nx * o, p.z + p.nz * o);
+        if (ok && start < 0) start = i;
+        if ((!ok || i === r1) && start >= 0) {
+          const end = ok ? i : i - 1;
+          if (end - start >= 4) out.push({ side, i0: start, i1: end });
+          start = -1;
+        }
+      }
+    }
+  }
+  return out;
+}
+
+/**
+ * A link's lamp standards: one every LAMP_EVERY metres on the median barrier where `lit(x, z)` says
+ * (near a town or an interchange: open country is dark, as a real motorway is), each with two arms,
+ * one out over each carriageway. Pure: [{ x, z, y, nx, nz, ry, heads: [[x, y, z], [x, y, z]] }].
+ */
+export function lampPlan(link, lit = null) {
+  const st = link.stations;
+  const out = [];
+  let next = 0;
+  for (const [i0, i1] of barrierRuns(link, 90)) {
+    for (let i = i0; i <= i1; i++) {
+      const p = st[i];
+      if (p.s < next) continue;
+      if (lit && !lit(p.x, p.z)) continue;
+      next = p.s + LAMP_EVERY;
+      const y = p.y;
+      const top = y + LAMP_H;
+      const reach = Math.min(LAMP_ARM, p.half - 1);
+      out.push({
+        x: p.x, z: p.z, y, nx: p.nx, nz: p.nz, ry: Math.atan2(-p.tz, p.tx),
+        heads: [-1, 1].map((sd) => [p.x + p.nx * reach * sd, top - 0.35, p.z + p.nz * reach * sd]),
+      });
+    }
+  }
+  return out;
+}
+
 /**
  * A link's barrier and lane lines. `surface(x, z)` is the top of the tarmac there (the
  * road ribbon's own, read back from its mesh), `every` the metres from one dash to the next.
  * `paint: false` leaves the lane lines out (Low).
+ *
+ * `rails`: a steel guardrail down the outside of each carriageway (`clear(x, z)` false where another
+ * road meets it, `ground(x, z)` the verge's height), merged into the barrier's mesh: no draw call of
+ * its own. `lamps`: lamp standards down the median, also in that mesh, and their lamps as one Points
+ * draw (`grp.userData.glow`) that street-life.js shows at night only: a steady light, never a flicker.
  */
-export function buildLinkDress(link, { surface, paint = true, every = 15, shadows = false } = {}) {
+export function buildLinkDress(link, { surface, paint = true, every = 15, shadows = false, rails = false, lamps = false, clear = null, ground = null, lit = null } = {}) {
   const st = link.stations;
   const mid = st[st.length >> 1];
   const ox = mid.x;
@@ -82,6 +160,67 @@ export function buildLinkDress(link, { surface, paint = true, every = 15, shadow
       const c = st[Math.min(i1, i + 3)];
       barrier(conc, [a.x - ox, a.y - 0.08, a.z - oz], [c.x - ox, c.y - 0.08, c.z - oz], [a.nx, a.nz], [c.nx, c.nz]);
       barrierM += c.s - a.s;
+    }
+  }
+  let railM = 0;
+  let posts = 0;
+  if (rails && ground) {
+    for (const run of railRuns(link, clear)) {
+      const o = (p) => p.half + RAIL_OUT;
+      const at = (p, y) => [p.x + p.nx * o(p) * run.side - ox, y, p.z + p.nz * o(p) * run.side - oz];
+      const gy = (p) => ground(p.x + p.nx * o(p) * run.side, p.z + p.nz * o(p) * run.side);
+      let seg = 0;
+      for (let i = run.i0; i + 2 <= run.i1; i += 2) {
+        const a = st[i];
+        const c = st[Math.min(run.i1, i + 2)];
+        const ya = gy(a);
+        const yc = gy(c);
+        // The W-beam: a band 0.32 m deep, its face to the road and its back to the verge.
+        const lo = 0.48;
+        const hi = 0.8;
+        // (One quad: the concrete material is two-sided.)
+        const f = [at(a, ya + lo), at(c, yc + lo), at(c, yc + hi), at(a, ya + hi)];
+        if (run.side > 0) conc.quad(f[0], f[1], f[2], f[3], UV0, STEEL);
+        else conc.quad(f[1], f[0], f[3], f[2], UV0, STEEL);
+        railM += c.s - a.s;
+        // A post every other 10 m stretch (RAIL_POST): at a flight sim's distances the rail reads as posted.
+        if ((seg++ & 1) === 0) {
+          // A flat post facing the road (two triangles, not a box: there are thousands).
+          const q0 = at(a, ya - 0.1);
+          const w = 0.07;
+          conc.quad([q0[0] - a.tx * w, q0[1], q0[2] - a.tz * w], [q0[0] + a.tx * w, q0[1], q0[2] + a.tz * w], [q0[0] + a.tx * w, ya + 0.86, q0[2] + a.tz * w], [q0[0] - a.tx * w, ya + 0.86, q0[2] - a.tz * w], UV0, STEEL_DARK);
+          posts++;
+        }
+      }
+    }
+  }
+  let glow = null;
+  let lampN = 0;
+  if (lamps) {
+    const plan = lampPlan(link, lit);
+    const heads = new Float32Array(plan.length * 6);
+    for (const L of plan) {
+      const x = L.x - ox;
+      const z = L.z - oz;
+      // The standard on the barrier, the two arms out across the lanes, and the lantern under each end.
+      conc.box(0.24, LAMP_H, 0.24, x, L.y + LAMP_H / 2, z, STEEL);
+      const reach = Math.hypot(L.heads[0][0] - L.x, L.heads[0][2] - L.z);
+      conc.box(0.12, 0.12, reach * 2, x, L.y + LAMP_H - 0.1, z, STEEL, L.ry);
+      for (const h of L.heads) {
+        heads[lampN * 3] = h[0] - ox;
+        heads[lampN * 3 + 1] = h[1];
+        heads[lampN * 3 + 2] = h[2] - oz;
+        lampN++;
+      }
+    }
+    if (lampN) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(heads, 3));
+      glow = new THREE.Points(g, lampGlowMat());
+      glow.name = 'highway-lamps';
+      glow.visible = false;
+      glow.renderOrder = 2;
+      grp.add(glow);
     }
   }
   const cm = conc.mesh(concreteMat(), { cast: shadows, receive: true, name: 'highway-barrier' });
@@ -117,7 +256,7 @@ export function buildLinkDress(link, { surface, paint = true, every = 15, shadow
   }
   let r = 0;
   for (let i = 0; i < st.length; i += 20) r = Math.max(r, Math.hypot(st[i].x - ox, st[i].z - oz));
-  grp.userData = { ...grp.userData, kind: 'link', x: ox, z: oz, r, barrierM: Math.round(barrierM), dashes };
+  grp.userData = { ...grp.userData, kind: 'link', x: ox, z: oz, r, barrierM: Math.round(barrierM), dashes, railM: Math.round(railM), posts, lamps: lampN, glow };
   return grp;
 }
 

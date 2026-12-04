@@ -83,12 +83,17 @@ export async function check(sim, r, say, opts = {}) {
     return { pts, box, meshes };
   }
 
+  const origEasy = sim.settings.heliEasy;
   try {
     for (const id of ids) {
       const type = AIRCRAFT.find((t) => t.id === id);
       if (!type) continue;
       const heli = isHelicopter(type);
       log(id);
+      // The camera rig, not the helicopter assist's hover lean: with the assist
+      // on (the default since v83.2) the Skyhook sits nose-up and Follow framed
+      // it at 0.178 of the 0.18 line (2026-12-02). Measured with it off, as before.
+      if (heli) sim.settings.heliEasy = false;
       try {
         await sim.startMode('free', { aircraft: id, airborne: true, time: 'day', condition: 'clear', windSpeedKts: 0 });
       } catch (e) {
@@ -167,6 +172,7 @@ export async function check(sim, r, say, opts = {}) {
     }
   } finally {
     sim.autoPauseOnHide = origAuto;
+    sim.settings.heliEasy = origEasy;
     try { sim.rig.setMode('chase'); } catch (e) { /* */ }
     try { sim.quitToMenu('main'); } catch (e) { /* */ }
   }

@@ -48,6 +48,7 @@ import { check as instruments } from './instruments.browser.js';
 import { check as keybinds } from './keybinds.browser.js';
 import { check as controllers } from './controllers.browser.js';
 import { check as maps } from './maps.browser.js';
+import { check as mapLeak } from './map-leak.browser.js';
 import { check as menus } from './menus.browser.js';
 import { check as hangar } from './hangar.browser.js';
 import { check as planePaint } from './plane-paint.browser.js';
@@ -104,6 +105,7 @@ import { check as hudStack } from './hud-stack.browser.js';
 import { check as hudWins } from './hud-wins.browser.js';
 import { check as touchCoverage } from './touch-coverage.browser.js';
 import { check as ipadDemo } from './ipad-demo.browser.js';
+import { check as batterySaver } from './battery-saver.browser.js';
 import { check as ditching } from './ditching.browser.js';
 import { check as cityEmergency } from './city-emergency.browser.js';
 import { check as waterCrash } from './water-crash.browser.js';
@@ -116,6 +118,7 @@ import { check as tomReady } from './tom-ready.browser.js';
 import { check as tomm1zLag } from './tomm1z-lag.browser.js';
 import { check as tomm1zSound } from './tomm1z-sound.browser.js';
 import { check as soundscape } from './soundscape.browser.js';
+import { check as aural } from './aural.browser.js';
 import { check as tomm1zThrottle } from './tomm1z-throttle.browser.js';
 import { check as tomm1zHeli } from './tomm1z-heli.browser.js';
 import { check as tomm1zAtc } from './tomm1z-atc.browser.js';
@@ -204,6 +207,8 @@ export const CHECKS = [
   { id: 'smoke-clouds', check: smokeClouds },
   { id: 'instruments', check: instruments },
   { id: 'maps', check: maps },
+  // Five rounds of Kestrel > Gateway > Ember > Kestrel: the GPU's textures and geometries stay flat (the sea's shader textures used to leak).
+  { id: 'map-leak', check: mapLeak },
   // After maps: the missions spread over them — each moved one starts on its island, three flown to the end.
   { id: 'mission-maps', check: missionMaps },
   // After mission-maps: each mission in the aircraft it is written for, and the card that says which.
@@ -293,6 +298,8 @@ export const CHECKS = [
   { id: 'touch-coverage', check: touchCoverage },
   // After touch-coverage: the iPad class demo — Safari's zoom into small inputs, the long-press callout, 44 px targets, the weak-device answer for an iPad.
   { id: 'ipad-demo', check: ipadDemo },
+  // Battery saver: 30 fps paced on the display (60 and 120 Hz), nothing drawn hidden or paused, the backdrop rates, muted audio asleep.
+  { id: 'battery-saver', check: batterySaver },
   { id: 'ditching', check: ditching },
   { id: 'city-emergency', check: cityEmergency },
   { id: 'water-crash', check: waterCrash },
@@ -324,6 +331,8 @@ export const CHECKS = [
   { id: 'tomm1z-sound', check: tomm1zSound },
   // The soundscape (features/soundscape*): each family's engine layers, the space, rain and hail, thunder, others' engines. Rendered offline, muted.
   { id: 'soundscape', check: soundscape },
+  // The cockpit's aural alerts (features/aural.js): each clip as data, the wind's naturalness, the triggers in game. Rendered offline, muted.
+  { id: 'aural', check: aural },
   { id: 'tomm1z-throttle', check: tomm1zThrottle },
   { id: 'tomm1z-heli', check: tomm1zHeli },
   { id: 'tomm1z-atc', check: tomm1zAtc },

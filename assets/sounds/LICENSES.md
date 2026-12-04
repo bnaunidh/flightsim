@@ -35,6 +35,37 @@ Only CC0, public domain and CC BY. The CC BY ones are credited in the game's Cre
 | `loop.jet` | jet-takeoff.m4a | "DHL (ABX Air) N775AX 767-200 Takeoff Portland Airport (PDX)", PDX Aviation - HD(ish) Plane Spotting (YouTube, via Wikimedia Commons) | CC BY 3.0 (YouTube review 2020-02-13) | https://commons.wikimedia.org/wiki/File:DHL_(ABX_Air)_N775AX_767-200_Takeoff_Portland_Airport_(PDX).ogv | 4.9-8.9 | a 767 spooling up for take-off, from beside the runway |
 | `loop.rotor` | rotor.m4a | "2 helicopters, start and takeoff #2", Joseph Sardin (BigSoundBank #2733) | CC0 1.0 | https://bigsoundbank.com/2-helicopters-start-and-takeoff-2-s2733.html | 178.8-183.8 | an SA342 Gazelle (by its 18.96 Hz blade rate) hovering |
 
+## The cockpit's aural alerts (`aural/`)
+
+`assets/sounds/aural/*.m4a` are **not recordings**: original synthesis by
+`tools/sounds/build_aurals.py` (numpy, then macOS `afconvert` to AAC), part of this project under its own
+licence. What each one models, its length, level and loop points: `aural/manifest.json` and
+`tools/sounds/aurals-report.json`. The game plays them through `src/features/aural.js`.
+
+| Slot | Models |
+|---|---|
+| `clacker` | Boeing-style overspeed clacker, 8 strokes a second |
+| `shaker` | stick shaker: 24 Hz motor and column rattle |
+| `stall-horn` | light aircraft reed stall warner, 1050 Hz |
+| `gear-horn` | light aircraft gear-up horn, twice a second |
+| `crc` | Airbus Continuous Repetitive Chime (master warning, overspeed, fire) |
+| `single-chime` | Airbus Single Chime (master caution) |
+| `cavalry` | Airbus autopilot-disconnect "cavalry charge" |
+| `wailer` | Boeing autopilot-disconnect wailer |
+| `fire-bell` | engine fire bell |
+| `rotor-horn` | helicopter low rotor RPM horn, 600 Hz steady |
+| `fighter-tone` | fast jet overspeed tone, 1600 Hz pulsed |
+| `pa-chime` | terminal PA three-note chime (no announcement follows) |
+
+No voice is included. The owner-approved callout voice (calm female, system callouts only, pre-rendered)
+has not been made; `src/features/aural.js` `VOICE_LINES` lists every line, and a `voice.<key>` slot in
+`aural/manifest.json` plays each one once it exists.
+
+Considered and NOT used: Wikimedia Commons "Sink rate.wav", "Too low gear.wav", "Too low flaps.wav",
+"Don't sink.wav" (CC BY 4.0, "unknown author", credited "scratch": clips of a real aircraft's GPWS voice,
+whose copyright is the avionics maker's, so the licence cannot be relied on) and
+"飛行機のPull upの音声.wav" (CC0 by its uploader, the same doubt, and a different voice from the rest).
+
 ## Not used, and why
 
 - Freesound: needs an account, so none of the BATCH-8 list was fetched.

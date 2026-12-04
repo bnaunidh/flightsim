@@ -59,6 +59,7 @@ import { EVENTS } from '../aircraft/physics.js';
 import { VIEW_LABELS } from '../flight/camera.js';
 import { doorsFor } from '../aircraft/extra/airliners.js';
 import { standAt } from '../world/airport-layout.js';
+import { isPaved, isOnAnyRunway } from '../world/terrain.js';
 import { RUNWAY } from '../world/airport.js';
 import { keyName } from '../flight/input.js';
 import { onBeforePushback, onServicesPrompt, servicesState, __airportServices } from './airport-services.js';
@@ -107,6 +108,8 @@ const S = {
   boundAc: null,
   fresh: false,
   airborneEver: false,
+  /** This flight began on the ground AT an airfield (a stand, the apron, a runway): the only flight "Skip to the runway" is for. */
+  groundStart: false,
   airborneT: 0,
   stillT: 0,
   summaryShown: false,
@@ -176,6 +179,7 @@ function teardown(sim) {
   S.pa.reset();
   S.fresh = false;
   S.airborneEver = false;
+  S.groundStart = false;
   S.airborneT = 0;
   S.stillT = 0;
   S.summaryShown = false;
@@ -231,6 +235,15 @@ function firstFrame(sim) {
   S.fresh = false;
   decideStart(sim);
   if (!sim.aircraft.onGround && PAX.stage === 'flying') S.airborneEver = true;
+  // A story Retry lays its checkpoint's pose over the mission's spawn before this frame: stopped on a mountain
+  // is a ground start too, and the skip teleported the chapter's aeroplane to the runway from there (team C).
+  const ac = sim.aircraft;
+  S.groundStart = !S.airborneEver && ac.onGround && onAirfield(ac.pos.x, ac.pos.z);
+}
+
+/** On a runway, a taxiway or an apron of the field (terrain.js isPaved and the extra runways). */
+function onAirfield(x, z) {
+  return isPaved(x, z) || isOnAnyRunway(x, z, 15) || !!standAt(x, z, 10);
 }
 
 function bindAircraft(sim) {
@@ -337,7 +350,7 @@ function beforePush(sim) {
 /** Line up on the runway, ready to go (the panel's Skip to the runway). */
 function skipToRunway(sim) {
   const ac = sim.aircraft;
-  if (!ac || !ac.onGround || S.airborneEver) return false;
+  if (!ac || !ac.onGround || S.airborneEver || !S.groundStart || ac.crashed) return false;
   if (PAX.stage === 'gate' || PAX.stage === 'boarding') finishBoarding(sim);
   S.doorT = 0;
   resetTurnaround(sim);
@@ -736,7 +749,7 @@ function renderPanel(sim) {
   else if (PAX.stage === 'deplaning' || waitingOff) board = { text: 'Getting off', n: Math.ceil(PAX.aboard), of: PAX.booked };
   if (PAX.stage === 'gate' || PAX.stage === 'boarding') buttons.push({ act: 'skipBoarding', label: 'Skip boarding', key: yk });
   if (PAX.stage === 'deplaning' || waitingOff) buttons.push({ act: 'skipDeplane', label: 'Everyone off', key: yk });
-  if (ac.onGround && !S.airborneEver && (PAX.stage === 'ready' || PAX.stage === 'gate' || PAX.stage === 'boarding')) {
+  if (ac.onGround && !S.airborneEver && S.groundStart && !ac.crashed && (PAX.stage === 'ready' || PAX.stage === 'gate' || PAX.stage === 'boarding')) {
     const st = servicesState();
     if (st.state !== 'pushback') buttons.push({ act: 'skipRunway', label: 'Skip to the runway' });
   }
@@ -746,6 +759,18 @@ function renderPanel(sim) {
     if (S.doorT > 0) now = 'Boarding complete — doors closing';
     else if (!bridgeClear()) now = 'Doors shut — the jet bridge is pulling back';
     else now = st.state === 'serviced' || st.state === 'onStand' ? `Doors closed — ${yk} for pushback` : st.state === 'pushback' ? 'Pushing back' : '';
+  }
+  /*
+   * The card only where it is the point (the owner, 2026-11-29: "i dont understand why the passenger thing is
+   * back" — it was on story Chapter 6's Meridian): the passenger missions (pax-*, scored on the rating), a Free
+   * Flight that asked for passengers, and the turnaround while it has a button to press (Skip boarding,
+   * Everyone off, Skip to the runway). Everywhere else the passengers still ride; the card stays away.
+   */
+  const def = sim.runner && sim.runner.def;
+  const wanted = (def && (/^pax-/.test(def.id || '') || def.passengerCard)) || (sim.mode === 'free' && S.paxInFree) || buttons.length > 0 || !!board;
+  if (!wanted) {
+    S.panel.render(null);
+    return;
   }
   // The same count as the counter beside it (it read "71 aboard" over "Boarding 70/157").
   const shownAboard = board ? board.n : Math.round(PAX.aboard);

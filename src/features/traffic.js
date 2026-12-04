@@ -137,6 +137,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { registerExtension } from '../game/extensions.js';
+import { SAVER } from './battery-saver.js';
 import * as Prog from '../game/progression.js';
 import { createAircraftModel, groundOffsetFor } from '../aircraft/model-adapter.js';
 import { specFor, performanceFor } from '../aircraft/types.js';
@@ -263,6 +264,12 @@ const T = {
   pub: [],
   dots: null,
   runwayOwner: null,
+  /** The parallel runway's arrivals: planned, landed, crossed. */
+  parStats: { planned: 0, landed: 0, crossed: 0, crossWaitMax: 0, no: {}, ga: {}, held: {} },
+  /** The parallel runway's (an international field's 09R/27L): whoever has it for a landing now. */
+  parOwner: null,
+  /** Whoever is crossing the main runway from the parallel now (nobody lines up or lands on it meanwhile). */
+  crossing: null,
   rand: rng(1),
   nextId: 1,
   watch: -1,
@@ -324,6 +331,7 @@ function refreshField() {
   T.fieldKey = fieldKeyNow();
   // Every runway on this map, for whose claim is on which (./traffic/priority.js).
   T.prio.rws = PR.runwayList(AIRPORT);
+  T.prio.par = PR.parallelOf(T.prio.rws);
   if (!T.field.ok) T.why = T.field.why;
   noteTime(performance.now() - t0, true, 'field');
 }
@@ -754,6 +762,13 @@ function planAfter(sim, c, done) {
         out = [{ kind: 'gate' }];
         break;
       case 'approach':
+        // Down on the parallel: across the main runway first, from its holding point (crossMainPath).
+        if (done.par && field.par && done.exit != null) {
+          out = [PL.crossMainPath(field, perf, done.exit)];
+          break;
+        }
+      // falls through
+      case 'cross':
       case 'vacate': {
         const slot = homeFrom(c, done.exit);
         if (slot && done.exit != null) out = PL.routeLegs(field, perf, slot, 'in', done.exit);
@@ -798,7 +813,11 @@ function homeFrom(c, x) {
 function nextLeg(sim, c) {
   const done = c.leg;
   if (done && done.releaseRunway && T.runwayOwner === c) T.runwayOwner = null;
+  if (done && done.releaseRunway && T.parOwner === c) T.parOwner = null;
   if (done && done.kind === 'approach') c.onApproach = false;
+  if (done && done.kind === 'cross' && T.crossing === c) T.crossing = null;
+  if (done && done.kind === 'cross') T.parStats.crossed++;
+  if (done && done.kind === 'approach' && done.par) T.parStats.landed++;
   // Where it came off the runway, for a way home from there (rehome).
   if (done && done.exit != null) c.exitFrom = done.exit;
   let next = c.legs.shift();
@@ -830,6 +849,16 @@ function nextLeg(sim, c) {
   }
   if (next.kind === 'gate') {
     atGate(sim, c);
+    return;
+  }
+  // Off the parallel, short of the main runway: across it only when it is clear (crossClear).
+  if (next.needs === 'crossing') {
+    c.pending = next;
+    c.state = 'cross-wait';
+    c.leg = null;
+    c.v = 0;
+    c.waitT = 0;
+    setPhase(c, 'holding');
     return;
   }
   if (next.needs === 'departure') {
@@ -874,11 +903,14 @@ function atGate(sim, c) {
   const field = T.field;
   if (!c.geo) c.geo = PL.arrivalFor(field, c.perf, T.dir, c.layer, c.side);
   const ctx = T.ctx;
-  const someoneOnFinal = T.list.some((o) => o !== c && o.onApproach);
+  // Somebody on final to 09/27 (an arrival on the parallel is on another runway: not a reason to wait).
+  const someoneOnFinal = T.list.some((o) => o !== c && o.onApproach && !(o.leg && o.leg.par));
+  // ...and the parallel, which has its own: cleared on to it whatever 09/27 is doing (planParallelArrival).
+  const parFree = !!(field.par && !ctx.parBlocks && !ctx.parOnRunway && !T.list.some((o) => o !== c && o.onApproach && o.leg && o.leg.par));
   // Where it is now, leg or no leg: the lap just ended, and a lap that starts at gate height from higher up is a jump.
   const yNow = !c.onGround && Number.isFinite(c.y) ? c.y - c.off.y : c.geo.yGate;
   const yGate = c.geo.yGate;
-  if (!ctx.playerUsingRunway && !someoneOnFinal) {
+  if (parFree || (!ctx.playerUsingRunway && !someoneOnFinal)) {
     if (yNow > yGate + 1) {
       // Down to gate height first: the approach is planned from there, so anything left over would be a jump.
       startLeg(c, PL.planOrbit(field, c.perf, c.geo, { y0: yNow, y1: Math.max(yGate, yNow - orbitStep(c, 'down')) }));
@@ -887,7 +919,11 @@ function atGate(sim, c) {
     }
     const t0 = performance.now();
     // An exit it can taxi home from, and that nobody is waiting at or heading for.
-    const app = planArrival(c);
+    let app = planArrival(c);
+    // The parallel was free and would not take it, and 09/27 is not — or one has waited a while to cross 09/27, and
+    // gets its gap before the next landing there (as before the next line-up: departureClear): round again.
+    const crosser = T.list.some((o) => o !== c && o.state === 'cross-wait' && o.waitT > 12);
+    if (!(app.ok && app.legs[0] && app.legs[0].par) && (ctx.playerUsingRunway || someoneOnFinal || crosser)) app = { ok: false, legs: [] };
     noteTime(performance.now() - t0, true, 'approach');
     // ...and not on to a runway a back-taxi will still have when it gets there (A BACK-TAXI).
     if (app.ok && !backTaxiInTheWay(c, app.legs[0])) {
@@ -971,6 +1007,7 @@ function playerContext(sim) {
   ctx.pm1.on = false;
   ctx.pm2.on = false;
   if (!ac || !f || !f.ok || sim.mode === 'drive') {
+    ctx.parOnRunway = false;
     ctx.runway2 = false;
     ctx.r2Parked = false;
     ctx.r2Active = false;
@@ -982,7 +1019,9 @@ function playerContext(sim) {
   const p = ac.pos;
   const agl = ac.agl != null ? ac.agl : p.y - f.elev;
   ctx.onRunway = isOnRunway(p.x, p.z, 25) && (ac.onGround || agl < 15 || ac.crashed);
-  if (ctx.air && agl < 320 && Math.abs(p.z - f.cz) < 500) {
+  // In line with the main runway: within 500 m of its centreline, or at a field with a parallel nearer it than the parallel.
+  const lineHalf = f.par ? Math.min(500, f.par.sep / 2) : 500;
+  if (ctx.air && agl < 320 && Math.abs(p.z - f.cz) < lineHalf) {
     const beyondWest = f.west - p.x;
     const beyondEast = p.x - f.east;
     const h = ((ac.heading ?? 90) + 360) % 360;
@@ -1000,6 +1039,8 @@ function playerContext(sim) {
    * Kestrel's 18/36 does, in the middle — nobody takes off or lands either.
    */
   ctx.runway2 = runway2Use(ac, p, agl);
+  // On the parallel (or a few metres over it): its landings go round for you, as the main runway's do.
+  ctx.parOnRunway = !!(f.par && Math.abs(p.z - f.par.cz) < f.par.halfWidth + 25 && p.x > f.par.west - 25 && p.x < f.par.east + 25 && (ac.onGround || agl < 15 || ac.crashed));
   // Your size, and whether you are stopped on the ground (so a taxi route
   // through where you sit is not started at all).
   const sh = sim.aircraftType && sim.aircraftType.shape;
@@ -1100,6 +1141,20 @@ function priorityContext(sim, ac) {
     }
   }
   for (const id of P.others.keys()) if (!P.seen.has(id)) P.others.delete(id);
+  // The parallel's own claims (yours and the lobby's): they hold the landings on the parallel, never 09/27's.
+  const pr = P.par;
+  let pblock = pr && PR.blocksRunway(P.me, pr) ? P.me : null;
+  let pneed = pblock ? PR.etaFor(pblock) : Infinity;
+  if (pr) {
+    for (const cl of P.others.values()) {
+      if (PR.blocksRunway(cl, pr)) {
+        pblock = PR.stronger(pblock, cl);
+        pneed = Math.min(pneed, PR.etaFor(cl));
+      }
+    }
+  }
+  ctx.parBlocks = !!pblock;
+  ctx.parNeedAt = pneed;
   ctx.claim = P.me;
   ctx.block = block;
   ctx.claimBlocks = !!block;
@@ -1226,6 +1281,8 @@ function soonestArrival(except) {
   let best = Infinity;
   for (const o of T.list) {
     if (o === except || !o.onApproach || !o.leg || o.leg.kind !== 'approach') continue;
+    // Landing on the parallel: not on this runway (the owner: "dont let atc make them go around").
+    if (o.leg.par) continue;
     const left = o.leg.sTD - o.s;
     if (left <= 0) return 0;
     best = Math.min(best, left / Math.max(o.v, 20));
@@ -1299,6 +1356,10 @@ function backTaxiInTheWay(c, A) {
 function departureClear(c, L) {
   const mine = T.runwayOwner === c;
   if (T.runwayOwner && !mine) return false;
+  // One crossing the runway from the parallel: it is on it for the next twenty seconds.
+  if (T.crossing && T.crossing !== c) return false;
+  // ...and one that has waited a while to cross goes before the next line-up (a tower alternates them).
+  if (!mine && T.list.some((o) => o !== c && o.state === 'cross-wait' && o.waitT > 12)) return false;
   const ctx = T.ctx;
   if (ctx.playerUsingRunway) return false;
   // A mayday, or a parachute coming down: "Everything else on the field is
@@ -1468,6 +1529,22 @@ function stepCraft(sim, c, dt) {
         }
       }
       break;
+    case 'cross-wait':
+      c.v = 0;
+      c.waitT = (c.waitT || 0) + dt;
+      c.askT = (c.askT || 0) - dt;
+      T.parStats.crossWaitMax = Math.max(T.parStats.crossWaitMax, c.waitT);
+      if (c.askT > 0) break;
+      c.askT = 0.5;
+      // (The way in is waited for here for 45 s at most: then across, to wait on the far side, where a way home round the blockage is looked for.)
+      if (c.pending && crossClear(c, c.pending) && (c.waitT > 45 || wayInClear(c, c.pending))) {
+        T.crossing = c;
+        const leg = c.pending;
+        c.pending = null;
+        startLeg(c, leg);
+        c.state = 'moving';
+      }
+      break;
     case 'shutdown':
       c.timer -= dt;
       if (c.timer <= 0) {
@@ -1532,6 +1609,8 @@ function knockCraft(c, push = null) {
   c.onGround = false;
   c.holdT = 0;
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   setPhase(c, 'knocked');
   T.notes.knocked = (T.notes.knocked || 0) + 1;
 }
@@ -1577,6 +1656,8 @@ function beginDivert(sim, c, D) {
   const oz = Math.hypot(c.x - D.x, c.z - D.z) > 400 ? D.z : fz;
   const away = Math.atan2(c.x - ox, -(c.z - oz));
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   c.onApproach = false;
   c.exitX = null;
   c.legs.length = 0;
@@ -1856,6 +1937,17 @@ function exitRules(c) {
  * and holds at the gate while the departures go.
  */
 function planArrival(c) {
+  const par = planParallelArrival(c);
+  if (par) {
+    c.parWaits = 0;
+    return par;
+  }
+  // Somebody else landing on the parallel just now: wait a lap for it (09/27 is the departures'), twice at most.
+  if (c.parBusy && (c.parWaits || 0) < 2) {
+    c.parWaits = (c.parWaits || 0) + 1;
+    return { ok: false, why: 'waiting for the parallel', legs: [] };
+  }
+  c.parWaits = 0;
   const rules = exitRules(c);
   const app = PL.planApproach(T.field, c.perf, c.geo, rules);
   c.exitAlt = null;
@@ -1872,6 +1964,56 @@ function planArrival(c) {
     if (!alt.ok) return { ok: false, why: 'no way off but along 18/36', legs: [] };
     c.exitAlt = alt.x;
   }
+  return app;
+}
+
+/**
+ * ARRIVALS ON THE PARALLEL (the owner, 2026-11-30: AI on the parallel runways, "dont stage it"). At an
+ * international field the arrivals land on 09R/27L and the departures go from 09L/27R — the way the wind
+ * has the field working, both runways at once, as Los Angeles works its south pair. One lands on the
+ * parallel, turns off on to a C link, stops short of the main runway, is cleared across it (crossClear)
+ * and taxis in to its stand like anyone else. It is never sent round for what happens on 09/27, and
+ * nothing on 09/27 waits for it.
+ *
+ * Falls back to the main runway (null here) when the parallel will not do: you are using it, somebody is
+ * already landing on it, its exits are taken, or this type wants more runway than it has.
+ */
+function planParallelArrival(c) {
+  const f = T.field;
+  const no = (why) => {
+    T.parStats.no[why] = (T.parStats.no[why] || 0) + 1;
+    return null;
+  };
+  c.parBusy = false;
+  if (!f || !f.par || !c.geo || c.noParallel) return null;
+  const ctx = T.ctx;
+  if (ctx.parBlocks || ctx.parOnRunway) return no('yours');
+  if (T.list.some((o) => o !== c && o.onApproach && o.leg && o.leg.par)) {
+    c.parBusy = true;
+    return no('busy');
+  }
+  // The apron already busy with arrivals finding their way in: no more crossing over to join them.
+  if (T.list.filter((o) => o !== c && (o.state === 'taxi-wait' || o.state === 'cross-wait' || (o.leg && (o.leg.kind === 'taxi-in' || o.leg.kind === 'cross')))).length >= 2) return no('apron');
+  const geo = PL.parallelGeometry(f, c.perf, T.dir, c.side, c.layer, c.geo.gate);
+  if (!geo) return no('short');
+  const exits = c.home ? PL.arrivalExits(f, c.perf, c.home) : f.connectors;
+  const dep = runwayFor(f, T.dir).depConnector;
+  const rules = {
+    // Never a line the departures use to get on to 09/27: the crossing ends at that connector's holding point.
+    allow: (x) => f.par.crossX.includes(x) && exits.includes(x) && !holdBusy(x, c) && x !== dep && !T.list.some((o) => o !== c && o.depConn === x),
+    avoid: null,
+  };
+  let app;
+  try {
+    app = PL.planApproach(geo.field, c.perf, geo, rules);
+  } catch (e) {
+    return no('threw');
+  }
+  if (!app || !app.ok || !app.legs.length) return no(app && app.why ? 'exit' : 'plan');
+  app.legs[0].par = true;
+  app.legs[0].phase = `on approach to ${geo.rw.name}`;
+  c.exitAlt = null;
+  T.parStats.planned++;
   return app;
 }
 
@@ -2258,6 +2400,8 @@ function escape18(sim, c, L) {
   // Across: it will not be taking off now. 09/27 is given back; it goes home
   // from the far side, crossing 18/36 again when it has the clearance.
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   const p = best.path;
   const leg = { kind: 'vacate', path: p, reverse: false, needs: null, phase: 'clearing the runway: you are on it' };
   c.legs = PL.planTaxiHome(f, c.perf, p.x[p.n - 1], c.home);
@@ -2364,11 +2508,20 @@ function follow(sim, c, dt) {
     return;
   }
   // (priorityDeparture may have held it this frame.)
+  // Lined up, and one crossing the runway further down from the parallel: line up and wait till it is over.
+  if (L.kind === 'takeoff' && c.s < 2 && T.crossing && T.crossing !== c) c.holdT = Math.max(c.holdT, 0.5);
   if (c.holdT > 0) vCmd = 0;
   // A disaster: hold position — everything on the ground stops, except a take-off already too fast to stop.
   if (T.ctx.disaster && (onGroundLeg || L.kind === 'pushback') && c.onGround && !(L.kind === 'takeoff' && c.v > 25)) vCmd = 0;
-  if (L.kind === 'approach' && L.sLock != null && c.s >= L.sLock && T.runwayOwner !== c) {
-    if (!T.runwayOwner) T.runwayOwner = c;
+  if (L.kind === 'approach' && L.par && L.sLock != null && c.s >= L.sLock && T.parOwner !== c) {
+    // The parallel's own: only somebody landing on the parallel keeps it from this one.
+    if (!T.parOwner) T.parOwner = c;
+    else if (c.s < L.sTD - 20) {
+      goAround(sim, c, 'traffic');
+      return;
+    }
+  } else if (L.kind === 'approach' && !L.par && L.sLock != null && c.s >= L.sLock && T.runwayOwner !== c) {
+    if (!T.runwayOwner && !T.crossing) T.runwayOwner = c;
     else if (c.s < L.sTD - 20) {
       goAround(sim, c, 'traffic');
       return;
@@ -2834,7 +2987,9 @@ function evade(sim, c, dt, L) {
   const ctx = T.ctx;
   if (ctx.air && ctx.pos) {
     const pv = ctx.vel || V3.set(0, 0, 0);
-    if (closestOnPath(c, L, ctx.pos.x, ctx.pos.y, ctx.pos.z, pv.x, pv.y, pv.z)) pushFromCL(c, SEP_WANT, 1);
+    // On its approach with you on the OTHER side by side runway's: the two finals are 240 m apart by design.
+    const sep = L.kind === 'approach' && onOtherLane(!!L.par) ? SEP_PARALLEL : SEP_WANT;
+    if (closestOnPath(c, L, ctx.pos.x, ctx.pos.y, ctx.pos.z, pv.x, pv.y, pv.z)) pushFromCL(c, sep, 1);
     const d = Math.hypot(c.x - ctx.pos.x, c.y - ctx.pos.y, c.z - ctx.pos.z);
     if (d < T.stats.minSepAir) T.stats.minSepAir = d;
   }
@@ -2926,6 +3081,10 @@ function approachChecks(sim, c, L) {
   if (c.s >= L.sGoAroundBy) return;
   const ctx = T.ctx;
   const toTD = L.sTD - c.s;
+  if (L.par) {
+    parallelApproachChecks(sim, c, L, toTD);
+    return;
+  }
   /*
    * YOUR RUNWAY (./traffic/priority.js): somebody has claimed it — on it,
    * on final, in the circuit. A tower would let this one carry on only if it
@@ -2976,7 +3135,9 @@ function approachChecks(sim, c, L) {
    */
   if (ctx.air && ctx.pos && toTD < 3500) {
     const pv = ctx.vel || V3.set(0, 0, 0);
-    if (closestOnPath(c, L, ctx.pos.x, ctx.pos.y, ctx.pos.z, pv.x, pv.y, pv.z) && (CL.m < SEP_WANT || CL.now < SEP_WANT)) {
+    // You on final to (or climbing off) the PARALLEL: side by side is how parallels are flown; only real closeness counts.
+    const want = onOtherLane(false) ? SEP_PARALLEL : SEP_WANT;
+    if (closestOnPath(c, L, ctx.pos.x, ctx.pos.y, ctx.pos.z, pv.x, pv.y, pv.z) && (CL.m < want || CL.now < want)) {
       goAround(sim, c, 'player-air');
       return;
     }
@@ -2996,8 +3157,121 @@ function approachChecks(sim, c, L) {
   if (off > 1 && off > 12 * 0.8 * Math.max(0, L.sGoAroundBy - c.s) / Math.max(c.v, 1)) goAround(sim, c, 'unstable');
 }
 
+/** Metres: nobody new appears nearer you than this (the owner: arrivals "never pop in or out"). */
+export const NO_POP_M = 3200;
+
+/** Metres: on side by side finals, the closest an arrival lets you come before it goes round (the runways are 240 m apart). */
+const SEP_PARALLEL = 110;
+
+/**
+ * Is the player using the OTHER of the side by side runways from an arrival on the parallel (`par`
+ * true) or on 09/27 (false)? Their claim (priority.js) is a final to it, on it or the climb off it.
+ */
+function onOtherLane(par) {
+  const P = T.prio;
+  const cl = T.ctx.claim;
+  if (!P.par || !cl || !cl.kind || cl.kind === 'circuit' || !cl.rw) return false;
+  const onPar = cl.rw === P.par || cl.rw.id === P.par.id;
+  const onMain = cl.rw === P.rws[0];
+  return par ? onMain : onPar;
+}
+
+/**
+ * The checks for an arrival on the PARALLEL: the same as the main runway's, against the parallel's own
+ * claims — you on it, on final to it, climbing off it — and never against 09/27's. You landing or taking
+ * off on 09/27 beside it is no reason for it to go round (the owner: "dont let atc make them go around if
+ * u arriving/departing"); only flying at it is.
+ */
+function parallelApproachChecks(sim, c, L, toTD) {
+  const ctx = T.ctx;
+  if (ctx.parBlocks && toTD < 3500) {
+    const tLand = toTD / Math.max(c.v, 20);
+    const tOff = Math.max(0, L.path.length - L.sTD) / 12 + 10;
+    if (tLand + tOff + 20 > ctx.parNeedAt) {
+      goAround(sim, c, 'priority');
+      return;
+    }
+  }
+  if (ctx.parOnRunway && toTD < 2500) {
+    goAround(sim, c, 'player');
+    return;
+  }
+  if (ctx.emergency && ctx.air && toTD < 6000) {
+    goAround(sim, c, 'priority');
+    return;
+  }
+  if (ctx.air && ctx.pos && toTD < 3500) {
+    const pv = ctx.vel || V3.set(0, 0, 0);
+    const want = onOtherLane(true) ? SEP_PARALLEL : SEP_WANT;
+    if (closestOnPath(c, L, ctx.pos.x, ctx.pos.y, ctx.pos.z, pv.x, pv.y, pv.z) && (CL.m < want || CL.now < want)) {
+      goAround(sim, c, 'player-air');
+      return;
+    }
+  }
+  const off = c.off.length();
+  if (off > 1 && off > 12 * 0.8 * Math.max(0, L.sGoAroundBy - c.s) / Math.max(c.v, 1)) goAround(sim, c, 'unstable');
+}
+
+/**
+ * May c cross the main runway now, from the parallel's holding point? Nobody has it (lining up, rolling,
+ * landing), nobody lands on it within a minute, nobody else is crossing, you are not using it (on it, on
+ * final, climbing off it, your claim), no emergency or disaster, and its way over is clear on the ground.
+ */
+function crossClear(c, L) {
+  const why = crossWhy(c, L);
+  c.waitWhy = why;
+  if (why) T.parStats.held[why] = (T.parStats.held[why] || 0) + 1;
+  return !why;
+}
+/**
+ * And its way in to the stand from the far side clear too: a tower clears a crossing only on to a taxiway
+ * it can go on along, never into a holding point it would then sit in (on the main runway's exit).
+ */
+function wayInClear(c, L) {
+  let legs = [];
+  try {
+    const slot = homeFrom(c, L.exit);
+    if (slot) legs = PL.routeLegs(T.field, c.perf, slot, 'in', L.exit);
+  } catch (e) {
+    legs = [];
+  }
+  const why = legs.length ? groundConflict(c, legs) : null;
+  if (why) {
+    c.waitWhy = why;
+    T.parStats.held['way in'] = (T.parStats.held['way in'] || 0) + 1;
+  }
+  return !why;
+}
+
+function crossWhy(c, L) {
+  const ctx = T.ctx;
+  if (T.crossing && T.crossing !== c) return 'crossing';
+  const o0 = T.runwayOwner;
+  // Somebody lining up a long way down the runway (a back-taxi of minutes): across behind it, well before its roll.
+  const lining = o0 && o0 !== c && o0.leg && o0.leg.kind === 'lineup' && o0.onGround && legSeconds(o0.leg, o0.s) > 50 && Math.abs(o0.x - L.path.x[0]) > 400;
+  if (o0 && o0 !== c && !lining) return `owner ${o0.state} ${o0.leg ? o0.leg.kind : '-'}`;
+  if (ctx.playerUsingRunway || ctx.emergency || ctx.disaster || ctx.onRunway) return 'player';
+  if (soonestArrival(c) < 60) return 'arrival';
+  for (const o of T.list) {
+    if (o === c) continue;
+    // One lined up or rolling on 09/27 that the owner check missed, or anybody standing on its way over.
+    if (o.onGround && o.leg && (o.leg.kind === 'lineup' || o.leg.kind === 'takeoff')) {
+      const x0 = L.path.x[0];
+      // A take-off roll already past the crossing, going away from it; a long line-up well down the runway (it waits for us, "line up and wait").
+      const past = o.leg.kind === 'takeoff' && (o.x - x0) * T.dir > 150;
+      const longLine = o.leg.kind === 'lineup' && legSeconds(o.leg, o.s) > 50 && Math.abs(o.x - x0) > 400;
+      if (!past && !longLine) return 'rolling';
+    }
+    if (o.onGround && pathNear(L.path, 0, L.path.length + 20, o.x, o.z, (c.perf.span + o.perf.span) / 2 + 6)) return 'in the way';
+  }
+  if (ctx.pos && ctx.groundStill && pathNear(L.path, 0, L.path.length + 20, ctx.pos.x, ctx.pos.z, c.perf.span / 2 + (ctx.halfSpan || 6) + 6)) return 'you';
+  return null;
+}
+
 function goAround(sim, c, why) {
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   c.onApproach = false;
   c.exitX = null;
   c.goArounds++;
@@ -3005,6 +3279,10 @@ function goAround(sim, c, why) {
   // still being stepped aside too far to land.
   T.stats.goArounds++;
   if (why === 'unstable') T.stats.unstable++;
+  // By why, and by runway (the parallel tests read these: nobody sent round for the other runway's traffic).
+  const L0 = c.leg;
+  const key = `${L0 && L0.par ? 'par' : 'main'}:${why}`;
+  T.parStats.ga[key] = (T.parStats.ga[key] || 0) + 1;
   const t0 = performance.now();
   const geo = c.geo || PL.arrivalFor(T.field, c.perf, T.dir, c.layer, c.side);
   /*
@@ -3181,7 +3459,7 @@ function engineAndGear(c, dt) {
   if (c.state === 'parked') rpmT = 0;
   else if (c.state === 'startup') rpmT = 0.28;
   else if (c.state === 'shutdown') rpmT = 0;
-  else if (c.state === 'waiting') rpmT = 0.3;
+  else if (c.state === 'waiting' || c.state === 'cross-wait') rpmT = 0.3;
   else if (kind === 'takeoff') rpmT = c.holdT > 0 ? 0.55 : c.y > T.field.elev + 150 ? 0.85 : 1;
   else if (kind === 'go-around') rpmT = 0.95;
   else if (kind === 'approach') rpmT = c.onGround ? 0.22 : c.phase === 'landing' ? 0.38 : 0.5;
@@ -3916,6 +4194,8 @@ function disposeObject(obj, keep) {
 function disposeCraft(c, keep) {
   if (c.home && c.home.owner === c.id) c.home.owner = null;
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   disposeObject(c.model, keep);
   disposeObject(c.tag, keep);
   c.model = null;
@@ -3971,6 +4251,9 @@ function clearAll(sim, dispose = true) {
   T.divertedOut = 0;
   T.disasterSeen = false;
   T.runwayOwner = null;
+  T.parOwner = null;
+  T.crossing = null;
+  T.parStats = { planned: 0, landed: 0, crossed: 0, crossWaitMax: 0, no: {}, ga: {}, held: {} };
   T.watch = -1;
   Object.assign(T.tower, { on: false, who: null, seenSince: null, clearSince: null, rollSaid: false });
   // A new flight's claims start afresh; the tower has said nothing yet.
@@ -4100,6 +4383,9 @@ export function spawnTraffic(sim, how = 'depart', typeId = null) {
   rebuildPub();
   if (how === 'arrive') {
     const field = T.field;
+    // With you at the field it comes straight in from well out (a circuit's gate is beside the field: in sight).
+    const pp = T.ctx.pos;
+    if (pp && (!T.ctx.air || (sim.aircraft && sim.aircraft.agl != null && sim.aircraft.agl < 300)) && Math.hypot(pp.x - field.cx, pp.z - field.cz) < field.length / 2 + NO_POP_M) c.side = 0;
     c.geo = PL.arrivalFor(field, perf, T.dir, c.layer, c.side);
     c.engineOn = true;
     c.rpm = 0.6;
@@ -4116,10 +4402,30 @@ export function spawnTraffic(sim, how = 'depart', typeId = null) {
     const app = !T.ctx.playerUsingRunway && !someoneOnFinal ? planArrival(c) : null;
     if (app && app.ok) {
       const leg = app.legs[0];
-      const s0 = Math.max(0, leg.sTD - 2500);
-      startLeg(c, leg, s0);
-      c.exitX = app.exit;
-      c.v = leg.path.vmax[leg.path.indexAt(s0)];
+      /*
+       * About 2.5 km out — but never where you could see it appear: with you at the field (on the ground,
+       * or low near it) it comes in from further out on its approach, NO_POP_M from you at least.
+       */
+      let s0 = Math.max(0, leg.sTD - 2500);
+      if (pp && c.side === 0) {
+        const p = leg.path;
+        const far = (s) => {
+          const i = p.indexAt(s);
+          return Math.hypot(p.x[i] - pp.x, p.z[i] - pp.z) >= NO_POP_M;
+        };
+        while (s0 > 0 && !far(s0)) s0 = Math.max(0, s0 - 250);
+      }
+      const i0 = leg.path.indexAt(s0);
+      if (pp && c.side === 0 && Math.hypot(leg.path.x[i0] - pp.x, leg.path.z[i0] - pp.z) < NO_POP_M) {
+        // Even its gate is in sight of you: it flies in to the gate from out of sight first, and is cleared there.
+        const gd = Math.hypot(c.geo.gate.x - pp.x, c.geo.gate.z - pp.z);
+        startLeg(c, PL.planInbound(field, perf, c.geo, NO_POP_M - gd + 1500));
+        c.v = perf.vGate;
+      } else {
+        startLeg(c, leg, s0);
+        c.exitX = app.exit;
+        c.v = leg.path.vmax[i0];
+      }
     } else {
       startLeg(c, PL.planOrbit(field, perf, c.geo));
       c.v = perf.vGate;
@@ -4285,6 +4591,9 @@ export function trafficState() {
         }
       : null,
     runwayOwner: T.runwayOwner ? T.runwayOwner.id : null,
+    parOwner: T.parOwner ? T.parOwner.id : null,
+    crossing: T.crossing ? T.crossing.id : null,
+    parallel: T.field && T.field.par ? { cz: T.field.par.cz, crossX: T.field.par.crossX.slice(), ...T.parStats } : null,
     // What the traffic thinks you are doing, for the checks and the console.
     player: {
       onRunway: T.ctx.onRunway,
@@ -4382,6 +4691,8 @@ export function giveWayAtReset(sim) {
     const rolling = L && L.kind === 'takeoff' && c.v >= c.perf.vr * 0.5 && (c.x - startX) * rw.dir > 150;
     if (rolling) continue;
     if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
     c.onApproach = false;
     c.exitX = null;
     c.exitAlt = null;
@@ -4401,6 +4712,8 @@ export function giveWayAtReset(sim) {
 function backToHold(c, L) {
   const p = L.path;
   if (T.runwayOwner === c) T.runwayOwner = null;
+  if (T.parOwner === c) T.parOwner = null;
+  if (T.crossing === c) T.crossing = null;
   c.x = p.x[0];
   c.z = p.z[0];
   c.y = groundY(c.x, c.z);
@@ -4596,8 +4909,24 @@ registerExtension({
     if (!T.dots) ensureDots();
     playerContext(sim);
     disasterStep(sim, dt);
-    for (const c of T.list) {
-      stepCraft(sim, c, dt);
+    // Battery saver (features/battery-saver.js SAVER): an aeroplane farther than farTrafficM from the camera
+    // moves every farTrafficEvery-th live frame, by the time since it last did; near ones every frame.
+    const lite = !!(sim.batterySaving && sim._liveFrame);
+    T.liteN = (T.liteN || 0) + 1;
+    for (let i = 0; i < T.list.length; i++) {
+      const c = T.list[i];
+      let d = dt;
+      c._liteSkip = false;
+      if (lite) {
+        c._liteAcc = (c._liteAcc || 0) + dt;
+        if (c.dist > SAVER.farTrafficM && (T.liteN + i) % SAVER.farTrafficEvery) {
+          c._liteSkip = true;
+          continue;
+        }
+        d = Math.min(c._liteAcc, 0.25);
+      }
+      c._liteAcc = 0;
+      stepCraft(sim, c, d);
       if (!c.model) ensureModel(c);
     }
     towerWatch(sim);
@@ -4606,7 +4935,7 @@ registerExtension({
     T.tagsNow = T.tags === null ? false : T.tags;
     const cam = sim.camera ? sim.camera.position : V1.set(0, 0, 0);
     for (const c of T.list) {
-      drawCraft(sim, c, dt, cam);
+      if (!c._liteSkip) drawCraft(sim, c, dt, cam);
       drawTag(c);
     }
     tagsOccluded(T.list, !!(sim.rig && sim.rig.mode === 'cockpit' && sim.cockpit && sim.cockpit.visible));

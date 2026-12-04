@@ -1902,6 +1902,12 @@ html.reduce-motion .hud-rstack, html.reduce-motion .hud-rstack > * { transition:
   display: grid; place-items: center; text-align: center; cursor: pointer;
   -webkit-user-select: none; user-select: none; touch-action: manipulation;
 }
+/* A failed engine (features/aircraft-power.js engineConditions): FAILED / FIRE / NO FUEL in the warning red, steady — no blink (flash-safe). */
+.touch-sheet-btn.is-failed, .touch-sheet-btn.is-failed small { color: #ff8f80; }
+.touch-sheet-btn.is-failed { border-color: rgba(255, 106, 90, 0.55); }
+.hud-bar.is-failed .hud-bar-value, .touch-throttle.is-failed .touch-throttle-label { color: #ff8f80; font-weight: 700; }
+.hud-bar.is-failed { grid-template-columns: 44px 1fr auto; }
+.hud-power-read.is-failed { color: #ff8f80; font-weight: 700; }
 .touch-sheet-btn.is-wide { grid-column: 1 / -1; }
 .touch-sheet-btn.is-on { background: var(--accent); border-color: var(--accent); color: #0b1220; }
 .touch-sheet-btn.is-off { opacity: 0.45; }
@@ -2456,6 +2462,25 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
     text-shadow: none;
   }
 }
+/* Reduce flashing (on by default): the struck panel goes dim and red and STAYS so — one change out, one fade
+   back — rather than blinking at about two a second over a third of the screen (WCAG 2.3.1; the weather team's
+   lightning strike, and every other blackout). The sign in the middle swells slowly instead of blinking. */
+html.reduce-flashing .hud.is-blackout .hud-left,
+html.reduce-flashing .hud.is-blackout .hud-right,
+html.reduce-flashing .hud.is-blackout .hud-bottom,
+html.reduce-flashing .hud.is-blackout.is-recovering .hud-left,
+html.reduce-flashing .hud.is-blackout.is-recovering .hud-right,
+html.reduce-flashing .hud.is-blackout.is-recovering .hud-bottom {
+  animation: none;
+  opacity: 0.3;
+  filter: grayscale(1) sepia(1) hue-rotate(-38deg) saturate(5) brightness(0.8);
+  transition: opacity 0.5s ease, filter 0.5s ease;
+}
+html.reduce-flashing .hud-blackout.is-on { animation: blackout-swell 2.4s ease-in-out infinite; }
+@keyframes blackout-swell {
+  0%, 100% { opacity: 0.85; }
+  50% { opacity: 0.6; }
+}
 /* Coming back: a proper fade-in, as an instrument spinning up would. */
 .hud.is-recovering .hud-left,
 .hud.is-recovering .hud-right,
@@ -2466,6 +2491,14 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
   0% { opacity: 0.06; filter: grayscale(1); }
   18% { opacity: 0.55; filter: grayscale(0.6); }
   26% { opacity: 0.12; filter: grayscale(0.9); }
+  100% { opacity: 1; filter: none; }
+}
+/* With Reduce flashing, the fade back has no flicker in it: one smooth rise. */
+html.reduce-flashing .hud.is-recovering .hud-left,
+html.reduce-flashing .hud.is-recovering .hud-right,
+html.reduce-flashing .hud.is-recovering .hud-bottom { animation: instruments-back-soft 1.3s ease-out; }
+@keyframes instruments-back-soft {
+  0% { opacity: 0.3; filter: grayscale(1); }
   100% { opacity: 1; filter: none; }
 }
 
@@ -2783,8 +2816,9 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
     height: 118px;
   }
   .minimap-canvas { width: 118px; height: 118px; }
-  .minimap-scale { bottom: 6px; font-size: 9px; }
-  .minimap-warn { bottom: 22px; font-size: 9px; padding: 2px 6px; }
+  /* 10 px up, not 6: in a 118 px circle the round edge cut the ends off "6 km across" ("6 km acros", iPad). */
+  .minimap-scale { bottom: 10px; font-size: 9px; }
+  .minimap-warn { bottom: 25px; font-size: 9px; padding: 2px 6px; }
 
   /* Instruments: a single compact strip rather than three floating panels. */
   .hud-left {
@@ -5805,7 +5839,9 @@ html.hud-photo :is(.fun-chip, .fun-side, .hsk-panel, .hsk-seeker, .hsk-lock, .hs
   padding: 8px max(20px, env(safe-area-inset-right)) 20px max(20px, env(safe-area-inset-left));
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr);
-  grid-template-rows: auto minmax(0, 1fr);
+  /* `1fr`, not `minmax(0, 1fr)`: with Flight School's card and the Continue card up, the left column ran taller
+     than the board, the foot's row shrank to nothing and Settings / Sound / Credits rode up over the Continue card (iPad). */
+  grid-template-rows: auto 1fr;
   grid-template-areas: 'lead board' 'foot board';
   gap: 16px 32px;
   align-self: start;
@@ -5838,14 +5874,16 @@ html.hud-photo :is(.fun-chip, .fun-side, .hsk-panel, .hsk-seeker, .hsk-lock, .hs
 .stats b { font-family: var(--mono); font-size: 17px; }
 .stats .ok { color: var(--game-accent); }
 
-.resume-card { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: var(--r-0);
+.resume-card { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; min-height: 56px; padding: 8px 12px; border-radius: var(--r-0);
   background: var(--sign-black); color: var(--text); text-decoration: none; }
 .resume-icon { flex: none; color: var(--game-accent); }
-.resume-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
+/* The words keep 200 px at least; with less, the buttons go under them (a phone showed "Continue / your /
+   flight?" one word to a line, an iPad four lines in a 150 px column). */
+.resume-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1 1 200px; }
 .resume-body small { font-size: 12.5px; color: var(--text-dim); }
 .resume-body strong { font-size: 15px; line-height: 1.2; }
 .resume-body em { font-size: 13px; font-style: normal; color: var(--text-dim); }
-.resume-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; }
+.resume-actions { display: flex; gap: 8px; flex: none; flex-wrap: wrap; justify-content: flex-end; margin-left: auto; }
 .resume-actions button { min-height: 44px; }
 
 .foot-links { display: flex; flex-wrap: wrap; gap: 8px; }

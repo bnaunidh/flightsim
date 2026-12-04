@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.1';
+const CACHE_VERSION = 'island-flight-v83.2';
 
 const PRECACHE = [
   './',
@@ -87,6 +87,7 @@ const PRECACHE = [
   'src/game/markers.js',
   'src/game/atc-director.js',
   'src/game/atc-controller.js',
+  'src/game/atc-radio.js',
   'src/game/navguide.js',
   'src/game/taxi.js',
 
@@ -178,8 +179,11 @@ const PRECACHE = [
   'src/features/airliners.js',
   'src/features/airport-services.js',
   'src/features/stovl.js',
+  'src/features/heli-easy.js',
   'src/features/warnings-rules.js',
   'src/features/warnings.js',
+  'src/features/aural.js',
+  'src/features/aural/profiles.js',
   'src/world/airport-kit.js',
   'src/world/airport-layout.js',
   'src/world/airport-vehicles.js',
@@ -335,6 +339,7 @@ const PRECACHE = [
   'src/game/roles/hijack-lead.js',
   'src/game/roles/npc-flyer.js',
   'src/game/roles/roles.js',
+  'src/game/roles/seats.js',
   'src/ui/hangar-showcase-ui.js',
   'src/ui/hangar-showcase.js',
   'src/ui/roles-ui.js',
@@ -366,6 +371,7 @@ const PRECACHE = [
   'src/features/ambient.js',
   'src/features/ambient/boats.js',
   'src/features/ambient/cars.js',
+  'src/features/ambient/jams.js',
   'src/features/ambient/flyers.js',
   'src/features/ambient/lanes.js',
   'src/features/emergency-scene.js',
@@ -427,6 +433,7 @@ const PRECACHE = [
   'src/ui/loading-focus.js',
   // Added by tools/sync-precache.mjs.
   'src/features/bird-strike.js',
+  'src/features/battery-saver.js',
   'src/ui/shown-games.js',
   // Added by tools/sync-precache.mjs.
   'src/render/ocean-material.js',
@@ -440,6 +447,7 @@ const PRECACHE = [
   'src/render/surfaces.js',
   // Added by tools/sync-precache.mjs.
   'src/features/breakup/airframe.js',
+  'src/features/breakup/building.js',
   // Added by tools/sync-precache.mjs.
   'src/aircraft/bay-door-seat.js',
   'src/aircraft/extra/helis.js',
@@ -479,6 +487,7 @@ const PRECACHE = [
   'src/aircraft/systems.js',
   'src/features/pilot-systems.js',
   'src/features/atc-plus.js',
+  'src/features/atc-radio-ui.js',
   'src/features/controllers-hud.js',
   // Added by tools/sync-precache.mjs.
   'src/aircraft/reheat.js',
@@ -540,6 +549,15 @@ const PRECACHE = [
   'src/world/wx.js',
   // Added by tools/sync-precache.mjs.
   'src/features/wx-map.js',
+  // The weather team: live weather, weather emergencies, the weather radar, the seasons.
+  'src/features/weather-live.js',
+  'src/features/weather/emergencies.js',
+  'src/features/weather/emergency-rules.js',
+  'src/features/weather/live-rules.js',
+  'src/features/weather/radar-math.js',
+  'src/features/weather/radar.js',
+  'src/features/weather/season-rules.js',
+  'src/features/weather/seasons.js',
   // Added by tools/sync-precache.mjs.
   'src/render/height-fog.js',
   // Added by tools/sync-precache.mjs.
@@ -668,9 +686,13 @@ const PRECACHE = [
   'src/features/cockpit-deep/parts.js',
   'src/features/cockpit-deep/rain.js',
   'src/features/cockpit-deep/switchgear.js',
-  'src/features/cockpit-hero/a320.js',
+  'src/features/cockpit-hero/airliner.js',
   'src/features/cockpit-hero/ao.js',
   'src/features/cockpit-hero/clickable.js',
+  'src/features/cockpit-hero/fcu.js',
+  'src/features/cockpit-hero/fighter.js',
+  'src/features/cockpit-hero/glass.js',
+  'src/features/cockpit-hero/heli.js',
   'src/features/cockpit-hero/index.js',
   'src/features/cockpit-hero/materials.js',
   'src/features/cockpit-hero/parts.js',
@@ -757,6 +779,11 @@ const PRECACHE = [
   'src/features/copilot/captain.js',
   'src/features/copilot/lines.js',
   'src/features/copilot/ui.js',
+  'src/features/passenger/hook.js',
+  'src/features/passenger/index.js',
+  'src/features/passenger/plan.js',
+  'src/features/passenger/cabin.js',
+  'src/features/passenger/ui.js',
   'src/features/jetway/shape.js',
   'src/features/jetway/walk.js',
   'src/world/airport-dress.js',

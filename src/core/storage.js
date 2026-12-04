@@ -34,6 +34,8 @@ export const DEFAULT_SETTINGS = {
    */
   performanceMode: false,
   performanceModePrev: null,
+  // 'auto' | 'on' | 'off' (features/battery-saver.js): Auto is on while a laptop runs on its battery.
+  batterySaver: 'auto',
   weakDevice: null,
   // Which of the five places you are flying. See world/maps.js.
   map: 'kestrel',
@@ -94,6 +96,7 @@ export const DEFAULT_SETTINGS = {
   runwayLines: true,
   /* The big PULL UP / TERRAIN words in the middle of the screen (Settings → Accessibility). Off: the warning card still shows. */
   bigWarnings: false,
+  cockpitCallouts: true,
   mouseFlying: false,
   invertMouse: false,
   sensitivity: 1,

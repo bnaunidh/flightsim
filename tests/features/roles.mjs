@@ -140,6 +140,9 @@ const { MISSIONS, findMission } = await imp('src/game/missions.js');
 const { AIRCRAFT } = await imp('src/aircraft/types.js');
 const CAST = await imp('src/game/roles/cast.js');
 const HL = await imp('src/game/roles/hijack-lead.js');
+// The mission list carries only the seats' cards (src/game/roles/seats.js); the role files fill them in,
+// as features/index.js does after the menu (v83.2).
+await imp('src/game/roles/afo-lead.js');
 {
   const withSeats = MISSIONS.filter((m) => R.rolesOf(m).length);
   ok('seats: the two hijacks and the two Air Force One missions offer seats', withSeats.map((m) => m.id).sort().join(',') === 'afo-attack,afo-normal,event-hijack,event-hijack-real', withSeats.map((m) => m.id).join(','));

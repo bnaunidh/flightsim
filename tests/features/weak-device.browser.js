@@ -50,7 +50,8 @@ export async function check(sim, r) {
   sim.applySetting('performanceMode', false);
   const back = await until(() => sim.qualityBuilt === 'high', 20000, 100);
   r.ok('weak-device: Performance mode off -> the old tier is back', back && sim.settings.performanceMode === false && sim.settings.quality === 'high' && sim.dynRes.min === 0.65, `built=${sim.qualityBuilt} min=${sim.dynRes.min}`);
-  r.ok('weak-device: ...and the pixel ratio follows the tier again', sim.renderer.getPixelRatio() >= 1);
+  // Battery saver (Auto, on battery) draws a step smaller on purpose: x0.85, sim.saverScale.
+  r.ok('weak-device: ...and the pixel ratio follows the tier again', sim.renderer.getPixelRatio() >= (sim.saverScale || 1) - 1e-6, `pr=${sim.renderer.getPixelRatio()} saver x${sim.saverScale || 1}`);
 
   // Choosing a tier above Low in the select is a way out too.
   sim.applySetting('performanceMode', true);

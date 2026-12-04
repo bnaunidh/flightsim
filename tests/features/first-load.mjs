@@ -71,7 +71,10 @@ ok('first-load: features/index.js is not in main.js\'s static graph', !has('src/
 ok('first-load: the Story is not in the static graph', !has('src/story/index.js'));
 for (const heavy of ['src/features/multiplayer.js', 'src/features/livemap/livemap.js', 'src/features/world-preview.js', 'src/features/breakup.js', 'src/features/traffic.js', 'src/features/achievements/index.js', 'src/world/worldmap/preview-data.js', 'src/world/worldmap/farlands.js', 'src/world/worldmap/pin-far.js',
   // v81.8, the lighter first load: in features/index.js now, read by the missions through core/late.js.
-  'src/features/mpplay/shared.js', 'src/features/bump.js', 'src/features/wildfire.js', 'src/features/explosions.js', 'src/features/scp-escape.js', 'src/features/events/afo-combat.js', 'src/ui/hud-boat.js', 'src/ui/hud-drive.js']) {
+  'src/features/mpplay/shared.js', 'src/features/bump.js', 'src/features/wildfire.js', 'src/features/explosions.js', 'src/features/scp-escape.js', 'src/features/events/afo-combat.js', 'src/ui/hud-boat.js', 'src/ui/hud-drive.js',
+  // v83.2, the slimmer first load: the seats' role files (the mission list has their cards, game/roles/seats.js),
+  // the on-foot cabin they pulled in, the SCP site, and the cockpit (main.js loadCockpit, with the features).
+  'src/game/roles/hijack-lead.js', 'src/game/roles/afo-lead.js', 'src/game/roles/afo-president.js', 'src/features/onfoot.js', 'src/features/scp-site.js', 'src/features/events/afo.js', 'src/aircraft/cockpit.js', 'src/aircraft/cockpit/kit.js']) {
   ok(`first-load: ${heavy} waits for the menu`, !has(heavy));
 }
 ok('first-load: no missing module in the static graph', ![...graph.values()].some((n) => n.missing));
@@ -79,11 +82,13 @@ ok('first-load: no missing module in the static graph', ![...graph.values()].som
 // Honest numbers since the walker fix (2026-11-27): 264 modules / 2,795,937 B at v81.7 (the walker also missed
 // multi-line imports). v81.8 made the multiplayer client, the wildfire, the blasts, Last Flight Out's evacuation,
 // Air Force One's drones and the boat's and car's HUDs wait for the menu: 228 modules / 2,385,343 B. Target 160 / 1.6 MB.
+// v83.2 (2,391,933 B at its candidate) made the seats' role files, the on-foot cabin, the SCP site and the cockpit
+// wait for the menu: 196 modules / 2,098,355 B. The line came down to that + 15 KB, 2,114,000 B, to keep the gain.
 ok('first-load: the static graph is at most 230 modules (target 160)', graph.size <= 230, `${graph.size} modules`);
-ok('first-load: the static graph is at most 2.29 MB gzipped (target 1.6 MB; in step with the 2,392,000 B line)', gz <= 2.29 * 1024 * 1024, `${(gz / 1024).toFixed(0)} KB`);
+ok('first-load: the static graph is at most 2.02 MB gzipped (target 1.6 MB; in step with the 2,114,000 B line)', gz <= 2.02 * 1024 * 1024, `${(gz / 1024).toFixed(0)} KB`);
 // The class-demo freeze (Nov 4): the bug-fix pass adds no first-load bytes over v76.7 (1,495,038 B gzipped).
 // HONEST since v81.7 (2026-11-27): the whole static graph counts — 2,795,937 B at v81.7, 2,385,343 B at v81.8.
-ok('first-load: no bigger than v81.8 (2,392,000 B gzipped, the whole static graph)', gz <= 2392000, `${gz} B gzipped`);
+ok('first-load: no bigger than v83.2 + 15 KB (2,114,000 B gzipped, the whole static graph)', gz <= 2114000, `${gz} B gzipped`);
 
 /* ---- main.js: what boot does and does not do ---- */
 const main = src('src/main.js');

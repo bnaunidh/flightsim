@@ -21,7 +21,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { registerExtension, extKeyContext } from '../game/extensions.js';
-import { heightAt, obstacleAt, swellAt } from '../world/terrain.js';
+import { heightAt, obstacleAt, swellAt, platformAt } from '../world/terrain.js';
 import { performanceFor } from '../aircraft/types.js';
 import { SPEC } from '../aircraft/physics.js';
 import { STATUS } from '../game/runner.js';
@@ -92,10 +92,10 @@ function loadScene(sim) {
 
 /* ---- the sea's first refusal ------------------------------------------- */
 
-/** Is the person flying this actually in it, in a flight, in a type that does this? */
-function canDitch(sim) {
+/** Is the person flying this actually in it, in a flight, in a type that does this? (`rotor`: a helicopter, which has no ditchClass.) */
+function canDitch(sim, rotor = false) {
   if (!sim || sim.state !== 'flying' || !sim.mode || sim.vehicle || sim.riding) return false;
-  if (!ditchClass(sim.aircraftType)) return false;
+  if (!rotor && !ditchClass(sim.aircraftType)) return false;
   try {
     const k = extKeyContext(sim);
     if (k === 'foot' || k === 'chute' || k === 'rocket') return false;
@@ -130,6 +130,7 @@ function waterTouch(ac) {
     S.refused = false;
     return false;
   }
+  if (SPEC.rotor) return rotorWater(ac);
   if (S.refused || ac.crashed || ac.ditched || SPEC.rotor || SPEC.floats) return false;
   if (!wetPoint(ac)) return false;
   // Only a wing tip (or a light aeroplane's belly) brushing it: a skim, the flight model's (features/damage-model.js).
@@ -426,7 +427,11 @@ function afloat(sim, dt) {
     S.fx.update(dt);
   }
   if (S.phase === 'over') return;
+  rescueTimeline(sim, t);
+}
 
+/** The radio, the rescue and the card, by the seconds since she came to rest (an aeroplane's or a helicopter's). */
+function rescueTimeline(sim, t) {
   const call = (sim.atc && sim.atc.callsign) || 'Skylark one seven two';
   const field = (sim.atc && sim.atc.field) || 'Kestrel';
   if (S.said < 1 && t >= TIMES.radio) {
@@ -464,9 +469,218 @@ function callRescue(sim) {
   S.scene.callRescue(S.rescue, start, to, TIMES.arrive - TIMES.launch, S.fx, sim.weather);
 }
 
+/* ---- a helicopter on the water ------------------------------------------ */
+/*
+ * A helicopter let down onto the sea (Bug Test Team C, v83.1: with the
+ * stability assist on it hovered with its skids in the water for ever, never
+ * ditched and never landed; with it off it went in and "flew into the sea").
+ * Touching the water slowly and nearly level is a DITCHING, as in life: a
+ * type with emergency floats pops them, settles upright and bobs; one
+ * without rolls over, slowly, as a helicopter's high rotor and gearbox make
+ * it do. Then the same rescue as an aeroplane's, and a card. Too fast or too
+ * steep is still the sea's crash. The stability assist eases the last metres
+ * down onto the water (rotor-assist.js) and the card warns under 3 m.
+ */
+/** Types that carry emergency floats (the Chinook's sealed hull floats upright by itself). */
+export const HELI_FLOATS = new Set(['harrier', 'aw139', 'h145', 'vh3d', 'bell407', 'r44', 'ch47']);
+/** The most a helicopter may be doing as it touches and still ditch rather than crash. */
+export const HELI_DITCH = Object.freeze({ speedKts: 40, sinkFpm: 900, bankDeg: 25, pitchDeg: 20 });
+
+function rotorWater(ac) {
+  if (S.refused || ac.crashed || ac.ditched) return false;
+  if (heightAt(ac.pos.x, ac.pos.z) >= 0 || platformAt(ac.pos.x, ac.pos.z)) return false;
+  let wet = false;
+  for (const gp of SPEC.gearPoints) {
+    _v.copy(gp.pos).applyQuaternion(ac.quat).add(ac.pos);
+    if (_v.y < 0 && heightAt(_v.x, _v.z) < 0) wet = true;
+  }
+  if (!wet) return false;
+  const sim = S.sim;
+  if (!canDitch(sim, true)) {
+    S.refused = true;
+    return false;
+  }
+  const arrival = { speedKts: Math.hypot(ac.vel.x, ac.vel.z) * KT, sinkFpm: Math.max(0, -ac.vel.y * FPM), bank: ac.bankAngleDeg(), pitch: ac.pitchAngleDeg() };
+  const L = HELI_DITCH;
+  const over = [];
+  if (arrival.speedKts > L.speedKts) over.push('speed');
+  if (arrival.sinkFpm > L.sinkFpm) over.push('sink');
+  if (Math.abs(arrival.bank) > L.bankDeg) over.push('bank');
+  if (Math.abs(arrival.pitch) > L.pitchDeg) over.push('pitch');
+  if (over.length) {
+    // The sea's own crash, as before: the flight model goes on to it.
+    S.refused = true;
+    S.lastRefusal = { arrival, limits: { speedKts: L.speedKts, sinkFpm: L.sinkFpm, bankDeg: L.bankDeg, pitchDownDeg: L.pitchDeg }, over };
+    return false;
+  }
+  beginRotor(sim, ac, arrival);
+  return true;
+}
+
+/** Two float bags along the skids, from nothing to full in INFLATE seconds (no flash, no bounce: a steady swell). */
+const INFLATE = 1.6;
+function addFloats(sim) {
+  const model = sim.model;
+  if (!model) return null;
+  const g = new THREE.Group();
+  g.name = 'heli-floats';
+  const xs = SPEC.gearPoints.map((p) => p.pos.x);
+  const zs = SPEC.gearPoints.map((p) => p.pos.z);
+  const low = Math.min(...SPEC.gearPoints.map((p) => p.pos.y));
+  const half = Math.max(0.6, (Math.max(...xs) - Math.min(...xs)) / 2);
+  const len = Math.max(2.2, Math.max(...zs) - Math.min(...zs) + 1.2);
+  const midZ = (Math.max(...zs) + Math.min(...zs)) / 2;
+  const r = Math.min(0.42, Math.max(0.28, len * 0.07));
+  const mat = new THREE.MeshStandardMaterial({ color: 0xd9d4c7, roughness: 0.85, metalness: 0 });
+  const geo = new THREE.CapsuleGeometry(r, len - 2 * r, 4, 10);
+  geo.rotateX(Math.PI / 2);
+  for (const side of [-1, 1]) {
+    const m = new THREE.Mesh(geo, mat);
+    m.position.set(side * (half + r * 0.3), low + r * 0.6, midZ);
+    g.add(m);
+  }
+  // The model may be scaled: its children are in its own units.
+  const sc = model.scale && model.scale.x ? 1 / model.scale.x : 1;
+  g.scale.setScalar(0.001 * sc);
+  g.userData.full = sc;
+  model.add(g);
+  return g;
+}
+
+function beginRotor(sim, ac, arrival) {
+  const type = sim.aircraftType;
+  S.phase = 'heli';
+  S.t = 0;
+  S.cls = 'heli';
+  S.card = false;
+  S.said = 0;
+  S.sunk = false;
+  S.depth = 0;
+  S.rescue = null;
+  S.sea = Math.max(0, Math.min(1, ((sim.weather && sim.weather.windSpeedKts) || 0) / 40));
+  S.floats = HELI_FLOATS.has(type.id);
+  const L = HELI_DITCH;
+  // Gentle and level is a good one; at the limits it is a survivable one.
+  const u = Math.max(arrival.speedKts / L.speedKts, arrival.sinkFpm / L.sinkFpm, Math.abs(arrival.bank) / L.bankDeg);
+  const score = Math.round(Math.max(30, 100 - u * 60 - (S.floats ? 0 : 10)));
+  S.result = {
+    heli: true,
+    speedKts: Math.round(arrival.speedKts),
+    sinkFpm: Math.round(arrival.sinkFpm),
+    bank: Math.round(Math.abs(arrival.bank)),
+    pitch: Math.round(arrival.pitch),
+    floats: S.floats,
+    score,
+    grade: score >= 85 ? 'Textbook' : score >= 70 ? 'Good' : score >= 55 ? 'Firm' : 'Rough',
+    quality: score >= 85 ? 'great' : score >= 70 ? 'good' : 'hard',
+  };
+  S.arrival = arrival;
+  if (sim.bracing || sim.braceRescueT) {
+    sim.bracing = false;
+    sim.braceOwnsEnding = false;
+    clearTimeout(sim.braceRescueT);
+    sim.braceRescueT = null;
+    sim.clearRescue();
+    sim.clearChute();
+    sim.hud.setEmergencyChoice(null);
+  }
+  sim.autopilot.setEngaged(false, ac);
+  sim.hud.setAutopilot(false);
+  sim.clearCheckpoint();
+  ac.ditched = true;
+  ac.engineOn = false;
+  ac.starting = 0;
+  ac.onGround = true;
+  ac.omega.set(0, 0, 0);
+  ac.controls.throttle = 0;
+  S.drift = { x: ac.vel.x * 0.3, z: ac.vel.z * 0.3 };
+  ac.vel.set(0, 0, 0);
+  S.heading = ac.heading * D2R;
+  S.pitch = arrival.pitch * D2R;
+  S.bank = arrival.bank * D2R;
+  S.y0 = ac.pos.y;
+  const low = Math.min(...SPEC.gearPoints.map((p) => p.pos.y));
+  // Upright on the floats: the skids a hand's breadth under. Without: the cabin awash, on its side and over.
+  S.floatY = -low - 0.3;
+  S.rollTo = (arrival.bank < 0 ? -1 : 1) * 2.6;
+  S.bank0 = S.bank;
+  S.belly = low;
+  S.halfBeam = 1.4;
+  S.noseZ = -3;
+  S.tailZ = 6;
+  S.lineT = 0;
+  S.bags = S.floats && ch47(type) ? null : S.floats ? addFloats(sim) : null;
+  if (sim.audio.available) {
+    sim.audio.ambience.playSplash();
+    sim.audio.engine.playStop();
+  }
+  const call = (sim.atc && sim.atc.callsign) || 'Skyhook three';
+  sim.speak(
+    S.floats ? `Mayday, mayday, mayday. ${call}, ditched, upright on the floats. Evacuating.` : `Mayday, mayday, mayday. ${call}, ditched. She is going over. Evacuating.`,
+    'pilot',
+    1
+  );
+  sim.hud.showBanner('Ditched', S.floats ? 'Floats out — she is upright. Out and into the raft.' : 'She is rolling over. Out and into the raft.', 'warn', 5);
+  objective(sim, 'Get clear of the helicopter. Rescue is on its way.');
+  loadScene(sim);
+}
+const ch47 = (type) => type.id === 'ch47';
+
+/** Afloat: upright on the floats and bobbing, or rolled over and awash. Then the rescue, as an aeroplane's. */
+function heliAfloat(sim, dt) {
+  const ac = sim.aircraft;
+  S.t += dt;
+  const t = S.t;
+  // The way she was going carries her a few metres, then the sea holds her.
+  const k = Math.exp(-dt * 0.6);
+  S.drift.x *= k;
+  S.drift.z *= k;
+  ac.pos.x += S.drift.x * dt;
+  ac.pos.z += S.drift.z * dt;
+  // Slow, everything: a bob of a few centimetres at a fraction of a hertz (reduce flashing).
+  const swell = (0.06 + S.sea * 0.25) * Math.sin(t * 0.8) + swellAt(ac.pos.x, ac.pos.z) * 0.8;
+  if (S.floats) {
+    if (S.bags) {
+      const f = Math.min(1, t / INFLATE);
+      S.bags.scale.setScalar(Math.max(0.001, f * f * (3 - 2 * f)) * S.bags.userData.full);
+    }
+    const settle = Math.min(1, t / 2.5);
+    ac.pos.y = S.y0 + (S.floatY + swell - S.y0) * settle;
+    S.pitch += (Math.sin(t * 0.55) * 0.012 - S.pitch) * Math.min(1, dt * 0.8);
+    S.bank += (Math.sin(t * 0.47 + 1) * 0.015 - S.bank) * Math.min(1, dt * 0.8);
+  } else {
+    // Over in about ten seconds, eased at both ends; she settles lower as she goes.
+    const u = Math.min(1, Math.max(0, (t - 1.5) / 9));
+    const e = u * u * (3 - 2 * u);
+    S.bank = S.bank0 * (1 - e) + S.rollTo * e;
+    ac.pos.y = S.y0 + (S.floatY - 1.6 * e + swell * 0.5 - S.y0) * Math.min(1, t / 2.5);
+    S.pitch += (0.05 * e - S.pitch) * Math.min(1, dt * 0.5);
+  }
+  // The rotor runs down.
+  ac.rotorNr = (ac.rotorNr || 0) * Math.exp(-dt * 0.35);
+  setAttitude(ac);
+  publish(ac, Math.hypot(S.drift.x, S.drift.z));
+  S.depth = 0;
+  if (S.scene && !S.scene.plan) startRafts(sim);
+  if (S.scene) S.scene.update(dt, ac, t, 0, false);
+  if (S.fx) S.fx.update(dt);
+  rescueTimeline(sim, t);
+}
+
 /* ---- the card ----------------------------------------------------------- */
 
 function rows(R, more = '') {
+  if (R.heli) {
+    return `<div class="debrief-score">${R.score}<span>/100</span></div>
+    <ul class="debrief-list">
+      <li>Grade <b>${R.grade}</b></li>
+      <li>Speed on the water <b>${R.speedKts} kt</b></li>
+      <li>Sink rate <b>${R.sinkFpm} ft/min</b></li>
+      <li>Bank <b>${R.bank}&deg;</b></li>
+      <li>Emergency floats <b>${R.floats ? 'Out' : 'None fitted'}</b></li>
+      ${more}
+    </ul>`;
+  }
   const flaps = R.flaps > 0.05 ? `${Math.round(R.flaps * 100)}%` : 'Up';
   return `<div class="debrief-score">${R.score}<span>/100</span></div>
     <ul class="debrief-list">
@@ -495,7 +709,9 @@ function showCard(sim) {
     r.data.lastTouchdown = asLanding(R);
     r.data.ditching = R;
     if (r.def.allowDitch) return; // its last step completes on state().done
-    r.fail(`You ditched at ${R.speedKts} knots, wings level, and everybody got out. The aeroplane is in the sea, and the mission is over.`);
+    r.fail(R.heli
+      ? `You ditched the helicopter at ${R.speedKts} knots${R.floats ? ', upright on her floats,' : ''} and everybody got out. She is in the sea, and the mission is over.`
+      : `You ditched at ${R.speedKts} knots, wings level, and everybody got out. The aeroplane is in the sea, and the mission is over.`);
     return;
   }
   sim.state = 'debrief';
@@ -513,6 +729,10 @@ function showCard(sim) {
 }
 
 function lead(R) {
+  if (R.heli) {
+    if (!R.floats) return 'Down on the water slowly enough, and everybody got out as she rolled over. No floats on this type: over water, stay high enough to reach land.';
+    return R.grade === 'Textbook' ? 'Slow and level onto the water, the floats did their job, and everybody stepped out dry.' : 'The floats held her upright and everybody got out. Slower and more level next time.';
+  }
   if (R.gearDown) return 'Everybody got out, though the wheels should have been up: they catch the water and pull the nose in.';
   if (R.grade === 'Textbook') return 'Wings level, nose up, as slow as she would fly. Everybody got out dry.';
   if (R.grade === 'Good') return 'A clean ditching. The aeroplane stayed in one piece and everybody got out.';
@@ -558,6 +778,10 @@ function stand(sim) {
   S.card = false;
   S.sunk = false;
   S.rescue = null;
+  if (S.bags) {
+    if (S.bags.parent) S.bags.parent.remove(S.bags);
+    S.bags = null;
+  }
   if (S.scene) S.scene.clear();
   if (S.fx) S.fx.clear();
   if (sim && sim.aircraft) sim.aircraft.ditched = false;
@@ -579,7 +803,10 @@ export function ditchingState() {
     sunk: S.sunk,
     rescue: S.rescue,
     rescueHere: !!(S.scene && S.scene.rescueHere),
-    atRest: S.phase === 'afloat',
+    atRest: S.phase === 'afloat' || S.phase === 'heli',
+    heli: S.phase === 'heli',
+    floats: !!S.floats,
+    bags: S.bags ? S.bags.scale.x / (S.bags.userData.full || 1) : 0,
     done: S.card,
     sceneLoaded: !!S.scene,
     refused: S.lastRefusal || null,
@@ -604,6 +831,7 @@ registerExtension({
     // Behind the card she keeps going down (main.js frame).
     sim.afterFlight = (dt) => {
       if (S.phase === 'afloat' && sim.aircraft.ditched) afloat(sim, dt);
+      else if (S.phase === 'heli' && sim.aircraft.ditched) heliAfloat(sim, dt);
     };
   },
 
@@ -628,6 +856,10 @@ registerExtension({
       afloat(sim, dt);
       return;
     }
+    if (S.phase === 'heli') {
+      heliAfloat(sim, dt);
+      return;
+    }
     if (S.fx && !S.fx.idle) S.fx.update(dt);
     // Once a second: low, over the sea and coming down is when the rafts might be wanted.
     S.checkT -= dt;
@@ -635,7 +867,9 @@ registerExtension({
     S.checkT = 1;
     const ac = sim.aircraft;
     if (!ac || sim.vehicle || ac.onGround || ac.pos.y > 320 || ac.vel.y > -1) return;
-    if (SPEC.rotor || !ditchClass(sim.aircraftType)) return;
+    if (!SPEC.rotor && !ditchClass(sim.aircraftType)) return;
+    // A helicopter only low over it (the warning height and a little).
+    if (SPEC.rotor && ac.agl > 12) return;
     if (heightAt(ac.pos.x, ac.pos.z) < 0) loadScene(sim);
   },
 });

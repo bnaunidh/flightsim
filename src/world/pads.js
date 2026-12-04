@@ -89,6 +89,17 @@ export function padById(id) {
 }
 
 /** The nearest pad to a point, which is what "take them to hospital" means. */
+/** Where you are, said of a pad ("the pad at Kestrel Cottage Hospital"). */
+export function padWords(name) {
+  const n = String(name || '').trim();
+  if (!n) return 'the pad';
+  const m = n.match(/^(?:The )?(.*) Pad$/);
+  if (m) return `the ${m[1]} pad`;
+  if (/\bpad\b/i.test(n)) return /^[a-z]/.test(n) ? `the ${n}` : n;
+  if (/\bShip$/.test(n)) return `the deck of the ${n.replace(/^The /, '')}`;
+  return `the pad at ${n}`;
+}
+
 export function nearestPad(x, z, role = null) {
   let best = null;
   let bestD = Infinity;

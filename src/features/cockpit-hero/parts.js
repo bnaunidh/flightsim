@@ -115,6 +115,11 @@ export class HeroParts extends Parts {
         b[j + 2] = _n.z;
       }
       moved++;
+      // Only this part's few vertices go up to the GPU.
+      if (P.addUpdateRange) {
+        P.addUpdateRange(mv.start * 3, mv.count * 3);
+        N.addUpdateRange(mv.start * 3, mv.count * 3);
+      }
     }
     if (moved) {
       P.needsUpdate = true;

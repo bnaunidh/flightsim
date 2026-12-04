@@ -146,7 +146,7 @@ export async function check(sim, r, say = () => {}) {
   r.ok('terminal-acts: it lists the flights at the gates', rows >= 1, rows);
   const btn = A.menu && A.menu.querySelectorAll('button');
   r.ok('terminal-acts: big buttons (pilot, co-pilot, passenger, close)', !!btn && btn.length >= 2 + rows * 2 && [...btn].every((b) => b.getBoundingClientRect().height >= 44), btn && btn.length);
-  r.ok('terminal-acts: Passenger is coming soon', !!A.menu && /coming soon/.test(A.menu.textContent));
+  r.ok('terminal-acts: Fly as passenger is on every flight (no longer coming soon)', !!A.menu && !/coming soon/.test(A.menu.textContent) && A.menu.querySelectorAll('button[data-seat="passenger"]').length === rows);
   use();
   r.ok('terminal-acts: E closes it', !A.menu && !OF.control);
   // Fly as pilot.

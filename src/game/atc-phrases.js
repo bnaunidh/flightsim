@@ -102,7 +102,7 @@ export const BANK = {
     '{cs}, crosswind from the {side}, {wind}[, gusting at times|]. Continue runway {rw}.',
     '{cs}, {wind}, [expect some crosswind|a bit of crosswind] from the {side}. Continue runway {rw}.',
     '{cs}, runway {rw}, continue. {wind}, [left to right|crossing] from the {side}.',
-    '{cs}, wind from the {side}, {wind}. [Continue runway {rw}|Runway {rw}, continue approach].',
+    '{cs}, {wind}, from your {side}. [Continue runway {rw}|Runway {rw}, continue approach].',
     '{cs}, {un}, continue runway {rw}, [crosswind|cross wind component] from the {side}, {wind}.',
     '{cs}, [heads up, |caution, |]crosswind from the {side}, {wind}, [continue runway {rw}|runway {rw}, continue].',
     '{cs}, runway {rw}, continue, [gusts|some gusts] from the {side}, {wind}.',
@@ -523,9 +523,9 @@ export const BANK = {
     'MAYDAY acknowledged. {cs}, {un}, you have priority. All traffic is holding and the runway is yours. Emergency services are standing by. Runway {rw}{windc}, cleared to land.',
     '{cs}, {un}, roger MAYDAY. [You have priority|You are number one], [all traffic holding|everyone is holding]. Emergency services standing by. Runway {rw}{windc}, cleared to land.',
     'MAYDAY {cs}, {un}, [roger|copy], you have priority. [The runway is yours|Runway {rw} is clear for you]. [Emergency services are standing by|Crash crews standing by]{windc}, runway {rw} cleared to land.',
-    '{cs}, {un}, MAYDAY acknowledged, [all traffic is holding|holding all traffic], [emergency services alerted|crews alerted]. Runway {rw}{windc}, cleared to land[, any runway any direction|].',
+    '{cs}, {un}, MAYDAY acknowledged, you have priority, [all traffic is holding|holding all traffic], [emergency services alerted|crews alerted]. Runway {rw}{windc}, cleared to land[, any runway any direction|].',
     'MAYDAY acknowledged, {cs}. [You are priority|You have priority], [take any approach you need|fly whatever you need]. Emergency services standing by, runway {rw}{windc}, cleared to land.',
-    '{cs}, {un}, roger your MAYDAY. [Nothing ahead of you|No traffic ahead], [emergency services on standby|rescue on standby]. Cleared to land runway {rw}{windc}.',
+    '{cs}, {un}, roger your MAYDAY, you are number one. [Nothing ahead of you|No traffic ahead], [emergency services on standby|rescue on standby], cleared to land runway {rw}{windc}.',
   ],
   'c.panpan': [
     'PAN-PAN acknowledged. {cs}, {un}, you have priority. Proceed direct {field}, runway {rw}, emergency services have been alerted. Report on final.',
@@ -847,6 +847,105 @@ export const BANK = {
     'All aircraft, {un}, [all clear|the all clear], the {hazard} has passed. [Departures released|Departures may resume]. [Thank you for your patience|Thanks for holding].',
     'All stations, {un}, the {hazard} [is no longer a threat|has moved away]. [Field open|The field is open], normal operations resume[, expect delays|].',
   ],
+  /* ---------------- the aborts and the ATIS (2026-12-01) ---------------- */
+  'c.rto': [
+    '{cs}, {un}, roger, stop, hold position.',
+    '{cs}, [roger, |copy, |]stop, hold position[.|, all traffic holding.]',
+    '{cs}, {un}, [stop, stop|stop immediately], hold position[.|, report when stopped.]',
+    '{cs}, [roger the abort|copy the rejected take-off], stop, hold position[.|. Emergency services available.]',
+    '{cs}, {un}, [take-off cancelled|take-off clearance cancelled], stop, hold position.',
+    '{cs}, hold position, [say when stopped|report stopped|call me when stopped].',
+  ],
+  'c.rtoTaxi': [
+    '{cs}, {un}, when able, vacate the runway and taxi back to the holding point runway {rw}. Report ready for departure.',
+    '{cs}, [when able|at your convenience], vacate the runway, [taxi back to|back-track to] the holding point runway {rw}[. Report ready.|. Report ready for departure.]',
+    '{cs}, {un}, [vacate when able|vacate at the next turn-off], taxi to the holding point runway {rw}[, report ready|, call when ready].',
+    '{cs}, [no rush, |take your time, |]vacate the runway, taxi back to the holding point runway {rw}. Report ready for departure.',
+    '{cs}, {un}, [do you need assistance|say if you need assistance]? When able, vacate and taxi back to the holding point runway {rw}.',
+    '{cs}, [roger, |]vacate the runway when able, holding point runway {rw}[, report ready|].',
+  ],
+  'c.rtoAirborne': [
+    '{cs}, {un}, you are airborne. Say intentions.',
+    '{cs}, [you are already airborne|you are off the ground], [say intentions|say your intentions][.|, I have the runway for you.]',
+    '{cs}, {un}, [confirm airborne|you are showing airborne], [state intentions|say intentions].',
+    '{cs}, [airborne already, |]say intentions[, do you want to return|, return for landing available].',
+    '{cs}, {un}, [too late for that|you have rotated], [say intentions|report intentions][.|, the runway is yours if you need it.]',
+  ],
+  'c.missedContact': [
+    '{cs}, contact {nm}, {fq}, for another approach.',
+    '{cs}, contact {nm}[ on|,] {fq}[, for another approach| for vectors| for re-sequencing].',
+    '{cs}, [after the go around |on the climb |]contact {nm}, {fq}[, they will bring you round.|, for vectors back in.]',
+    '{cs}, {un}, contact {nm}, {fq}, [for another approach|for vectors back in].',
+    '{cs}, [frequency change, |]contact {nm} {fq}[, expect vectors|, expect another ILS].',
+    '{cs}, [go around acknowledged, |missed approach, |]contact {nm}, {fq}[, for vectors|, for another approach].',
+  ],
+  'c.missedCircuit': [
+    '{cs}, after the climb, make right traffic runway {rw}, report downwind for another approach.',
+    '{cs}, [after the climb|once level], [make right traffic|join right downwind] runway {rw}[, report downwind|, report downwind for another approach].',
+    '{cs}, {un}, [right traffic|right-hand circuit] runway {rw}, [report downwind|call downwind][.|, number one.]',
+    '{cs}, [climb to circuit height, |]join the circuit right-hand runway {rw}[, report downwind|, call me downwind].',
+    '{cs}, {un}, [you are number one|nothing ahead of you], right traffic runway {rw}, report downwind.',
+  ],
+  'c.missedRadar': [
+    '{cs}, {un}, radar contact. Vectors for another ILS approach runway {rw}.',
+    '{cs}, {un}, [identified|radar contact], [vectors for the ILS|vectors for another ILS] runway {rw}[.|, expect a short delay.]',
+    '{cs}, [radar contact, |]expect vectors [for another ILS|for the ILS] runway {rw}[.|, number one.|, number two.]',
+    '{cs}, {un}, [welcome back|got you], radar contact, vectors ILS runway {rw}.',
+    '{cs}, {un}, radar contact[ on the climb|], [expect the ILS|vectors for the ILS] runway {rw}.',
+  ],
+  'c.cancelHold': [
+    '{cs}, {un}, roger, approach cancelled. Hold over {field}, maintain {alt}, right-hand turns. Expect further clearance in five minutes, traffic in the sequence.',
+    '{cs}, [roger, |copy, |]approach cancelled, hold over {field} at {alt}[, right-hand turns|, standard turns], [expect further clearance in five minutes|expect onward clearance in five minutes].',
+    '{cs}, {un}, approach cancelled, [proceed to|enter] the hold over {field}, maintain {alt}[, traffic in the sequence|, number three for the approach].',
+    '{cs}, [roger, |]hold over {field}, maintain {alt}, right turns[. Expect further clearance in five minutes.|. I will call you back.]',
+    '{cs}, {un}, [copy the cancel|cancelling your approach], hold over {field} at {alt}, [expect further clearance in five minutes|delay five minutes].',
+  ],
+  'c.cancelVectors': [
+    '{cs}, {un}, roger, approach cancelled. Fly heading {hdg}, maintain {alt}. Report ready for another approach.',
+    '{cs}, [roger, |copy, |]approach cancelled, fly heading {hdg}, maintain {alt}[. Report ready for another approach.|. Call when ready.]',
+    '{cs}, {un}, approach cancelled, [continue heading|fly heading] {hdg}, [maintain|climb and maintain] {alt}.',
+    '{cs}, [roger, |]fly heading {hdg}, maintain {alt}[, vectors for another approach|, I will bring you round|, report ready].',
+    '{cs}, {un}, [copy the cancel|no problem], heading {hdg}, {alt}[, report ready for another go|, call me when ready].',
+  ],
+  'c.cancelRejoin': [
+    '{cs}, {un}, roger, approach cancelled. Own navigation, rejoin at your discretion, and call me when you want the approach.',
+    '{cs}, [roger, |copy, |]approach cancelled[, own navigation|, resume own navigation], [call me when you want the approach|report when ready for an approach].',
+    '{cs}, {un}, approach cancelled, [rejoin at your discretion|rejoin when ready][.|, the runway is yours when you want it.]',
+    '{cs}, [no problem, |that is fine, |]approach cancelled, [own navigation|maintain VFR], [call for the approach|call me for the approach].',
+    '{cs}, {un}, [copy the cancel|cancelling the approach], [rejoin when you like|rejoin at your discretion][, report inbound|, call inbound].',
+  ],
+  'c.cancelGround': [
+    '{cs}, {un}, roger.',
+    '{cs}, [roger|copy|understood][.|, standing by.|, call when ready.]',
+    '{cs}, {un}, [copy that|noted][.|, hold your position.|, call when ready.]',
+    '{cs}, [roger, |]nothing to cancel on the ground[.|, call when ready.]',
+    '{cs}, {un}, [roger, |]standing by[.|, say intentions.|, call when ready.]',
+    '{cs}, {un}, [understood|no problem], [say intentions|call when ready].',
+  ],
+  'c.holdOut': [
+    '{cs}, {un}, the traffic is in. Leave the hold, request the ILS or a visual approach when ready.',
+    '{cs}, [the traffic is in|the sequence is clear], [leave the hold|exit the hold][, request your approach when ready|, call for the approach].',
+    '{cs}, {un}, [you are number one|nothing ahead now], [leave the hold|out of the hold], [request the ILS or a visual|request your approach].',
+    '{cs}, [thanks for holding, |sorry for the wait, |]leave the hold, [request the approach when ready|call for the approach when ready].',
+    '{cs}, {un}, [hold cancelled|exit the hold], [the traffic is in|traffic has landed], request the approach[ when ready|].',
+  ],
+  'c.atisAsk': [
+    '{cs}, do you have information {letter}?',
+    '{cs}, [confirm you have|do you have] information {letter}?',
+    '{cs}, {un}, [do you have|confirm] information {letter}?',
+    '{cs}, information {letter} is current, [confirm you have it|do you have it]?',
+    '{cs}, {un}, information {letter} is current[, confirm you have it|, do you have it]?',
+    '{cs}, [can you check you have|have you got|have you copied] information {letter}?',
+    '{cs}, {un}, [current ATIS is|the ATIS is] information {letter}, [confirm you have it|do you have it]?',
+    '{cs}, [before we go on, |one thing, |]do you have [information|the ATIS,] {letter}?',
+  ],
+  'c.atisHave': [
+    '{cs}, {un}, roger, information {letter} is current.',
+    '{cs}, [roger|copy|thank you], information {letter}[ is current| current|].',
+    '{cs}, {un}, [information {letter} is correct|{letter} is current][.|, thank you.]',
+    '{cs}, [roger, |]information {letter}[, thanks|, correct|, that is current].',
+    '{cs}, {un}, [copy|roger] {letter}[, current|, thank you|].',
+  ],
 };
 
 /** A pleasantry the small fields' controllers add now and then (never to an urgent line). */
@@ -856,7 +955,7 @@ export const CHATTER = [
 ];
 
 /** Keys whose lines are urgent: no pleasantry, ever. */
-const URGENT = /^(d\.crash|d\.lowalt|d\.td\.offRunway|d\.wx\.stormy|c\.mayday|c\.panpan|c\.emgGround|c\.stopHold|c\.goaroundTower|x\.)/;
+const URGENT = /^(d\.crash|d\.lowalt|d\.td\.offRunway|d\.wx\.stormy|c\.mayday|c\.panpan|c\.emgGround|c\.stopHold|c\.goaroundTower|c\.rto$|x\.)/;
 
 /* ---------------- expansion ---------------- */
 

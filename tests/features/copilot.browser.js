@@ -158,7 +158,7 @@ export async function check(sim, r, say) {
       r.ok('copilot: door: in a one-pilot type Fly as co-pilot is greyed, "single pilot"', sky.length === 3 && sky[1].disabled && /single pilot/i.test(sky[1].textContent), sky.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' / '));
       const bus = await menuFor('a320');
       const rects = bus.map((b) => b.getBoundingClientRect());
-      r.ok('copilot: door: in an airliner Fly as co-pilot is live; Passenger stays greyed, coming soon', bus.length === 3 && !bus[1].disabled && /co-pilot/i.test(bus[1].textContent) && bus[2].disabled && /coming soon/i.test(bus[2].textContent), bus.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' / '));
+      r.ok('copilot: door: in an airliner Fly as co-pilot is live (and Fly as passenger beside it, the passenger lane\'s)', bus.length === 3 && !bus[1].disabled && /co-pilot/i.test(bus[1].textContent) && /Fly as passenger/.test(bus[2].textContent), bus.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' / '));
       r.ok('copilot: door: its buttons are a thumb\'s size', rects.every((q) => q.height >= 44 && q.width >= 44), rects.map((q) => `${q.width | 0}x${q.height | 0}`).join(' '));
       r.ok('copilot: nothing of the co-pilot is fetched before the seat is chosen', lazy);
       bus[1].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));

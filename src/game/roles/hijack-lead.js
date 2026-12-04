@@ -50,6 +50,10 @@ import {
   registerStory, castStory, castSkip, castSim, SlotRing, PoliceResponse, padlock, localOf, worldOf,
   clearanceTo, RockWatch, BreakWatch,
 } from './cast.js';
+// The seats' cards (label, line) are in the first load; this file fills the rest in (seats.js).
+import { seat, shortName, HIJACK_FILM_ROLES, HIJACK_REAL_ROLES } from './seats.js';
+
+export { shortName, HIJACK_FILM_ROLES, HIJACK_REAL_ROLES };
 
 /* ================================================================== *
  * Shared
@@ -87,14 +91,6 @@ export function fighterId(prog = progNow()) {
 
 function typeById(id) {
   return AIRCRAFT.find((a) => a.id === id) || getAircraft(id);
-}
-
-/** "747", "A380", "Meridian": the airliner's name as a pilot would say it. */
-export function shortName(id) {
-  if (id === 'b747') return '747';
-  if (id === 'a380') return 'A380';
-  const t = typeById(id);
-  return t && t.name ? String(t.name).split(' ')[0] : 'airliner';
 }
 
 /** The type's name in the plural, for "two Vanguards" on the radio. */
@@ -748,12 +744,7 @@ const T_LEAD = new THREE.Vector3();
 const T_FIELD = new THREE.Vector3();
 const T_HOME = new THREE.Vector3();
 
-const LEAD_REAL = {
-  id: 'lead',
-  label: 'The lead fighter',
-  line: 'Intercept him by the rules, and lead him to the remote runway.',
-  icon: '✈️',
-  actor: 'lead',
+const LEAD_REAL = seat(HIJACK_REAL_ROLES[1], {
   baseGate: true,
   get aircraft() {
     return fighterId();
@@ -916,7 +907,7 @@ const LEAD_REAL = {
   onComplete(ctx) {
     ctx.sim.speak(`${LEAD}, ${field()} Approach. By the book. Everyone on board is safe. Thank you.`, 'approach');
   },
-};
+});
 
 /* ================================================================== *
  * Hijacked! (the film version) — seat 'shadow'
@@ -1273,12 +1264,7 @@ function waitFilm(fn, why = 'The other aircraft are not running — carry on.') 
 
 const T_FILM = new THREE.Vector3();
 
-const SHADOW_FILM = {
-  id: 'shadow',
-  label: 'The lead fighter',
-  line: 'Stay hidden low behind his tail, all the way to the island.',
-  icon: '✈️',
-  actor: 'lead',
+const SHADOW_FILM = seat(HIJACK_FILM_ROLES[1], {
   get aircraft() {
     return fighterId();
   },
@@ -1390,27 +1376,8 @@ const SHADOW_FILM = {
   onComplete(ctx) {
     ctx.sim.speak(`${LEAD}, ${field()} Approach. He never knew you were there. Nicely done.`, 'approach');
   },
-};
-
-/* ================================================================== *
- * The seat lists the two missions carry (`roles:` in src/game/extra/events.js)
- * ================================================================== */
-
-const captain = (line) => ({
-  id: 'captain',
-  base: true,
-  actor: 'airliner',
-  label: () => `The ${shortName(longHaulId())} captain`,
-  line,
-  icon: '👨‍✈️',
 });
 
-export const HIJACK_FILM_ROLES = [
-  captain('Squawk 7500 in secret, and land where he says.'),
-  SHADOW_FILM,
-];
-
-export const HIJACK_REAL_ROLES = [
-  captain('Keep the door locked, squawk 7500, and follow the fighters in.'),
-  LEAD_REAL,
-];
+/* The seat lists the two missions carry (`roles:` in src/game/extra/events.js) are seats.js's
+ * HIJACK_FILM_ROLES / HIJACK_REAL_ROLES, re-exported above: the captain's card, then SHADOW_FILM /
+ * LEAD_REAL, filled in here. */

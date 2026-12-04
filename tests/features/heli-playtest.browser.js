@@ -524,9 +524,12 @@ export async function check(sim, r, say = () => {}) {
       } else r.ok('in the cruise the speed row reads cleanly', false, clash);
     }
     // Unmodified: -87 degrees, over on its back, heading 90 -> 270.
+    // The helicopter assist (features/heli-easy.js, on by default since v83.1)
+    // flies W as a speed: nose down 19 degrees at most, 30 m/s at the top.
+    const easyW = !!(ac().rotor && ac().rotor.easy);
     r.ok(
-      'holding W for 10 s flies forwards at its height, nose down no more than 32 degrees',
-      maxTiltW <= 32 && gs10 > 25 && dyWmax < 6 && hdgDiff(ac().heading, hdgW) < 5 && !ac().crashed,
+      easyW ? 'holding W for 10 s flies forwards at its height, nose down no more than 20 degrees (helicopter assist)' : 'holding W for 10 s flies forwards at its height, nose down no more than 32 degrees',
+      maxTiltW <= (easyW ? 20 : 32) && gs10 > (easyW ? 20 : 25) && dyWmax < 6 && hdgDiff(ac().heading, hdgW) < 5 && !ac().crashed,
       `max tilt ${f1(maxTiltW)} deg, ${f1(gs10)} m/s at 10 s, height within ${f1(dyWmax)} m, heading moved ${f1(hdgDiff(ac().heading, hdgW))} deg`
     );
     run(35, () => {
@@ -535,8 +538,8 @@ export async function check(sim, r, say = () => {}) {
     release('W');
     const top = ac().groundSpeed;
     r.ok(
-      'held on, it tops out at a sensible 55 to 75 m/s',
-      top > 55 && top < 75 && maxTiltW <= 32 && !ac().crashed,
+      easyW ? 'held on, it tops out at the helicopter assist\'s 27 to 35 m/s' : 'held on, it tops out at a sensible 55 to 75 m/s',
+      (easyW ? top > 27 && top < 35 && maxTiltW <= 20 : top > 55 && top < 75 && maxTiltW <= 32) && !ac().crashed,
       `${f1(top)} m/s after 45 s of W, max tilt ${f1(maxTiltW)} deg${ac().crashed ? ', CRASHED: ' + ac().crashReason : ''}`
     );
     let levelT = -1;
@@ -566,9 +569,11 @@ export async function check(sim, r, say = () => {}) {
     const gsB = ac().groundSpeed;
     hold(['S'], 4);
     run(1);
+    // With the helicopter assist it is going slower to start with (30 m/s at most).
+    const easyB = !!(ac().rotor && ac().rotor.easy);
     r.ok(
-      'S brakes hard: at least 15 m/s off in 4 s, and no crash',
-      gsB - ac().groundSpeed >= 15 && !ac().crashed,
+      easyB ? 'S brakes hard: at least 10 m/s off in 4 s, and no crash (helicopter assist)' : 'S brakes hard: at least 15 m/s off in 4 s, and no crash',
+      gsB - ac().groundSpeed >= (easyB ? 10 : 15) && !ac().crashed,
       `${f1(gsB)} -> ${f1(ac().groundSpeed)} m/s${ac().crashed ? ', CRASHED: ' + ac().crashReason : ''}`
     );
 

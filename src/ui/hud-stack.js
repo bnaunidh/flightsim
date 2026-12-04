@@ -22,6 +22,7 @@
  *     keep   true for a card that must never wait off screen either (a card
  *            with buttons to answer). Warnings (prio 0) always stay.
  *   poke(el, s)    it changed: open it again for `s` seconds.
+ *   fold(el)       fold it to its chip now.
  *   openAll(s)     H (help), or a tap: every chip opens for a while.
  *
  * Only about three cards are open at once, by priority; the rest fold to a
@@ -137,13 +138,13 @@ export class HudStack {
    * Join the stack. Inserted in priority order, so the DOM order IS the
    * reading order (and the order of the cards on screen).
    */
-  add(el, { prio = 2, id = '', info = false, chip = true, keep = false, open = OPEN_INFO } = {}) {
+  add(el, { prio = 2, id = '', info = false, chip = true, keep = false, open = OPEN_INFO, fold = false } = {}) {
     if (!el || !this.el) return el;
     let c = this.cards.find((k) => k.el === el);
     if (!c) {
-      c = { el, prio, id, info, chip, keep, openFor: open, openT: open, wasOn: false, chipped: false };
+      c = { el, prio, id, info, chip, keep, fold, openFor: open, openT: open, wasOn: false, chipped: false };
       this.cards.push(c);
-    } else Object.assign(c, { prio, id, info, chip, keep });
+    } else Object.assign(c, { prio, id, info, chip, keep, fold });
     this.cards.sort((a, b) => a.prio - b.prio);
     const i = this.cards.indexOf(c);
     const next = this.cards.slice(i + 1).find((k) => k.el.parentNode === this.el);
@@ -185,6 +186,23 @@ export class HudStack {
     this.refresh();
   }
 
+  /** A tap on its chip: open it, and while the column is short of room fold others first. */
+  open(el, seconds = OPEN_INFO) {
+    const c = this.card(el);
+    if (!c) return;
+    c.tapT = seconds;
+    this.poke(el, seconds);
+  }
+
+  /** Fold it to its chip now (a tap on its header). It opens again when it changes (poke) or on H. */
+  fold(el) {
+    const c = this.card(el);
+    if (!c) return;
+    c.openT = 0;
+    this.dirty = true;
+    this.refresh();
+  }
+
   /** H (help) or a tap on a chip: everything opens for `seconds`. */
   openAll(seconds = OPEN_INFO) {
     for (const c of this.cards) c.openT = Math.max(c.openT, seconds);
@@ -213,6 +231,7 @@ export class HudStack {
     for (const c of this.cards) if (c.openT > 0) {
       const before = c.openT;
       c.openT -= dt;
+      if (c.tapT > 0) c.tapT -= dt;
       if (before > 0 && c.openT <= 0 && c.info) this.dirty = true;
     }
     this.t -= dt;
@@ -307,8 +326,9 @@ export class HudStack {
     for (const c of on) {
       let chip = false;
       if (canChip(c)) {
-        if (c.info && this.density === 'clean' && c.openT <= 0) chip = true;
-        else if (open >= MAX_OPEN) chip = true;
+        // `fold`: a card that folds on its timer in the Full HUD too (the LIGHTS card: the owner could not get rid of it).
+        if (c.info && (this.density === 'clean' || c.fold) && c.openT <= 0) chip = true;
+        else if (open >= MAX_OPEN && !(c.tapT > 0)) chip = true; // a card just tapped open gets its turn
       }
       if (!chip) open++;
       this.setChip(c, chip);
@@ -316,9 +336,27 @@ export class HudStack {
     // Still too tall for the column: fold, then hold back, from the bottom.
     const room = this.room();
     for (let k = 0; k < on.length * 2 && this.el.scrollHeight > room + 1; k++) {
-      const fold = [...on].reverse().find((c) => canChip(c) && !c.chipped);
+      const tapped = (c) => c.tapT > 0;
+      // A card just tapped open is the last to fold: other cards fold, then other chips wait, first.
+      const fold = [...on].reverse().find((c) => canChip(c) && !c.chipped && !tapped(c));
       if (fold) {
         this.setChip(fold, true);
+        continue;
+      }
+      const other = [...on].reverse().find((c) => c.prio >= 1 && canChip(c) && !c.waiting && !tapped(c));
+      if (other) {
+        this.setWait(other, true);
+        continue;
+      }
+      // A tap beats tips: any other card that is not a warning or a card of answers steps aside while it is open.
+      const aside = on.some(tapped) && [...on].reverse().find((c) => c.prio >= 1 && !c.keep && !c.waiting && !tapped(c));
+      if (aside) {
+        this.setWait(aside, true);
+        continue;
+      }
+      const last = [...on].reverse().find((c) => canChip(c) && !c.chipped);
+      if (last) {
+        this.setChip(last, true);
         continue;
       }
       const wait = [...on].reverse().find((c) => c.prio >= 1 && canChip(c) && !c.waiting);

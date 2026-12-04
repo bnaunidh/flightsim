@@ -47,9 +47,13 @@ import { landedOnRunway } from '../landing-zone.js';
 import {
   field, cruiseSpeed, runwayFrame, RW, rw, flat, FT,
 } from '../../features/events/common.js';
-import { afoInfo } from '../../features/events/afo.js';
-// The other seat: the lead fighter (src/game/roles/afo-lead.js).
-import { AFO_NORMAL_ROLES, AFO_ATTACK_ROLES, ATTACK_AIR_START } from '../roles/afo-lead.js';
+// The captain's side (features/events/afo.js) arrives with the features, before any flight: core/late.js.
+import { lateModule } from '../../core/late.js';
+const AfoEv = lateModule('events-afo');
+const afoInfo = () => AfoEv.afoInfo();
+// The other seats: the lead fighter (src/game/roles/afo-lead.js) and the President (afo-president.js),
+// which arrive with the features and fill these cards in (src/game/roles/seats.js).
+import { AFO_NORMAL_ROLES, AFO_ATTACK_ROLES, ATTACK_AIR_START } from '../roles/seats.js';
 
 const ID_NORMAL = 'afo-normal';
 const ID_ATTACK = 'afo-attack';

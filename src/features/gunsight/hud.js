@@ -13,7 +13,7 @@
  * No sound is made at all.
  */
 
-import { extLayer } from '../../game/extensions.js';
+import { extLayer, sheetCovers } from '../../game/extensions.js';
 
 const CSS = `
 .gsk-root { position: fixed; inset: 0; pointer-events: none; z-index: 28; }
@@ -208,6 +208,8 @@ export function setButton(on, held = false) {
   const e = S.els;
   if (!e) return;
   e.btn.hidden = !on;
+  // Out of sight while a touch sheet lies over it (game/extensions.js): it was drawn over the sheet's buttons.
+  sheetCovers(e.btn);
   e.btn.classList.toggle('is-held', !!held);
   const small = e.btn.querySelector('small');
   const word = held ? 'next' : 'target';

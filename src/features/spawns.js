@@ -49,6 +49,7 @@ import { keyLabel } from '../flight/input.js';
 import { multiplayer } from './multiplayer.js';
 import { takeCraft } from './traffic.js';
 import * as UI from './spawns/ui.js';
+import { padWords } from '../world/pads.js';
 
 const STORE = 'islandsim.startAt.v1';
 
@@ -290,7 +291,7 @@ function words(r, sim) {
     case 'base':
       return `You are on the flight line in front of the shelters. Taxi to runway ${rw} and go.`;
     case 'pad':
-      return `You are on ${r.label.replace(/^Helipad: /, '')}. Lift when you are ready and keep clear of the runway.`;
+      return `You are on ${padWords(r.label.replace(/^Helipad: /, ''))}. Lift when you are ready and keep clear of the runway.`;
     case 'water':
       return 'You are at the harbour, pointing at the mouth. Flaps one notch, full power, stick back as she climbs on to the step, and she lifts off at about 60 knots, out past the breakwater. Hold 70 and climb.';
     case 'hover':

@@ -195,10 +195,9 @@ export const METEOR_EVENT = {
     if (!m || sim.mode !== 'free' || m.active) return false;
     const k = Number.isFinite(dials(sim).meteors) ? SCALE.meteors[dials(sim).meteors - 1] : 1;
     m.begin({ mode: 'shower', rate: k });
-    clearTimeout(X.meteorTimer);
-    X.meteorTimer = setTimeout(() => {
-      if (m.active && !(sim.runner && sim.runner.def && sim.runner.def.category === 'meteor')) m.end();
-    }, 90000);
+    // Ninety seconds of the GAME's time (update below), not the wall clock's: a setTimeout ended the
+    // shower while the game sat paused, and outlived it under a 2x/4x sim rate or a check's sim.step.
+    X.meteorLeft = 90;
     return true;
   },
 };
@@ -314,7 +313,8 @@ const X = {
   told: null,
   remind: 0,
   remindT: 0,
-  meteorTimer: 0,
+  /** Seconds of game time left on a shower summoned from the pause card (METEOR_EVENT). */
+  meteorLeft: 0,
   damage: null,
   damageLoading: false,
   stats: { broadcasts: 0, resumes: 0, told: 0, reminders: 0 },
@@ -591,6 +591,11 @@ registerExtension({
 
   update(sim, dt) {
     tornadoDamage(sim, dt);
+    if (X.meteorLeft > 0) {
+      X.meteorLeft -= dt;
+      const m = sim.meteors;
+      if (X.meteorLeft <= 0 && m && m.active && m.mode === 'shower' && !(sim.runner && sim.runner.def && sim.runner.def.category === 'meteor')) m.end();
+    }
     // The queue: the instruction after the broadcast.
     for (let i = X.q.length - 1; i >= 0; i--) {
       const e = X.q[i];

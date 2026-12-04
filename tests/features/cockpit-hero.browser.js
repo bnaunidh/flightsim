@@ -49,6 +49,7 @@ export async function check(sim, r, say = () => {}) {
     return { x: rc.left + ((p.x + 1) / 2) * rc.width, y: rc.top + ((1 - p.y) / 2) * rc.height, inView: Math.abs(p.x) < 0.98 && Math.abs(p.y) < 0.98 && p.z < 1 };
   };
   let pid = 40;
+  const ac = () => sim.aircraft;
   const fire = (type, x, y, pointerType = 'mouse', id = 1) =>
     dom.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType, pointerId: id, button: 0, buttons: type === 'pointerup' ? 0 : 1, isPrimary: true }));
   const click = (x, y) => dom.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y, button: 0 }));
@@ -155,6 +156,145 @@ export async function check(sim, r, say = () => {}) {
       r.ok(`cockpit hero: ${tag}: a tap on the lower half of the flap lever lowers them a step`, ac.flapStep() === Math.min(3, f0 + 1), `${f0} -> ${ac.flapStep()}`);
       ac.setFlaps(f0);
       sim.rig.resetLook();
+    }
+
+    /* ---- Round 2: the airliners' FCU / MCP and overhead, the F-22, the Bell 407, clicks blocked by what is in front ---- */
+    const sit = async (id, snap = 'panel') => {
+      await sim.startMode('free', { time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 90, airborne: false, aircraft: id });
+      if (sim.remountCockpit) sim.remountCockpit();
+      if (sim.state === 'paused') sim.resume();
+      sim.step(0.2);
+      sim.applySetting('realisticCockpit', false);
+      sim.rig.setMode('cockpit');
+      sim.rig.snapTo(snap);
+      const m = await settle();
+      for (let i = 0; i < 40; i++) sim.step(1 / 30);
+      return m;
+    };
+    /** Aim the view at a switch (the head turned to it), so it is in the picture. */
+    const look = (s) => {
+      const c = s.box.getCenter(new THREE.Vector3()).applyMatrix4(s.frame.matrixWorld);
+      sim.camera.lookAt(c);
+      sim.camera.updateMatrixWorld();
+    };
+    const tapAt = (s, zone, type = 'mouse') => {
+      const b = s.box;
+      const c = b.getCenter(new THREE.Vector3());
+      if (zone === 'inc') c.x = b.max.x - (b.max.x - b.min.x) * 0.12;
+      if (zone === 'dec') c.x = b.min.x + (b.max.x - b.min.x) * 0.12;
+      c.z = b.max.z * 0.5;
+      const w = c.applyMatrix4(s.frame.matrixWorld);
+      const p = w.project(sim.camera);
+      const rc = dom.getBoundingClientRect();
+      const x = rc.left + ((p.x + 1) / 2) * rc.width;
+      const y = rc.top + ((1 - p.y) / 2) * rc.height;
+      pid++;
+      fire('pointerdown', x, y, type, pid);
+      fire('pointerup', x, y, type, pid);
+      if (type === 'mouse') click(x, y);
+      return { x, y };
+    };
+    sim.applySetting('quality', 'high');
+    {
+      const made = await sit('a320');
+      const C = made && made.clicks;
+      r.ok('cockpit hero: a320: the FCU, the overhead and the rest arrive in the seat', !!C && ['hdg', 'ap1', 'athr', 'strobe', 'master'].every((i) => C.list.some((s) => s.id === i)), C ? `${C.list.length} switches` : 'none');
+      if (C) {
+        const get = (id) => C.list.find((s) => s.id === id);
+        const ap = sim.autopilot;
+        // The HDG knob's right third, by the mouse: the heading bug turns.
+        const hdg = get('hdg');
+        look(hdg);
+        const h0 = ap.selectedHeadingDeg;
+        tapAt(hdg, 'inc');
+        sim.step(1 / 30);
+        r.ok("cockpit hero: a320: a click on the HDG knob's right side turns the heading bug 5 degrees", ap.selectedHeadingDeg === (h0 + 5) % 360 && !document.pointerLockElement, `${h0} -> ${ap.selectedHeadingDeg}`);
+        // A tap on A/THR: the autothrust off, and back.
+        const athr = get('athr');
+        look(athr);
+        tapAt(athr, null, 'touch');
+        const off = ap.athr === false;
+        tapAt(athr, null, 'touch');
+        r.ok('cockpit hero: a320: a tap on A/THR turns the autothrust off and on', off && ap.athr === true);
+        // The face shows the dialled heading (painted on the next pass of the screens).
+        for (let i = 0; i < 20; i++) sim.step(1 / 30);
+        const shown = sim.cockpit.userData.displays.find((d) => /FCU/.test(d.name));
+        r.ok('cockpit hero: a320: the FCU is painted crisp, its heading window shows the knob', shown && shown.res >= 1.5 && sim.cockpit.userData.bus.data.shown && sim.cockpit.userData.bus.data.shown.mcp && sim.cockpit.userData.bus.data.shown.mcp.hdg === ap.selectedHeadingDeg, shown ? `${shown.res}x, ${JSON.stringify(sim.cockpit.userData.bus.data.shown && sim.cockpit.userData.bus.data.shown.mcp)}` : 'none');
+        // The overhead: STROBE flips and its toggle moves.
+        const st = get('strobe');
+        look(st);
+        const lit0 = (await import('../../src/features/cockpit-hero/skylark.js')).lampLit(ac(), 'strobe');
+        tapAt(st, null, 'mouse');
+        for (let i = 0; i < 30; i++) {
+          sim.step(1 / 30);
+          look(st);
+        }
+        const lit1 = (await import('../../src/features/cockpit-hero/skylark.js')).lampLit(ac(), 'strobe');
+        const mv = made.parts.movers.find((m) => m.id === 'strobe');
+        r.ok('cockpit hero: a320: the overhead STROBE toggle works the lamp and moves to it', lit1 !== lit0 && mv && Math.abs(mv.t - (lit1 ? 1 : 0)) < 0.01, `${lit0} -> ${lit1}, toggle ${mv ? mv.t.toFixed(2) : 'none'}`);
+      }
+    }
+    // Clicks blocked: a switch the pilot's hand (or a yoke) stands in front of is not worked through it.
+    {
+      let found = null;
+      for (const id of ['b747', 'b737', 'a320']) {
+        const made = await sit(id);
+        const C = made && made.clicks;
+        if (!C) continue;
+        sim.rig.resetLook();
+        for (let i = 0; i < 30; i++) sim.step(1 / 30);
+        for (const s of C.list) {
+          const c = s.box.getCenter(new THREE.Vector3()).applyMatrix4(s.frame.matrixWorld);
+          const ray = new THREE.Ray(sim.camera.getWorldPosition(new THREE.Vector3()), c.clone().sub(sim.camera.getWorldPosition(new THREE.Vector3())).normalize());
+          C.blocked = null;
+          if (!C.pickRay(ray) && C.blocked && C.blocked.id === s.id && C.pickRay(ray, false, { through: true })) {
+            found = { id, s, by: C.blocked.by, C };
+            break;
+          }
+        }
+        if (found) break;
+      }
+      r.ok('cockpit hero: a switch with the pilot or a control in front of it, from the seat', !!found, found ? `${found.id} ${found.s.id} behind the ${found.by}` : 'none found');
+      if (found) {
+        const n = found.C.presses;
+        const p = tapAt(found.s, null, 'mouse');
+        fire('pointermove', p.x, p.y, 'mouse');
+        sim.step(1 / 30);
+        r.ok('cockpit hero: a click there works nothing and lights nothing (the pick stops at what is in front)', found.C.presses === n && !(found.C.hover && found.C.hover.s === found.s), `${found.id} ${found.s.id} behind the ${found.by}`);
+      }
+    }
+    // The F-22: MASTER ARM.
+    {
+      const made = await sit('f22');
+      const C = made && made.clicks;
+      const arm = C && C.list.find((s) => s.id === 'arm');
+      r.ok('cockpit hero: f22: MASTER ARM and the gear handle arrive in the seat', !!arm && C.list.some((s) => s.id === 'gear'));
+      if (arm) {
+        look(arm);
+        tapAt(arm, null, 'touch');
+        for (let i = 0; i < 30; i++) sim.step(1 / 30);
+        const mv = made.parts.movers.find((m) => m.id === 'arm');
+        r.ok('cockpit hero: f22: a tap puts MASTER ARM to SAFE and the lever goes down', ac().heroSwitches && ac().heroSwitches.arm === false && mv && mv.t < 0.01);
+        const hs = await import('../../src/features/heatseek.js');
+        const f = hs.fire(sim, 'test');
+        r.ok('cockpit hero: f22: on SAFE the missiles do not fire', f && f.ok === false);
+        tapAt(arm, null, 'touch');
+        r.ok('cockpit hero: f22: and back to ARM', ac().heroSwitches.arm === true);
+      }
+    }
+    // The Bell 407: HOLD and the collective's head.
+    {
+      const made = await sit('bell407');
+      const C = made && made.clicks;
+      r.ok("cockpit hero: bell407: the overhead's switches, the collective's starter and landing light and HOLD arrive", !!C && ['strobe', 'starter', 'hold'].every((i) => C.list.some((s) => s.id === i)), C ? C.list.map((s) => s.id).join(',') : 'none');
+      const hold = C && C.list.find((s) => s.id === 'hold');
+      if (hold) {
+        look(hold);
+        const was = !!sim.settings.heliAssist;
+        tapAt(hold, null, 'touch');
+        r.ok('cockpit hero: bell407: a tap on HOLD is the stability assist switch', !!sim.settings.heliAssist !== was);
+        if (!!sim.settings.heliAssist !== was) sim.setHeliAssist(was);
+      }
     }
   } finally {
     // Leave no dressed room behind: the next check to fly the Skylark must find it as the game builds it.

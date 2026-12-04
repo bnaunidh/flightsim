@@ -1416,6 +1416,9 @@ export class Hud {
     const onMutation = (records) => {
       for (const m of records) {
         if (m.type !== 'childList') return dirty();
+        // A pill coming or going inside the (measured) pill row changes its height: the radio line sat on
+        // "Parking brake on" on a phone until the slow fallback measured again (bug team B).
+        if (m.target && m.target.classList && m.target.classList.contains('hud-pills')) return dirty();
         for (const n of m.addedNodes) if (concerns(n)) return dirty();
         for (const n of m.removedNodes) if (concerns(n)) return dirty();
       }
@@ -1440,6 +1443,11 @@ export class Hud {
       };
     }
     return this._laneNodes;
+  }
+
+  /** 'FAILED' | 'FIRE' | 'NO FUEL' | null: what the Power readout says instead of a percentage (features/aircraft-power.js). */
+  setEngineWord(word) {
+    this.engineWord = word || null;
   }
 
   updateLanes() {
@@ -2254,10 +2262,13 @@ export class Hud {
     // times a second and writing the same word into the DOM sixty times a
     // second is how an overlay ends up costing more than the island does.
     const throttlePct = Math.round(r.throttle * 100);
-    if (this.lastValues.throttle !== throttlePct) {
+    // With no engine giving power the value says why (features/aircraft-power.js powerWord): FAILED, FIRE, NO FUEL.
+    const thrKey = this.engineWord ? `${throttlePct}|${this.engineWord}` : throttlePct;
+    if (this.lastValues.throttle !== thrKey) {
       this.throttleBar.fill.style.width = `${throttlePct}%`;
-      this.throttleBar.val.textContent = `${throttlePct}%`;
-      this.lastValues.throttle = throttlePct;
+      this.throttleBar.val.textContent = this.engineWord || `${throttlePct}%`;
+      this.throttleBar.root.classList.toggle('is-failed', !!this.engineWord);
+      this.lastValues.throttle = thrKey;
     }
     const fuelPct = Math.round(r.fuelPct * 100);
     if (this.lastValues.fuel !== fuelPct) {

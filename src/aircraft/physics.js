@@ -2037,7 +2037,7 @@ export class Aircraft {
         const took = this.strikeHook && this.strikeHook(this, hp, world, world.y, hit);
         if (took === true) continue;
         // 'crash': the big hit (the nose into a trunk at speed) is not a glancing blow either.
-        if (took !== 'crash' && this.glancingBlow(hp, world, world.y, hit.what)) continue;
+        if (took !== 'crash' && this.glancingBlow(hp, world, world.y, hit.what, hit)) continue;
         this.crash(hit.what, { worldPoint: world.clone(), surfaceKind: 'concrete' });
         return;
       }
@@ -2400,7 +2400,7 @@ export class Aircraft {
   /**
    * Did that hit break the aeroplane, or just hurt it?
    */
-  glancingBlow(hp, world, surface, what = '') {
+  glancingBlow(hp, world, surface, what = '', box = null) {
     if (!this.survivableStrikes) return false;
     if (this._hitCool > 0) return true; // already dealt with this contact
     if (!(hp.part in this.damage)) return false;
@@ -2409,8 +2409,23 @@ export class Aircraft {
     // plus whatever the rotation is doing to a point that far out.
     const r = this._hitR.copy(hp.pos).applyQuaternion(this.quat);
     const pv = this._hitV.copy(this.omega).cross(r).add(this.vel);
-    const closing = Math.max(-pv.y, 0);
+    let closing = Math.max(-pv.y, 0);
     const speed = pv.length();
+    /*
+     * A WALL: the speed into it is across the ground, not down. Only the downward
+     * speed was counted, so flying level into a building at 55 m/s was a 4.4
+     * "blow" — a knock — and the cool-down after it let every other point of the
+     * aeroplane through: you flew through the control tower (found 2026-11-30,
+     * with the damage model on for good since 11-28). Into an obstacle box the
+     * closing speed is the point's speed into the face it went through.
+     */
+    if (box && Number.isFinite(box.x0)) {
+      const d = [world.x - box.x0, box.x1 - world.x, world.z - box.z0, box.z1 - world.z, box.y1 - world.y];
+      let k = 0;
+      for (let i = 1; i < 5; i++) if (d[i] < d[k]) k = i;
+      const into = k === 0 ? pv.x : k === 1 ? -pv.x : k === 2 ? pv.z : k === 3 ? -pv.z : -pv.y;
+      closing = Math.max(closing, into, 0);
+    }
 
     // Easy mode forgives more, because the class it was built for needs it to.
     const forgiving = this.difficulty === 'easy' ? 1.45 : this.difficulty === 'realistic' ? 0.75 : 1;

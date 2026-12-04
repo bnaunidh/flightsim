@@ -29,6 +29,8 @@ import './airliners.js';
 // After airliners: the giants (aircraft/extra/giants.js) say where the long runways are.
 import './giants.js';
 import './stovl.js';
+// The helicopter assist: W/S a speed, Shift/Ctrl a climb rate, the mouse a look (v83.1).
+import './heli-easy.js';
 // The B-1B Lancer's swing wing and afterburners (aircraft/swing-wing.js): before carrier-ops, whose
 // hook and catapult keys ([ and ]) it shares — a Lancer has neither.
 import './swing-wing.js';
@@ -49,6 +51,8 @@ import './cockpit-dress.js';
 // The sim's clock and the stall speed on the HUD and the panels.
 import './hud-readouts.js';
 import './warnings.js';
+// After warnings: each cockpit's own sound for them (the clacker, the shaker, the chimes, the rotor horn) and the terminal's murmur.
+import './aural.js';
 // The aeroplane heard from where you are, the switches, the seatbelt chime, the recorded layer.
 import './flight-sound.js';
 // After flight-sound: richer engines by family, where you hear them from, rain and hail hits, rolling thunder, the others' engines.
@@ -105,6 +109,8 @@ import './jetway-walk.js';
 import './apron-models.js';
 // Fly as co-pilot: the key and the way in; the captain himself is fetched when the seat is chosen.
 import './copilot/hook.js';
+// Fly as passenger: the keys and the way in; the pass, the cabin and the crew are fetched when a seat is chosen.
+import './passenger/hook.js';
 // After ambient: the emergency scene (a cordon, crews and helicopters round an incident), raised by
 // a mission's `scenes` or by any feature; it thins the ambient population round itself.
 import './emergency-scene.js';
@@ -141,6 +147,10 @@ import './events/afo.js';
 // Air Force One, the third seat: the President, walking a small VIP interior (src/game/roles/afo-lead.js
 // already imports this for the roles list; imported again here, explicitly, like every other feature).
 import '../game/roles/afo-president.js';
+// The seats' other halves: the lead fighter in the hijacks and in Air Force One. The mission list has only
+// their cards (src/game/roles/seats.js); these fill them in, before any flight (v83.2, the slimmer first load).
+import '../game/roles/hijack-lead.js';
+import '../game/roles/afo-lead.js';
 // Air Force One's own cinematic tone, every seat, both missions — a letterboxed title card and a few
 // short beats, laid on top of the missions above without touching any of their steps.
 import './events/afo-movie.js';
@@ -191,6 +201,8 @@ import './livemap/where.js';
 import './livemap/airspace.js';
 // The World Map's regional weather on the live map: a sun, cloud, rain, storm or fog icon per region.
 import './wx-map.js';
+// THE WEATHER TEAM: live weather events, weather emergencies, the cockpit weather radar (fetched when opened) and the seasons.
+import './weather-live.js';
 // The map loading screen, about three seconds, in front of every way into a map (Free Flight, a
 // mission, a Story chapter, a multiplayer join, a boat or a van). Last, so its wrapper on the
 // game's startMode is the outermost one, over everything above that waits to be started.
@@ -199,3 +211,6 @@ import './festive.js';
 import './loading-screens.js';
 // The owner's Demos (devmode/): only a localStorage check here; the demos are fetched only behind the flag.
 import './demos-door.js';
+// Battery saver (Settings > Graphics) and the menus' idle frames: static screens drawn only when they change, the front
+// page's backdrop at 20 Hz (main.js coveredFrameSkipped asks it), 30 fps paced on the display's frames when it is on.
+import './battery-saver.js';

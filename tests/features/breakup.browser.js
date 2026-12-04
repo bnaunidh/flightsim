@@ -722,6 +722,48 @@ async function run(sim, r, say) {
     r.ok('breakup: a van driven into the sea sinks', false, String(e && e.message));
   }
 
+  /* ---- into a building: the wall breaks apart a bit (2026-11-30) -------------------- */
+  say('breakup: into a building');
+  try {
+    await fly('skylark');
+    const ac = sim.aircraft;
+    const B = await import('../../src/features/breakup/building.js');
+    // The nearest building with a west wall clear of anything else: the aeroplane put 140 m west of it, flying at it.
+    const P = ac.pos;
+    const obs = T.OBSTACLES.filter((o) => B.isBuilding(o) && o.y1 - o.y0 > 5 && o.z1 - o.z0 > 6)
+      .sort((a, b) => Math.hypot((a.x0 + a.x1) / 2 - P.x, (a.z0 + a.z1) / 2 - P.z) - Math.hypot((b.x0 + b.x1) / 2 - P.x, (b.z0 + b.z1) / 2 - P.z));
+    const ob = obs.find((o) => !T.OBSTACLES.some((q) => q !== o && q.x1 > o.x0 - 150 && q.x0 < o.x0 && q.z1 > (o.z0 + o.z1) / 2 - 15 && q.z0 < (o.z0 + o.z1) / 2 + 15 && q.y1 > (o.y0 + o.y1) / 2));
+    if (!ob) throw new Error(`no building on ${sim.settings.map} to fly into (${obs.length} buildings)`);
+    const midY = (ob.y0 + ob.y1) / 2;
+    const zc = (ob.z0 + ob.z1) / 2;
+    ac.reset({ pos: new THREE.Vector3(ob.x0 - 140, midY, zc), headingDeg: 90, speed: 55, engineOn: true, gearDown: true });
+    ac.pos.y = midY;
+    let crashed = false;
+    // Level into the wall (held level: the damage model is on for good, and a wall at 55 m/s is a crash, not a knock).
+    for (let i = 0; i < 160 && !crashed; i++) {
+      sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 0.6 };
+      ac.pos.y = midY;
+      ac.vel.y = 0;
+      sim.step(1 / 30);
+      crashed = ac.crashed;
+    }
+    sim.override = null;
+    noDebrief();
+    // (A crash in the first seconds of a flight fetches the building module then: a frame or two of real time.)
+    for (let i = 0; i < 8; i++) {
+      sim.step(0.05);
+      await new Promise((res) => setTimeout(res, 40));
+    }
+    const h0 = bu.buildingHits();
+    r.ok('breakup: into a building, the wall breaks: chunks thrown out of it and a scorched gap where it went in', crashed && !!h0 && h0.hits === 1 && h0.drawn && h0.gapShown && h0.chunks >= 8, `${ac.crashReason || ''}: ${JSON.stringify(h0)}`);
+    for (let i = 0; i < 20; i++) sim.step(0.4);
+    const h1 = bu.buildingHits();
+    r.ok('breakup: …and they come to rest at its foot and stay (no more matrices written)', !!h1 && h1.drawn && h1.posed === 0, JSON.stringify(h1));
+    sim.quitToMenu('main');
+  } catch (e) {
+    r.ok('breakup: into a building, the wall breaks', false, String(e && e.message));
+  }
+
   /* ---- survivable damage ------------------------------------------------------------- */
   say('breakup: a knock you fly on from');
   {

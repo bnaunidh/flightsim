@@ -401,7 +401,7 @@ export async function measure(sim, opts = {}) {
   // measured as the area it swings by WCAG's 0.10 at all.
   const lo = new Float32Array(N).fill(1);
   const hi = new Float32Array(N);
-  // Things that flash on purpose, fired on cue: [{ at: s, kind: 'explosion' | 'lightning' | 'kick', dist, size, n, every, amount }].
+  // Things that flash on purpose, fired on cue: [{ at: s, kind: 'explosion' | 'lightning' | 'kick' | 'call', dist, size, n, every, amount, fn }].
   const events = (opts.events || []).map((e) => ({ ...e, frame: Math.round((e.at || 0) * fps), left: e.n || 1 }));
   const Ex = events.some((e) => e.kind === 'explosion') ? await import('../src/features/explosions.js') : null;
   let stepMs = 0;
@@ -423,6 +423,9 @@ export async function measure(sim, opts = {}) {
           sim.weather.lightningFlash = 1;
         } else if (e.kind === 'kick' && sim.rig) {
           sim.rig.kick(e.amount || 1);
+        } else if (e.kind === 'call' && typeof e.fn === 'function') {
+          // Anything else that flashes on purpose, fired by the caller (the weather team's forced lightning and hail).
+          e.fn(sim);
         }
       }
     }

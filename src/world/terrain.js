@@ -2229,6 +2229,13 @@ export function normalAt(x, z, out = new THREE.Vector3()) {
   return out;
 }
 
+/** The main runway and any parallel to it (extraRunways), main first. */
+export function runwayLanes() {
+  const out = [AIRPORT.runway];
+  for (const r of AIRPORT.runways || []) if (r && r !== AIRPORT.runway && Math.abs((((r.headingDeg ?? 90) % 180) + 180) % 180 - 90) < 5) out.push(r);
+  return out;
+}
+
 export function isOnRunway(x, z, margin = 0) {
   const r = AIRPORT.runway;
   return (
@@ -2512,6 +2519,8 @@ const LIGHTS_WITH_CLOUD_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(
  * gets the old behaviour: the cut drops out of the way.
  */
 export const SEA_CUT = { value: 0 };
+/** The season on the ground (features/weather/seasons.js): x autumn, y winter, z lush, w the season's snow line (m; 0 none). Neutral until set. */
+export const SEASON_LOOK = { value: new THREE.Vector4(0, 0, 0, 0) };
 export function seaCut(renderer, scene, camera) {
   SEA_CUT.value = camera.position.y > 0 ? SEA_CUT.d || 0 : -1e9;
 }
@@ -2567,6 +2576,7 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
     // Snow lying from the weather (render/surfaces.js updateSurfaces), on every map.
     shader.uniforms.uSnowCover = SNOW_COVER;
     shader.uniforms.uSeaCut = SEA_CUT;
+    shader.uniforms.uSeason = SEASON_LOOK;
 
     shader.vertexShader = shader.vertexShader
       .replace(
@@ -2593,7 +2603,8 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
          uniform vec3 uShallow;
          uniform vec2 uSnow;
          uniform float uSnowCover;
-         uniform float uSeaCut;`
+         uniform float uSeaCut;
+         uniform vec4 uSeason;`
       )
       .replace(
         '#include <clipping_planes_fragment>',
@@ -2631,6 +2642,14 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
         // Warm the low ground and cool the high ground very slightly.
         blended.rgb *= mix(vec3(1.03, 1.0, 0.94), vec3(0.95, 0.99, 1.05), vBlend.z);
         /*LAND*/
+        // The season (SEASON_LOOK): the green turns gold in autumn, dormant in winter, lusher in spring.
+        if (uSeason.x + uSeason.y + uSeason.z > 0.001) {
+          float lum = dot(blended.rgb, vec3(0.3, 0.59, 0.11));
+          float leaf = clamp((blended.g - max(blended.r, blended.b)) / max(blended.g, 0.002) * 2.5, 0.0, 1.0) * (1.0 - vBlend.z);
+          blended.rgb = mix(blended.rgb, mix(vec3(1.55, 1.0, 0.36), vec3(1.4, 0.62, 0.3), tint2) * lum, uSeason.x * leaf * mix(0.55, 1.0, tint));
+          blended.rgb = mix(blended.rgb, vec3(1.45, 1.2, 0.7) * lum, uSeason.y * leaf);
+          blended.rgb *= mix(vec3(1.0), vec3(0.86, 1.12, 0.84), uSeason.z * leaf);
+        }
         // Wet sand. The terrain grid is tens of metres across, so where nearly
         // flat land crosses sea level the waterline lands on polygon edges and
         // reads as a hard staircase from the air. Fading the last few metres
@@ -2644,6 +2663,7 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
         float snow = smoothstep(uSnow.x, uSnow.y, vGroundY + (tint - 0.5) * 90.0);
         // Snow from the weather lies on everything above the tide line, thinnest where the splat noise is low.
         snow = max(snow, uSnowCover * smoothstep(0.5, 3.0, vGroundY) * mix(0.75, 1.0, tint));
+        if (uSeason.w > 0.5) snow = max(snow, smoothstep(uSeason.w, uSeason.w + 140.0, vGroundY + (tint - 0.5) * 90.0));
         snow *= 1.0 - vBlend.z * 0.55;
         blended.rgb = mix(blended.rgb, vec3(0.93, 0.95, 0.99), snow);
         diffuseColor *= blended;

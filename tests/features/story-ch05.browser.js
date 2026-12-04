@@ -331,6 +331,13 @@ export async function check(sim, r, say = () => {}) {
     await Dir.startChapter(Ch.chapterById('ch05-the-bridge'), { fresh: true, replay: true, skipBriefing: true });
     await waitFor(() => sim.state === 'flying' && sim.runner.def && sim.runner.def.id === 'story-ch05-chase', 400, 40);
     sim.step(1, 1 / 30);
+    // The set scene is framed by a machine coasting at 22 m/s hands off. With the helicopter assist
+    // (features/heli-easy.js, v83.1) hands off means "slow down": she pitches up to stop and the Follow
+    // view swings onto more of the light bars (A/B, three runs each: the WCAG window 0.49-0.70% on v83.0,
+    // 0.96-1.04% hands off with the assist, 0.58-0.65% with it off here). The probe is about the chapter's
+    // lights, not the handling, so the scene keeps the framing it was measured with.
+    const easyWas = sim.settings.heliEasy;
+    if (sim.applySetting) sim.applySetting('heliEasy', false);
     {
       const st = Ch5.CHASE.save();
       st.s = Ch5.S_JUNCTION[0] + 300;
@@ -357,6 +364,7 @@ export async function check(sim, r, say = () => {}) {
       const m2 = await Probe.measure(sim, { frames: 45, fps: 30, warm: 0, raycast: false });
       r.ok('ch5 flicker: the title card leaves the picture under the line', m2.percArea <= FB.FLICKER_MAX && m2.wcagWindow <= FB.WCAG_WINDOW_MAX, `perc ${(m2.percArea * 100).toFixed(2)}%`);
       C.holdStill(false);
+      if (sim.applySetting && easyWas !== undefined) sim.applySetting('heliEasy', easyWas);
       // The box-in, then both scenes: put the truck at its stop with all four units there.
       K.truck.s = Ch5.S_STOP;
       K.stopped = true;

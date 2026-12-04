@@ -28,6 +28,7 @@ import { registerExtension, extLayer } from '../game/extensions.js';
 import { registerActions, isKey, keyName, keyNames, bindingsVersion } from '../flight/input.js';
 import { __airportServices } from './airport-services.js';
 import { isOnAnyRunway } from '../world/terrain.js';
+import { radioWind } from '../world/wx.js';
 import { RUNWAY } from '../world/airport.js';
 import { icon } from '../ui/icons.js';
 import {
@@ -139,8 +140,8 @@ export function radioContext(sim) {
   const w = sim.weather;
   let wind = null;
   if (w && Number.isFinite(w.windDirDeg)) {
-    const dir = String(Math.round(w.windDirDeg / 10) * 10).padStart(3, '0').split('').join(' ');
-    wind = `wind ${dir} at ${Math.round(w.windSpeedKts || 0)}`;
+    // Words, as the tower says them: "wind zero nine zero at five", "wind calm" under 3 kt.
+    wind = w.isRandom && w.describe ? w.describe().windRadio : radioWind(w);
   }
   const pref = svc && svc.pushPref;
   return {
@@ -159,6 +160,8 @@ export function request(sim, id) {
   if (!inCockpit(sim) || !sim.atc) return null;
   const req = ATC_REQUESTS.find((r) => r.id === id);
   if (!req) return null;
+  // On a frequency nobody working you is on (atc-plus.js, the radio's channels): nobody answers.
+  if (PLUS && PLUS.silent(sim, id, req.words)) return closeRadio(), null;
   const ctx = radioContext(sim);
   const ans = atcAnswer(id, ctx);
   const field = ctx.field || 'Kestrel';
@@ -168,7 +171,7 @@ export function request(sim, id) {
     cs: ctx.callsign || 'Skylark one seven two', field, un: `${field} ${ans.voice === 'ground' ? 'Ground' : 'Tower'}`, rw: ctx.runway || 'zero nine',
     wind: ctx.wind || '', windc: ctx.wind ? `, ${ctx.wind}` : '', face: ctx.side ? `, face ${ctx.side}` : '',
   };
-  notify(sim, `You: "${who}, ${ctx.callsign || 'Skylark 172'}, ${req.words}."`, 'info', REPLY_DELAY + 1.2);
+  notify(sim, `You: "${who}, ${ctx.callsign || 'Skylark 172'}, ${req.words}${PLUS ? PLUS.youSuffix() : ''}."`, 'info', REPLY_DELAY + 1.2);
   S.pending = ans;
   S.replyT = REPLY_DELAY;
   S.lastRequest = id;
@@ -187,6 +190,7 @@ function deliver(sim) {
   d.cool = 0;
   d.say(ans.key && typeof d.v === 'function' ? d.v(ans.key, ans.text, ans.slots) : ans.text, ans.voice);
   if (ans.mark) d.said[ans.mark] = true;
+  if (PLUS) PLUS.answered(sim);
 }
 
 /** Is this key the Meteor zapper's right now (a zap mode running, Z on both)? Then it zaps, and the radio leaves it. */
@@ -369,6 +373,13 @@ html.is-touch-device .ps-close { min-width: 44px; min-height: 44px; margin: -13p
 .ps-btn.is-pick { border-color: var(--accent-2, #7ee8b2); box-shadow: inset 0 0 0 1px rgba(126,232,178,.5); }
 .ps-btn.is-wide { grid-column: 1 / -1; }
 .ps-note { margin-top: 6px; font-size: 10px; color: var(--text-dim, #9fb2cc); }
+/* The LIGHTS card folded (hud-stack.js rs-chip): its header only, as a chip; a tap opens it again. It had no
+   folded look at all, so a "folded" card stayed the full card. */
+.ps-lights .ps-head { cursor: pointer; }
+.hud-rstack > .ps-lights.rs-chip { width: auto; padding: 4px 10px; border-radius: 99px; }
+.ps-lights.rs-chip .ps-head { margin: 0; }
+.ps-lights.rs-chip .ps-grid, .ps-lights.rs-chip .ps-note { display: none; }
+html.is-touch-device .hud-rstack > .ps-lights.rs-chip { min-height: 44px; display: flex; align-items: center; }
 .hud-rstack > .ps-card:not(.is-shown) { display: none !important; }
 /* Taller than the column's room (an iPad on its side with ZAP, HOOK and FIRE under it): the card scrolls inside
    the column instead of running down over those buttons (the owner: "zap and atc colliding"). */
@@ -400,7 +411,8 @@ html.is-touch-device .ps-close { min-width: 44px; min-height: 44px; margin: -13p
 function joinStack(sim, panel, opts) {
   const stack = sim && sim.hud && sim.hud.stack;
   if (!panel || !stack || typeof stack.add !== 'function' || !stack.el) return false;
-  if (panel.parentNode !== stack.el) stack.add(panel, opts);
+  // In the column but no longer one of its cards (the LIGHTS card leaves on AUTO): joined again.
+  if (panel.parentNode !== stack.el || (typeof stack.card === 'function' && !stack.card(panel))) stack.add(panel, opts);
   return true;
 }
 function pokeCard(sim, panel) {
@@ -421,6 +433,17 @@ function buildUi(sim) {
   lights.innerHTML = `<div class="ps-head"><span>${icon('plane', 14)} LIGHTS</span><b class="ps-preset">AUTO</b></div>
     <div class="ps-grid">${LAMP_KINDS.map((k) => `<button class="ps-btn${k === 'taxi' ? ' is-wide' : ''}" type="button" data-lamp="${k}" aria-label="${LAMP_WORDS[k]}">${LAMP_WORDS[k].toUpperCase()}<small>AUTO</small></button>`).join('')}</div>
     <div class="ps-note"><span class="ps-lkey"></span> cycles every lamp · tap one to set it</div>`;
+  // A tap on the header folds the open card to its chip at once; on the chip, it opens it again for a while.
+  const head = lights.querySelector('.ps-head');
+  head.title = 'Fold or open the card';
+  const toggleFold = (e) => {
+    if (e) e.preventDefault();
+    const stack = sim && sim.hud && sim.hud.stack;
+    if (!stack || typeof stack.fold !== 'function') return;
+    if (lights.classList.contains('rs-chip')) (stack.open ? stack.open(lights, 6) : stack.poke(lights, 6));
+    else stack.fold(lights);
+  };
+  head.addEventListener('click', toggleFold);
   for (const b of lights.querySelectorAll('[data-lamp]')) {
     b.addEventListener('click', (e) => {
       e.preventDefault();
@@ -519,14 +542,20 @@ function updateUi(sim) {
   const ui = S.ui;
   if (!ui) return;
   const on = inCockpit(sim) && !(sim.hud && (sim.hud.enabled === false || sim.hud.hidden));
-  // The lights card joins the column once a lamp is off auto, and stays
-  // (folded to a chip by the stack) for the rest of the flight.
+  // The lights card joins the column once a lamp is off auto, folds to its chip 6 s after the last change (in
+  // the Full HUD too: `fold`), and leaves the column when every lamp is back on AUTO (the owner: "how to take
+  // away" the card that stayed open through a night mission).
   const ac = sim.aircraft;
   const p = ac ? lightPresetOf(ac.lights) : LIGHT_PRESETS[0];
-  const wantLights = on && (!p || p.id !== 'auto' || ui.lightsShown);
+  const auto = !!(p && p.id === 'auto');
+  const wantLights = on && !auto;
   if (wantLights && !ui.lightsShown) {
     ui.lightsShown = true;
-    joinStack(sim, ui.lights, { prio: 3.5, id: 'lights', info: true });
+    joinStack(sim, ui.lights, { prio: 3.5, id: 'lights', info: true, fold: true });
+  } else if (auto && ui.lightsShown) {
+    ui.lightsShown = false;
+    const stack = sim.hud && sim.hud.stack;
+    if (stack && typeof stack.remove === 'function') stack.remove(ui.lights);
   }
   const showLights = wantLights && ui.lightsShown;
   if (ui.lights.classList.contains('is-shown') !== showLights) ui.lights.classList.toggle('is-shown', showLights);

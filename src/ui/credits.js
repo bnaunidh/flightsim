@@ -185,6 +185,9 @@ export const CREDITS_HTML = `
         <tr><td>Splash (<code>splash</code>)</td><td>&ldquo;Splash, Big #1&rdquo; by Joseph Sardin (BigSoundBank)</td><td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></td><td><a href="https://bigsoundbank.com/splash-big-1-s1519.html" target="_blank" rel="noopener">bigsoundbank.com</a></td></tr>
       </tbody>
     </table>
+    <p class="note">The cockpit warning sounds (overspeed clacker, stick shaker, stall and gear horns, chimes,
+    autopilot disconnect, rotor horn) and the terminal PA chime are the project&rsquo;s own synthesis
+    (<code>tools/sounds/build_aurals.py</code>), no recordings.</p>
     <p class="note">
       <strong>About the radio voices.</strong> <strong>By default</strong> there is no text-to-speech and no
       AI-generated voice anywhere in this game, and no voice recordings are bundled. The radio calls are

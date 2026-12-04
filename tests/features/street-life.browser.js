@@ -93,7 +93,7 @@ export async function check(sim, r, say) {
     /* ================= HIGH, from Gateway International ================= */
     await build('high', 'aldermere');
     const st0 = SL.state();
-    r.ok('street-life: every highway is a link with a flyover (7 on the World Map)', st0.links === 7 && st0.flyovers === 7, `${st0.links} links, ${st0.flyovers} flyovers, tier ${st0.tier}`);
+    r.ok('street-life: every highway is a link, ten flyovers or more (14 links on the World Map since the 2026-11-30 highways)', st0.links >= 14 && st0.flyovers >= 10, `${st0.links} links, ${st0.flyovers} flyovers, tier ${st0.tier}`);
     const fly = SL.flyovers().slice().sort((a, b) => Math.hypot(a.mid.x - sim.aircraft.pos.x, a.mid.z - sim.aircraft.pos.z) - Math.hypot(b.mid.x - sim.aircraft.pos.x, b.mid.z - sim.aircraft.pos.z))[0];
     // Beside the flyover, 60 m over its deck, looking at it.
     Object.assign(hold, { x: fly.mid.x + 170, y: fly.mid.y + 55, z: fly.mid.z + 150, on: true });
@@ -104,7 +104,7 @@ export async function check(sim, r, say) {
     const dress = looks.find((g) => g.userData.kind === 'link' && g.visible);
     const fl = looks.find((g) => g.userData.kind === 'flyover' && g.visible && g.userData.fly === fly);
     r.ok('street-life: the link you are on and its flyover are drawn; the far ones are not', !!dress && !!fl && shown.length >= 2 && shown.length < looks.length, `${shown.length} of ${looks.length} groups shown`);
-    r.ok('street-life: at High a link is a barrier and lane paint, a flyover three meshes', !!dress && dress.children.length === 2 && !!fl && fl.children.length === 3 && dress.userData.barrierM > 3000 && dress.userData.dashes > 300, dress ? `${dress.userData.barrierM} m of barrier, ${dress.userData.dashes} dashes, ${fl ? fl.userData.piers : 0} piers` : 'none');
+    r.ok('street-life: at High a link is a barrier (with its guardrails and lamp standards), lane paint and its lamps, a flyover three meshes', !!dress && dress.children.length === 3 && dress.userData.railM > 3000 && dress.userData.lamps > 20 && !!fl && fl.children.length === 3 && dress.userData.barrierM > 3000 && dress.userData.dashes > 300, dress ? `${dress.userData.barrierM} m of barrier, ${dress.userData.dashes} dashes, ${fl ? fl.userData.piers : 0} piers` : 'none');
     // Solid, and open underneath.
     const m = fly.deck[fly.deck.length >> 1];
     const hitDeck = T.obstacleAt(m.x, m.y - 0.4, m.z);
@@ -116,7 +116,7 @@ export async function check(sim, r, say) {
     /* ---- the cars ---- */
     const layer = sim.ambient.layer();
     const net = sim.ambient.net();
-    r.ok('street-life: the lanes have the flyovers and every town\'s streets', net.lanes.filter((l) => l.flyover).length === 14 && net.lanes.filter((l) => l.kind === 'street').length > 100, `${net.lanes.length} lanes, ${net.lanes.filter((l) => l.flyover).length} on flyovers, ${net.lanes.filter((l) => l.kind === 'street').length} street lanes`);
+    r.ok('street-life: the lanes have the flyovers and every town\'s streets', net.lanes.filter((l) => l.flyover).length === 2 * st0.flyovers && net.lanes.filter((l) => l.kind === 'street').length > 100, `${net.lanes.length} lanes, ${net.lanes.filter((l) => l.flyover).length} on flyovers, ${net.lanes.filter((l) => l.kind === 'street').length} street lanes`);
     let overlaps = 0;
     let wrong = 0;
     let samples = 0;
@@ -255,7 +255,7 @@ export async function check(sim, r, say) {
       const s = SL.state();
       const cs = cars();
       const wantLow = AW.countsFor('world-preview', 'low').ground.reduce((a, g) => a + g.count, 0);
-      r.ok('street-life: at Low the barrier and the flyovers stand, with no lane paint', s.flyovers === 7 && !!d2 && d2.children.length === 1 && s.tier === 'low', d2 ? `${d2.children.length} mesh a link` : 'no link shown');
+      r.ok('street-life: at Low the barrier and the flyovers stand, with no lane paint', s.flyovers === st0.flyovers && !!d2 && d2.children.length === 1 && !d2.userData.railM && !d2.userData.lamps && s.tier === 'low', d2 ? `${d2.children.length} mesh a link` : 'no link shown');
       r.ok('street-life: at Low the cars are the map\'s own list and nothing more', cs.length === wantLow && cs.filter((c) => c.kerb || c.kind === 'police').length === 0 && new Set(cs.map((c) => c.shape)).size <= 4, `${cs.length} cars (list ${wantLow}), shapes ${[...new Set(cs.map((c) => c.shape))].join(' ')}`);
       const town = SL.towns().slice().sort((a, b) => b.r - a.r)[0];
       Object.assign(hold, { x: town.x + 60, y: T.heightAt(town.x, town.z) + 45, z: town.z + 90, on: true });

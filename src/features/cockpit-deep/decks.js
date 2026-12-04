@@ -182,9 +182,14 @@ function autopilotUnit(cp, parts, L, K, E, co, low) {
   parts.as('autopilot panel');
   // The unit's own frame, standing out of the housing round the glass.
   parts.add(rim(w, h, 0.011, 0.007), K.unit, local(F, 0, 0, -0.001));
+  // A hero room (features/cockpit-hero fcu.js) lays the panel out itself, its knobs and keys solid and working.
+  const hero = !!(cp.userData.heroSkip && cp.userData.heroSkip.fcu);
   // Each window in its recess (displays.js paintMCP: four fields, each window 68 % of its field, from 32 % to 74 % down).
-  if (!low) for (let i = 0; i < 4; i++) parts.add(rim(w * 0.17, h * 0.42, 0.0026, 0.0032), K.frame, local(F, w * ((i + 0.5) / 4 - 0.5), h * (0.5 - 0.53), 0));
-  if (K.kit === 'boeing') {
+  if (!low && !hero) for (let i = 0; i < 4; i++) parts.add(rim(w * 0.17, h * 0.42, 0.0026, 0.0032), K.frame, local(F, w * ((i + 0.5) / 4 - 0.5), h * (0.5 - 0.53), 0));
+  if (hero) {
+    // Only the unit's foot: the face above is the hero's.
+    parts.add(block(w + 0.03, 0.007, 0.022, 0.003, 1), K.unit, local(F, 0, -h / 2 - 0.0085, -0.004));
+  } else if (K.kit === 'boeing') {
     // The MCP's lower deck: a row of mode keys under the windows, selector knobs between the groups,
     // the vertical-speed thumbwheel at the right.
     const dy = -h / 2 - 0.021;

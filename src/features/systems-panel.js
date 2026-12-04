@@ -25,6 +25,7 @@
  */
 import * as GS from './ground-service.js';
 import { seatWhy, flyAsCopilot, copilotOn, copilotModule } from './copilot/hook.js';
+import { paxWhy, flyAsPassenger } from './passenger/hook.js';
 
 const CSS = `
 .touch-sheet.sys-panel { position: absolute; left: auto; right: 16px; bottom: 66px; width: min(460px, calc(100% - 32px));
@@ -155,6 +156,30 @@ function startSection(g) {
       else flyAsCopilot(UI.sim, { from: 'systems' });
     },
   });
+  // FLY AS PASSENGER (features/passenger): a seat in the cabin of this aeroplane, a boarding pass, and the crew flies you somewhere.
+  button(g, {
+    act: 'sysPassenger', wide: true,
+    text: () => ['FLY AS PASSENGER', passengerWhy() || 'take a seat — the crew flies you somewhere'],
+    lit: () => false,
+    able: () => !passengerWhy(),
+    why: () => passengerWhy(),
+    run: () => {
+      close();
+      flyAsPassenger(UI.sim, { from: 'systems' });
+    },
+  });
+}
+
+/** Why a passenger seat cannot be taken from here now ('' when it can): stopped on the ground, in an airliner with a cabin. */
+function passengerWhy() {
+  const sim = UI.sim;
+  const no = paxWhy(sim, sim.aircraftType);
+  if (no) return no;
+  if (copilotOn(sim)) return 'you are the co-pilot';
+  const ac = sim.aircraft;
+  if (!ac || !ac.onGround || ac.crashed) return 'on the ground only';
+  if ((ac.groundSpeed || 0) > 1) return 'stop first';
+  return '';
 }
 
 /** Why the right-hand seat cannot be taken from here now ('' when it can): stopped on the ground, in a two-pilot type. */
@@ -216,9 +241,12 @@ function enginesSection(g, n) {
       act: `sysEng${i + 1}`, wide: n === 1,
       text: (v) => {
         const e = v.p.eng[i];
-        return [n > 1 ? `ENG ${i + 1}` : 'ENGINE', e.st === 'run' ? 'RUN' : e.st === 'start' ? `START ${pct(e.n / 0.6)}` : 'OFF'];
+        // A failed engine says so (FAILED / FIRE / NO FUEL), not OFF like one that was switched off.
+        const bad = v.cond && v.cond[i];
+        return [n > 1 ? `ENG ${i + 1}` : 'ENGINE', bad || (e.st === 'run' ? 'RUN' : e.st === 'start' ? `START ${pct(e.n / 0.6)}` : 'OFF')];
       },
-      lit: (v) => v.p.eng[i] && v.p.eng[i].st === 'run',
+      lit: (v) => v.p.eng[i] && v.p.eng[i].st === 'run' && !(v.cond && v.cond[i]),
+      bad: (v) => !!(v.cond && v.cond[i]),
       run: () => A.toggleEngine(UI.sim, i),
     });
   }
@@ -436,6 +464,7 @@ export function sync(sim, api) {
     r.b.appendChild(sm);
     r.b.setAttribute('aria-label', `${name}: ${state}`);
     r.b.classList.toggle('is-on', lit);
+    r.b.classList.toggle('is-failed', !!(d.bad && d.bad(v)));
     r.b.classList.toggle('is-off', !able);
     r.b.setAttribute('aria-disabled', able ? 'false' : 'true');
     r.b._why = !able && d.why ? (typeof d.why === 'function' ? d.why(v) : d.why) : '';

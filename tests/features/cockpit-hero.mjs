@@ -100,13 +100,13 @@ const heroIds = AIRCRAFT.map((t) => t.id).filter((id) => {
 ok('the Skylark is a hero room', heroIds.includes('skylark'), heroIds.join(', '));
 
 // Every other room: nothing added.
-for (const id of ['courier', 'tempest', 'b737', 'f22', 'h145']) {
+for (const id of ['courier', 'tempest', 'a321', 'b777', 'fa18', 'h145']) {
   const { cockpit } = seated(id);
   const made = plus(cockpit, null, { low: false });
   ok(`cockpit hero: ${id} is not a hero room: nothing added`, !(made.deep && made.deep.hero && made.deep.hero.mesh) && !cockpit.userData.hero);
 }
 
-for (const id of heroIds.filter((i) => !i.startsWith('a3'))) {
+for (const id of heroIds.filter((i) => seated(i).cockpit.userData.builder === 'light:skylark')) {
   for (const low of [false, true]) {
     const tag = `${id}${low ? ' (Low)' : ''}`;
     const { cockpit: cp } = seated(id);
@@ -170,7 +170,8 @@ for (const id of heroIds.filter((i) => !i.startsWith('a3'))) {
       c.z = s.box.max.z * 0.5;
       const w = c.applyMatrix4(panel.group.matrixWorld);
       const ray = new THREE.Ray(eyeW.clone(), w.clone().sub(eyeW).normalize());
-      const p = h.clicks.pickRay(ray);
+      // (Through whatever stands in front: the pilot's hand on a centre stick hides a switch, and that is checked on its own.)
+      const p = h.clicks.pickRay(ray, false, { through: true });
       if (!p || p.s.id !== s.id) missed.push(`${s.id}->${p ? p.s.id : 'none'}`);
     }
     ok(`cockpit hero: ${tag}: a ray from the eye to each switch picks that switch`, missed.length === 0, missed.join(', ') || 'all');
@@ -274,59 +275,248 @@ for (const id of heroIds.filter((i) => !i.startsWith('a3'))) {
   }
 }
 
-/* ---------------- the A320 ---------------- */
+/* ---------------- the airliners: the A320, the 737, the 747 (round 2) ---------------- */
+const { namedOverheadSpots, workingSpots, linerState } = await import(SRC + 'features/cockpit-hero/airliner.js');
+const { overheadSpots } = await import(SRC + 'features/cockpit-dress/art.js');
+const { dress } = await import(SRC + 'features/cockpit-dress.js');
+const { Autopilot } = await import(SRC + 'flight/autopilot.js');
+const { LAYOUT, keyLit, faceKey } = await import(SRC + 'features/cockpit-hero/fcu.js');
+const { GLASS } = await import(SRC + 'features/cockpit-hero/glass.js');
+const { fighterState } = await import(SRC + 'features/cockpit-hero/fighter.js');
+const { heliState } = await import(SRC + 'features/cockpit-hero/heli.js');
 {
-  const { namedOverheadSpots } = await import(SRC + 'features/cockpit-hero/a320.js');
-  const { overheadSpots } = await import(SRC + 'features/cockpit-dress/art.js');
   // The overhead's working switches are found by replaying cockpit-dress's own sums: they must be the same spots.
   let same = true;
-  for (const args of [[384 / 512, true, 3, 0], [1, true, 4, 5], [384 / 512, false, 3, 0], [1, false, 4, 5]]) {
+  for (const args of [[384 / 512, true, 3, 0], [1, true, 4, 5], [384 / 512, false, 3, 0], [1, false, 4, 5], [384 / 256, false, 4, 8]]) {
     const a = overheadSpots(...args);
     const b = namedOverheadSpots(...args);
-    if (a.length !== b.length || a.some((x, i) => Math.abs(x.u - b[i].u) > 1e-12 || Math.abs(x.v - b[i].v) > 1e-12)) same = false;
+    if (a.length !== b.length || a.some((x, i) => Math.abs(x.u - b[i].u) > 1e-12 || Math.abs(x.v - b[i].v) > 1e-12 || (x.up !== undefined && x.up !== b[i].up))) same = false;
   }
-  ok('cockpit hero: a320: the overhead spots replayed are cockpit-dress\'s own', same);
+  ok("cockpit hero: the overhead spots replayed are cockpit-dress's own", same);
+}
+
+/** A sim for the airliners: the game's own autopilot, and the calls the panel makes. */
+function linerSim() {
+  const sim = fakeSim();
+  const ap = new Autopilot();
+  sim.autopilot = ap;
+  const ac = sim.aircraft;
+  Object.assign(ac, { ias: 120, alt: 1000, heading: 90, onGround: false, readouts: () => ({ altFt: 3281, aglFt: 3000, iasKts: 233, heading: 90 }) });
+  sim.toggleAutopilot = (f) => {
+    const want = f === undefined ? !ap.engaged : !!f;
+    ap.setEngaged(want, ac);
+    sim.said.push(`AP ${ap.engaged ? 'on' : 'off'}`);
+    return ap.engaged;
+  };
+  sim.hudAction = (a) => {
+    sim.said.push('ACTION ' + a);
+    if (a === 'parkingBrake') ac.parkingBrake = !ac.parkingBrake;
+    if (a === 'autopilot') sim.toggleAutopilot();
+    if (a === 'gear') ac.gearDown = !ac.gearDown;
+  };
+  sim.nudgeAutopilotSpeed = (d) => ap.setSelectedSpeed(ap.selectedSpeedKts + d);
+  sim.nudgeAutopilotHeading = (d) => ap.setSelectedHeading(ap.selectedHeadingDeg + d);
+  sim.nudgeAutopilotVs = (d) => ap.setSelectedVs(ap.selectedVsFpm + d);
+  sim.menus = { hooks: { onAutopilotMode: (id) => { ap.setMode(id); if (!ap.engaged) sim.toggleAutopilot(true); } } };
+  return sim;
+}
+
+function heroRoom(id, low) {
+  const { cockpit: cp } = seated(id);
+  dress(cp, { settings: { quality: low ? 'low' : 'high' } });
+  const made = plus(cp, null, { low });
+  cp.updateMatrixWorld(true);
+  return { cp, made, h: made.deep && made.deep.hero };
+}
+
+/** Every switch is picked by a ray from the eye to its box (ignoring what stands in front: that is checked on its own). */
+function rays(cp, h) {
+  const E = (cp.userData.eye || new THREE.Vector3(...TRAINER_EYE)).clone().applyMatrix4(cp.matrixWorld);
+  const missed = [];
+  for (const s of h.clicks.list) {
+    const c = s.box.getCenter(new THREE.Vector3()).applyMatrix4(s.frame.matrixWorld);
+    const p = h.clicks.pickRay(new THREE.Ray(E.clone(), c.clone().sub(E).normalize()), false, { through: true });
+    if (!p || p.s.id !== s.id) missed.push(`${s.id}->${p ? p.s.id : 'none'}`);
+  }
+  return { E, missed };
+}
+
+/** Something that moves stood between the eye and a switch: the switch is not worked through it. */
+function blocks(cp, h, E, s) {
+  const c = s.box.getCenter(new THREE.Vector3()).applyMatrix4(s.frame.matrixWorld);
+  const dir = c.clone().sub(E).normalize();
+  const free = h.clicks.pickRay(new THREE.Ray(E.clone(), dir.clone()));
+  const lever = new THREE.Group();
+  lever.userData.dynamic = true;
+  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.04, 0.04), new THREE.MeshStandardMaterial());
+  lever.add(hand);
+  cp.add(lever);
+  lever.position.copy(cp.worldToLocal(E.clone().lerp(c, 0.6)));
+  cp.updateMatrixWorld(true);
+  h.clicks._occ = null;
+  const behind = h.clicks.pickRay(new THREE.Ray(E.clone(), dir.clone()));
+  cp.remove(lever);
+  h.clicks._occ = null;
+  return { free: free && free.s.id, behind: behind && behind.s.id, by: h.clicks.blocked && h.clicks.blocked.by };
+}
+
+for (const id of ['a320', 'b737', 'b747']) {
+  const kit = id === 'a320' ? 'airbus' : 'boeing';
   for (const low of [false, true]) {
-    const tag = `a320${low ? ' (Low)' : ''}`;
-    const { cockpit: cp } = seated('a320');
-    const made = plus(cp, null, { low });
-    const h = made.deep && made.deep.hero;
+    const tag = `${id}${low ? ' (Low)' : ''}`;
+    const { cp, made, h } = heroRoom(id, low);
     ok(`cockpit hero: ${tag}: a hero room, one draw, in budget`, !!(h && h.mesh) && h.draws === 1 && h.triangles <= (low ? HERO.lowTriangles : HERO.triangles), h ? `${h.triangles} triangles` : 'none');
     if (!h || !h.mesh) continue;
     const ids = h.clicks.list.map((s) => s.id);
-    ok(`cockpit hero: ${tag}: the gear lever, autopilot, flap lever and parking brake are clickable`, ['gear', 'autopilot', 'flaps', 'brake'].every((i) => ids.includes(i)), ids.join(', '));
-    cp.updateMatrixWorld(true);
-    const E = (cp.userData.eye || new THREE.Vector3(...TRAINER_EYE)).clone().applyMatrix4(cp.matrixWorld);
-    const missed = [];
-    for (const s of h.clicks.list) {
-      const c = s.box.getCenter(new THREE.Vector3()).applyMatrix4(s.frame.matrixWorld);
-      const p = h.clicks.pickRay(new THREE.Ray(E.clone(), c.clone().sub(E).normalize()));
-      if (!p || p.s.id !== s.id) missed.push(`${s.id}->${p ? p.s.id : 'none'}`);
-    }
+    const want = ['gear', 'autopilot', 'flaps', 'brake', 'strobe', 'beacon', 'taxi', 'nav', 'landing', 'master', 'avionics', 'pump', 'spd', 'hdg', 'alt', 'vs', ...LAYOUT[kit].keys.map((k) => k.id), ...LAYOUT[kit].toggles.map((t) => t.id)];
+    ok(`cockpit hero: ${tag}: gear, autopilot, flaps, parking brake, the overhead's lights, batteries and pumps, every FCU / MCP knob and key are clickable`, want.every((w) => ids.includes(w)), want.filter((w) => !ids.includes(w)).join(', ') || `${ids.length} switches`);
+    const { E, missed } = rays(cp, h);
     ok(`cockpit hero: ${tag}: a ray from the captain's eye to each switch picks it`, missed.length === 0, missed.join(', ') || 'all');
-    const sim = fakeSim();
+    // No two switches' boxes overlap in one frame (a crowded FCU, a narrow overhead).
+    const over = [];
+    for (const s of h.clicks.list) for (const o of h.clicks.list) if (s !== o && s.frame === o.frame && s.id < o.id && s.box.clone().expandByScalar(-0.0005).intersectsBox(o.box.clone().expandByScalar(-0.0005))) over.push(`${s.id}/${o.id}`);
+    ok(`cockpit hero: ${tag}: no two switches overlap`, over.length === 0, over.join(', ') || 'none');
+    // cockpit-deep left the overhead's working spots to the hero: each switch drawn once.
+    const pr = cp.userData.printed;
+    const skip = cp.userData.heroSkip;
+    const spots = workingSpots(cp);
+    const total = ['a', 'b'].reduce((k, key) => k + (pr.dressed[key] ? overheadSpots(...pr.dressed[key]).length : 0), 0);
+    const expect = ['a', 'b'].reduce((k, key) => k + (pr.dressed[key] ? overheadSpots(...pr.dressed[key]).filter((sp, i) => !skip.overhead[key].has(i) && !(low && sp.kind === 'button')).length : 0), 0);
+    const deepN = (made.deep.parts.overhead || 0) + (made.deep.parts['overhead aft'] || 0);
+    ok(`cockpit hero: ${tag}: the overhead's ${spots.length} working switches are the hero's, cockpit-deep stands the rest`, spots.length === 9 && deepN === expect && skip.overhead.a.size + skip.overhead.b.size === 9, `${deepN} of ${total}, ${spots.length} hero`);
+    ok(`cockpit hero: ${tag}: and the FCU / MCP's own knobs and keys are the hero's`, !made.deep.parts['autopilot knobs'] && !made.deep.parts['MCP keys'] && !made.deep.parts['FCU keys']);
+
+    // The actions, through the game's autopilot.
+    const sim = linerSim();
+    const ap = sim.autopilot;
+    const ac = sim.aircraft;
     h.clicks.sim = sim;
     const get = (sid) => h.clicks.list.find((s) => s.id === sid);
     h.clicks.press(get('gear'));
-    h.clicks.press(get('autopilot'));
     h.clicks.press(get('brake'));
-    ok(`cockpit hero: ${tag}: the gear, the autopilot and the parking brake go through the game's own actions`, ['ACTION gear', 'ACTION autopilot', 'ACTION parkingBrake'].every((a) => sim.said.includes(a)), sim.said.join(' | '));
-    // The flap lever: a ray at its aft half lowers them, at its forward half raises them.
-    const fl = get('flaps');
-    const at = (z) => {
-      const c = fl.box.getCenter(new THREE.Vector3());
-      c.z = z;
-      c.y = fl.box.max.y - 0.002;
-      const w = c.applyMatrix4(fl.frame.matrixWorld);
-      return h.clicks.pickRay(new THREE.Ray(E.clone(), w.clone().sub(E).normalize()));
-    };
-    const aft = at(fl.box.max.z - 0.01);
-    const fwd = at(fl.box.min.z + 0.01);
-    ok(`cockpit hero: ${tag}: the flap lever's aft half lowers them, its forward half raises them`, aft && aft.zone === 'down' && fwd && fwd.zone === 'up', `${aft && aft.zone} / ${fwd && fwd.zone}`);
+    ok(`cockpit hero: ${tag}: the gear and the parking brake go through the game's own actions`, ['ACTION gear', 'ACTION parkingBrake'].every((a) => sim.said.includes(a)), sim.said.join(' | '));
+    const flips = [];
+    for (const sid of ['strobe', 'beacon', 'taxi', 'nav', 'landing', 'master', 'avionics', 'pump', 'pump2']) {
+      if (!get(sid)) continue;
+      const a = linerState(sid, sim);
+      h.clicks.press(get(sid));
+      const b = linerState(sid, sim);
+      if (a === b) flips.push(sid);
+    }
+    ok(`cockpit hero: ${tag}: each overhead switch flips what it works`, flips.length === 0, flips.join(', ') || 'all');
+    for (let i = 0; i < 60; i++) h.tick(1 / 30, sim);
+    const lag = h.parts.movers.filter((m) => ['strobe', 'beacon', 'taxi', 'nav', 'landing', 'master', 'avionics', 'pump', 'pump2', 'brake'].includes(m.id) && Math.abs(m.t - linerState(m.id, sim)) > 1e-3);
+    ok(`cockpit hero: ${tag}: the overhead's toggles and buttons move to where their switches are`, lag.length === 0 && h.parts.movers.some((m) => m.id === 'strobe'), lag.map((m) => m.id).join(', ') || 'all');
+    // Knobs: turn, push, pull.
+    const s0 = ap.selectedSpeedKts;
+    h.clicks.press(get('spd'), 'inc');
+    h.clicks.press(get('spd'), 'inc');
+    h.clicks.press(get('spd'), 'dec');
+    const h0 = ap.selectedHeadingDeg;
+    h.clicks.press(get('hdg'), 'inc');
+    const a0 = ap.selectedAltFt;
+    h.clicks.press(get('alt'), 'inc');
+    ok(`cockpit hero: ${tag}: the SPD, HDG and ALT knobs turn the autopilot's numbers`, ap.selectedSpeedKts === s0 + 5 && ap.selectedHeadingDeg === (h0 + 5) % 360 && ap.selectedAltFt === a0 + 500, `${s0}->${ap.selectedSpeedKts}, ${h0}->${ap.selectedHeadingDeg}, ${a0}->${ap.selectedAltFt}`);
     for (let i = 0; i < 40; i++) h.tick(1 / 30, sim);
-    const mv = h.parts.movers.filter((m) => m.id === 'brake');
-    ok(`cockpit hero: ${tag}: the parking-brake handle turns with the brake`, mv.length > 0 && mv.every((m) => Math.abs(m.t - (sim.aircraft.parkingBrake ? 1 : 0)) < 1e-3));
+    const knob = h.parts.movers.find((m) => m.id === 'spd-knob');
+    ok(`cockpit hero: ${tag}: and the knob turns with it`, knob && Math.abs(knob.t - 1) < 1e-3, knob ? knob.t.toFixed(2) : 'none');
+    // Pull ALT: the level change, engaged; push: level off here.
+    h.clicks.press(get('alt'), 'pull');
+    ok(`cockpit hero: ${tag}: ALT pulled: climb or descend to the window's height (the level change, engaged)`, ap.engaged && ap.mode === 'level', `${ap.engaged} ${ap.mode}`);
+    h.clicks.press(get('alt'), 'push');
+    ok(`cockpit hero: ${tag}: ALT pushed: level off here`, ap.mode === 'hold' && ap.selectedAltFt === 3300, `${ap.mode} ${ap.selectedAltFt}`);
+    h.clicks.press(get('alt'), 'push', { shift: true });
+    ok(`cockpit hero: ${tag}: a shift-click on the knob pulls it`, ap.mode === 'level');
+    // The keys.
+    const apKey = kit === 'airbus' ? 'ap1' : 'cmda';
+    h.clicks.press(get(apKey));
+    const offNow = !ap.engaged;
+    h.clicks.press(get(apKey));
+    ok(`cockpit hero: ${tag}: ${apKey.toUpperCase()} works the autopilot`, offNow && ap.engaged);
+    h.clicks.press(get('athr'));
+    const athrOff = ap.athr === false;
+    h.clicks.press(get('athr'));
+    ok(`cockpit hero: ${tag}: A/THR flies the thrust and gives it back`, athrOff && ap.athr === true);
+    const loc = kit === 'airbus' ? 'appr' : 'app';
+    h.clicks.press(get(loc));
+    const appOn = ap.mode === 'approach' && keyLit(loc, ap);
+    h.clicks.press(get(loc));
+    ok(`cockpit hero: ${tag}: ${loc.toUpperCase()} lines it up with the runway, and again stands it down`, appOn && ap.mode === 'hold' && !keyLit(loc, ap));
+    // The face repaints when the autopilot changes, from anywhere.
+    const fcu = h.built.fcu;
+    fcu.refresh(sim);
+    fcu.display.sig = 'x';
+    ap.setMode('level');
+    fcu.refresh(sim);
+    ok(`cockpit hero: ${tag}: the FCU / MCP face is repainted when the autopilot's mode changes (set anywhere)`, fcu.display.sig === null && faceKey({}, ap, fcu).includes('level'));
+    // The zones: the left third turns it down, the right up, the window pulls, the knob pushes.
+    const kb = get('hdg');
+    const c = kb.box.getCenter(new THREE.Vector3());
+    const zone = (x, y) => kb.zoneOf(new THREE.Vector3(x, y, 0), kb.box);
+    const zs = [zone(kb.box.min.x + 0.002, c.y), zone(kb.box.max.x - 0.002, c.y), zone(c.x, kb.box.max.y - 0.004), zone(c.x, kb.box.min.y + 0.006)];
+    ok(`cockpit hero: ${tag}: a knob's zones: left turns down, right turns up, the window pulls, the knob pushes`, zs.join() === 'dec,inc,pull,push', zs.join());
+    ok(`cockpit hero: ${tag}: a knob held on its side keeps turning`, kb.repeat('inc') && !kb.repeat('push'));
+    // Crisp screens (not on Low), worn sheets.
+    const res = cp.userData.displays.filter((d) => /PFD|ND$/.test(d.name)).map((d) => d.res);
+    ok(`cockpit hero: ${tag}: the PFDs and NDs ${low ? 'keep their canvas on Low' : `are painted at ${GLASS.res}x`}`, res.length >= 4 && res.every((r) => (low ? r === 0.75 : r >= GLASS.res)), res.join(','));
+    ok(`cockpit hero: ${tag}: the panel, the overhead and the pedestal are worn`, h.built.looks.worn >= 3, `${h.built.looks.worn}`);
+    // What stands in front takes the click.
+    const sw = get('spd');
+    const bl = blocks(cp, h, E, sw);
+    ok(`cockpit hero: ${tag}: a lever in front of a switch takes the click (the pick stops at it)`, bl.free === 'spd' && bl.behind === null && !!bl.by, JSON.stringify(bl));
   }
+}
+
+/* ---------------- the F-22 and the Bell 407 (round 2) ---------------- */
+for (const low of [false, true]) {
+  const tag = `f22${low ? ' (Low)' : ''}`;
+  const { cp, h } = heroRoom('f22', low);
+  ok(`cockpit hero: ${tag}: a hero room, one draw`, !!(h && h.mesh) && h.draws === 1 && h.triangles <= (low ? HERO.lowTriangles : HERO.triangles), h ? `${h.triangles}` : 'none');
+  if (!h || !h.mesh) continue;
+  const ids = h.clicks.list.map((s) => s.id);
+  ok(`cockpit hero: ${tag}: the gear handle, MASTER ARM and the A/P lamp are clickable`, ['gear', 'arm', 'autopilot'].every((i) => ids.includes(i)), ids.join(', '));
+  const { missed } = rays(cp, h);
+  ok(`cockpit hero: ${tag}: a ray from the eye to each picks it`, missed.length === 0, missed.join(', ') || 'all');
+  const sim = linerSim();
+  h.clicks.sim = sim;
+  const arm = h.clicks.list.find((s) => s.id === 'arm');
+  const a0 = fighterState('arm', sim);
+  h.clicks.press(arm);
+  const safe = fighterState('arm', sim);
+  for (let i = 0; i < 40; i++) h.tick(1 / 30, sim);
+  const mv = h.parts.movers.find((m) => m.id === 'arm');
+  ok(`cockpit hero: ${tag}: MASTER ARM starts at ARM, goes to SAFE (the missiles say so), and the lever follows`, a0 === 1 && safe === 0 && sim.aircraft.heroSwitches.arm === false && mv && Math.abs(mv.t) < 1e-3);
+  h.clicks.press(h.clicks.list.find((s) => s.id === 'gear'));
+  ok(`cockpit hero: ${tag}: the gear handle goes through the game's own action`, sim.said.includes('ACTION gear'));
+}
+for (const low of [false, true]) {
+  const tag = `bell407${low ? ' (Low)' : ''}`;
+  const { cp, h } = heroRoom('bell407', low);
+  ok(`cockpit hero: ${tag}: a hero room, one draw`, !!(h && h.mesh) && h.draws === 1 && h.triangles <= (low ? HERO.lowTriangles : HERO.triangles), h ? `${h.triangles}` : 'none');
+  if (!h || !h.mesh) continue;
+  const ids = h.clicks.list.map((s) => s.id);
+  ok(`cockpit hero: ${tag}: the overhead's lights, battery, generator and pumps, the collective's starter and landing light, HOLD are clickable`, ['strobe', 'beacon', 'nav', 'landing', 'master', 'avionics', 'pump', 'starter', 'hold', 'pitot', 'valve'].every((i) => ids.includes(i)), ids.join(', '));
+  const { missed } = rays(cp, h);
+  ok(`cockpit hero: ${tag}: a ray from the eye to each picks it`, missed.length === 0, missed.join(', ') || 'all');
+  const sim = linerSim();
+  h.clicks.sim = sim;
+  h.clicks.press(h.clicks.list.find((s) => s.id === 'starter'));
+  ok(`cockpit hero: ${tag}: the collective's starter button is the game's starter`, sim.said.includes('ACTION starter'));
+  // The collective's head rides the lever.
+  const col = cp.userData.controls.collective;
+  const P = h.mesh.geometry.attributes.position;
+  const head = h.parts.movers.find((m) => m.id === 'collective head');
+  for (let i = 0; i < 10; i++) h.tick(1 / 30, sim);
+  const before = P.getY(head.start);
+  col.rotation.x += 0.25;
+  for (let i = 0; i < 30; i++) h.tick(1 / 30, sim);
+  const after = P.getY(head.start);
+  col.updateMatrix();
+  const want = new THREE.Vector3().fromArray(head.lp, 0).applyMatrix4(head.base.clone().multiply(head.pose(head.t, new THREE.Matrix4())));
+  ok(`cockpit hero: ${tag}: the collective's head rides the lever as it rises`, Math.abs(after - before) > 0.01 && Math.abs(after - want.y) < 1e-4, `${before.toFixed(3)} -> ${after.toFixed(3)}`);
+  const f0 = heliState('landing', sim);
+  h.clicks.press(h.clicks.list.find((s) => s.id === 'landing' && s.frame === col));
+  ok(`cockpit hero: ${tag}: the collective's landing light switch works the lamp`, heliState('landing', sim) !== f0);
 }
 
 let fails = 0;

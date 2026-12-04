@@ -133,6 +133,10 @@ export class Alerts {
     this.claimed = false;
     /** Set when the player acknowledged the overspeed; cleared when it ends. */
     this.overspeedSilenced = false;
+    /* features/aural.js plays this aircraft's own stall horn / shaker, gear horn or clacker: these stand aside. */
+    this.stallVoiced = false;
+    this.gearVoiced = false;
+    this.overspeedVoiced = false;
     this._lastCaution = -10;
   }
 
@@ -242,6 +246,7 @@ export class Alerts {
   }
 
   setGearWarning(on) {
+    if (this.gearVoiced) on = false;
     if (!this.built || this.gearWarnActive === on) return;
     this.gearWarnActive = on;
     const t = this.ctx.currentTime;
@@ -263,7 +268,7 @@ export class Alerts {
 
   overspeed() {
     // Acknowledged with R. It comes back the next time you go too fast.
-    if (this.overspeedSilenced) return;
+    if (this.overspeedSilenced || this.overspeedVoiced) return;
     const m = this.mixer;
     if (!m.ctx) return;
     const t0 = m.ctx.currentTime;
@@ -475,7 +480,7 @@ export class Alerts {
   update(dt, ac, weather) {
     if (!this.built) return;
     // Stall warner comes on a little before the actual stall, like a real one.
-    const warn = stallWarning(ac, this.stallActive);
+    const warn = !this.stallVoiced && stallWarning(ac, this.stallActive);
     this.setStall(warn, warn ? clamp((STALL_WARN_MARGIN - stallMargin(ac)) / 0.1, 0, 1) : 0);
 
     if (this.claimed) return; // the warning panel has the rest

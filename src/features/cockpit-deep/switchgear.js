@@ -160,9 +160,12 @@ export function fitSwitchgear(cp, parts, E, { low = false } = {}) {
     if (sheet) n += standOn(parts, sheet, spots, { low, name, scale });
   };
   const using = (mat) => (mat ? meshOf(cp, (o) => o.material === mat) : null);
+  // A hero room (features/cockpit-hero) builds its working switches itself, as parts that move: leave their spots.
+  const skip = ud.heroSkip || null;
+  const left = (key, spots) => (skip && skip.overhead && skip.overhead[key] && dressed[key] ? spots.filter((_, i) => !skip.overhead[key].has(i)) : spots);
   if (fam === 'airliner') {
-    if (pr.a) on(using(pr.a), dressed.a ? overheadSpots(...dressed.a) : gridSpots(6, 9, 71, aspectOf(pr.a)), 'overhead');
-    if (pr.b) on(using(pr.b), dressed.b ? overheadSpots(...dressed.b) : gridSpots(8, 9, 83, aspectOf(pr.b)), 'overhead aft');
+    if (pr.a) on(using(pr.a), dressed.a ? left('a', overheadSpots(...dressed.a)) : gridSpots(6, 9, 71, aspectOf(pr.a)), 'overhead');
+    if (pr.b) on(using(pr.b), dressed.b ? left('b', overheadSpots(...dressed.b)) : gridSpots(8, 9, 83, aspectOf(pr.b)), 'overhead aft');
     if (pr.top) on(using(pr.top), dressed.top ? pedestalSpots(...dressed.top) : gridSpots(7, 2, 21, aspectOf(pr.top)), 'pedestal');
     // The EFIS control panels either side of the autopilot panel (seed 9 on the right, 4 on the left).
     for (const m of meshesOf(cp, (o) => o.name === 'EFIS panel')) {
@@ -172,10 +175,10 @@ export function fitSwitchgear(cp, parts, E, { low = false } = {}) {
       n += standOn(parts, sheet, gridSpots(1, 4, right ? 9 : 4, aspectOf(m.material)), { low, name: 'EFIS' });
     }
     // The autopilot panel's selector knobs, between its windows.
-    const ap = meshOf(cp, (o) => /^display (FCU|MCP)$/.test(o.name));
+    const ap = !(skip && skip.fcu) && meshOf(cp, (o) => /^display (FCU|MCP)$/.test(o.name));
     if (ap) on(ap, [1, 2, 3].map((i) => ({ u: i / 4, v: 0.56, r: 0.017, kind: 'knob' })), 'autopilot knobs');
   } else if (fam === 'heli') {
-    if (pr.top) on(using(pr.top), dressed.top ? overheadSpots(...dressed.top) : gridSpots(6, 4, 61, aspectOf(pr.top)), 'overhead');
+    if (pr.top) on(using(pr.top), dressed.top ? left('top', overheadSpots(...dressed.top)) : gridSpots(6, 4, 61, aspectOf(pr.top)), 'overhead');
   } else if (fam === 'jet' || fam === 'racer') {
     // The side consoles: seed 11 on the right, 5 on the left (jet.js).
     for (const m of meshesOf(cp, (o) => o.name === 'console top')) {

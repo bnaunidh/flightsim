@@ -1073,7 +1073,8 @@ function update(sim, dt) {
    * over the fire at full speed).
    */
   // 0.18 since 2026-11-27: chapter 2's fire measured 0.51% at a quarter (line 0.5%), once the chapter shipped to everyone.
-  W.fxTime += dt * (FLASH.reduce ? 0.18 : 1);
+  // 0.15 since 2026-12-01: 0.48% at 0.18 was too close to the line.
+  W.fxTime += dt * (FLASH.reduce ? 0.15 : 1);
   const night = weather && weather.isNight ? 1 : 0;
   const dusk = weather && weather.time === 'sunset' ? 1 : 0;
 

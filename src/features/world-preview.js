@@ -1477,7 +1477,7 @@ function wrapSyncMap(sim) {
   };
   // Restart comes back to the pin, and the debrief's button should say so.
   const debrief = menus.showDebrief.bind(menus);
-  menus.showDebrief = (o) => debrief(pinFlight(sim) ? { ...o, actions: o.actions.map((a) => (a.label === 'Reset on the runway' ? { ...a, label: 'Back to your pin' } : a)) } : o);
+  menus.showDebrief = (o) => debrief(pinFlight(sim) ? { ...o, actions: o.actions.map((a) => (/^Reset on the (runway|pad)$/.test(a.label) ? { ...a, label: 'Back to your pin' } : a)) } : o);
   const show = menus.show && menus.show.bind(menus);
   if (show) {
     menus.show = function (name, ...rest) {

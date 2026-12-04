@@ -35,6 +35,7 @@ import { registerBeats, resumeAt, isStoryDef, craftOf } from './beats.js';
 import { RECAPS, FILES } from './script.js';
 import { chapterPayout, filesPayout } from './credits.js';
 import * as Prog from '../game/progression.js';
+import { isPaved, isOnAnyRunway } from '../world/terrain.js';
 
 export const ROLLING_SAVE_SECONDS = 30;
 /** The authoring rule: a checkpoint at least this often (seconds of play). */
@@ -395,6 +396,10 @@ async function beginBeat(i, resume) {
 export function saveCheckpoint(id, label, { quiet = false } = {}) {
   const sim = D.sim;
   if (!D.active || !sim || D.phase === 'cutscene' || D.phase === 'failed') return false;
+  // Never on a crashed aeroplane, nor one stopped off the field: the last good checkpoint stands (offFieldStop).
+  const craft = craftOf(sim);
+  if (craft && craft.crashed) return false;
+  if (offFieldStop(sim)) return false;
   const r = sim.runner;
   const pose = Save.capturePose(sim, craftOf(sim));
   const cp = {
@@ -767,9 +772,34 @@ function playingClass(on) {
   document.documentElement.classList.toggle('sz-playing', !!on);
 }
 
+/**
+ * An aeroplane stopped on the ground somewhere that is not an airfield (a
+ * mountain top, a beach, a field) and not where the step is sending it. A
+ * checkpoint taken there is a trap: "Retry from checkpoint" after the crash
+ * that usually follows put the owner back on the mountain, stopped, with the
+ * airliner's "Skip to the runway" on the panel ("i landed on a mountain than
+ * crashed than it said skip to runway and i pressed it", chapter 6). A
+ * helicopter or a boat may stop anywhere; a floatplane on the water too.
+ */
+export function offFieldStop(sim) {
+  const ac = craftOf(sim);
+  if (!ac || ac.spec || ac.rotor || !ac.pos) return false;
+  // On the ground, or bouncing along it slowly (a frame or two of air between the wheels and the slope is still the mountain).
+  const down = ac.onGround || (Number.isFinite(ac.agl) && ac.agl < 4 && (ac.groundSpeed || 0) < 25);
+  if (!down) return false;
+  const t = sim.aircraftType;
+  if (t && /float/i.test(String(t.class || ''))) return false;
+  const { x, z } = ac.pos;
+  // Every aeroplane chapter lands on a runway (beats.js landedAndStopped is landedOnRunway), so nothing else is a
+  // place to keep. (Not "near the step's target": chapter 1's target is the fireball flying alongside, and the
+  // checkpoint went on the hill with it.)
+  return !(isPaved(x, z) || isOnAnyRunway(x, z, 15));
+}
+
 function safeToSave(sim) {
   const ac = craftOf(sim);
   if (!ac || ac.crashed || ac.stalled) return false;
+  if (offFieldStop(sim)) return false;
   // An aeroplane low and slow is not a place to save; a helicopter in a hover is (ac.rotor), and so is a boat (ac.spec).
   if (!ac.spec && !ac.rotor && !ac.onGround && ac.agl < UNSAFE_AGL_M) return false;
   return sim.runner.status === STATUS.RUNNING;

@@ -194,6 +194,8 @@ export class Autopilot {
     this.lateral = 'HDG';
     /** NAV is climbing over high ground ahead of the route (NAV_TERRAIN_LOOK_S). */
     this.terrainClimb = false;
+    /** Autothrust: off (a hero cockpit's A/THR key), the autopilot leaves the thrust levers to the pilot. */
+    this.athr = true;
   }
 
   setMode(id) {

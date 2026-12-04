@@ -13,7 +13,7 @@
  * it: an aeroplane still flies into the box.
  */
 import * as THREE from '../../vendor/three.module.js';
-import { AIRPORT, OBSTACLES } from '../../world/terrain.js';
+import { AIRPORT, OBSTACLES, MAP } from '../../world/terrain.js';
 import { MAPS } from '../../world/maps.js';
 import { makeRandom } from '../../core/noise.js';
 import { AIRLINE_LIVERIES, radioBrand } from '../../aircraft/liveries.js';
@@ -119,11 +119,33 @@ export class BoxGrid {
   }
 }
 
+/** The World Map's other fields by name (its data is in memory whenever it is the map; fetched here only then). */
+let WF = null;
+function worldFieldNames() {
+  if (WF && WF.names) return WF.names;
+  if (!WF) {
+    WF = {};
+    import('../../world/worldmap/preview.js').then((m) => {
+      const dep = m.departure ? m.departure() : null;
+      // A passenger flight from here is a real leg, 40 km or more (features/passenger WORLD_LEG_MIN), to a field an airliner can use.
+      WF.names = m.AIRPORTS.filter((a) => !dep || (a.id !== dep.id && Math.hypot(a.x - dep.x, a.z - dep.z) >= 40000 && a.length >= 1300)).map((a) => a.name);
+    }).catch(() => {
+      WF = null;
+    });
+  }
+  return null;
+}
+
 /** The flights on the boards: what is really on the stands, then what is really moving. */
 export function flightRows(sim, P, nowMin) {
   const ap = sim.apron;
   const rows = [];
-  const places = MAPS.map((m) => m.name).filter((n) => n && !/preview|world map/i.test(n));
+  // Where the flights go: the other airports a passenger can fly to (features/passenger) — the civil island maps' fields,
+  // or on the World Map its own fields — so a board's "to" is where a passenger on it lands.
+  const here = MAP && MAP.id;
+  const fields = here === 'world-preview' ? worldFieldNames() : null;
+  const places = (fields || MAPS.filter((m) => (!m.game || m.game === 'flight') && !/airbase|nunatak/.test(m.id) && m.id !== here).map((m) => m.name))
+    .filter((n) => n && !/preview|world map/i.test(n));
   const to = (i) => places[(i * 7 + 3) % places.length] || 'Kestrel Island';
   const clock = (m) => {
     const t = Math.floor(m) % 1440;

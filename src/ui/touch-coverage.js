@@ -180,6 +180,14 @@ export const TOUCH_COVERAGE = Object.freeze({
   eventChoice2: feature('src/features/events/ui.js', 'the question card\'s answers are buttons', 'fx-choice'),
   eventChoice3: feature('src/features/events/ui.js', 'the question card\'s answers are buttons', 'fx-choice'),
   copilotControl: feature('src/features/copilot/ui.js', 'the co-pilot card\'s I HAVE CONTROL / YOU HAVE CONTROL button (Fly as co-pilot)', 'data-cop-control'),
+  // Fly as passenger (features/passenger): every key is a button on the passenger card, and the picture is dragged to look round.
+  paxView: feature('src/features/passenger/ui.js', 'the passenger card\'s VIEW button (outside / your seat)', 'data-pax-act="view"'),
+  paxStand: feature('src/features/passenger/ui.js', 'the passenger card\'s STAND UP / SIT DOWN button', 'data-pax-act="stand"'),
+  paxForward: feature('src/features/passenger/ui.js', 'the passenger card\'s ▲ FORWARD button, held (standing)', 'data-pax-act="fwd"'),
+  paxBack: feature('src/features/passenger/ui.js', 'the passenger card\'s ▼ BACK button, held (standing)', 'data-pax-act="back"'),
+  paxLookLeft: feature('src/features/passenger/ui.js', 'the passenger card\'s ◀ LOOK button, held — or drag a finger on the picture', 'data-pax-act="left"'),
+  paxLookRight: feature('src/features/passenger/ui.js', 'the passenger card\'s LOOK ▶ button, held — or drag a finger on the picture', 'data-pax-act="right"'),
+  paxSkip: feature('src/features/passenger/ui.js', 'the passenger card\'s SKIP BOARDING / SKIP TO DESCENT button', 'data-pax-act="skip"'),
   interact: feature('src/features/onfoot.js', 'The Use button on the walking thumbs, or a tap on the prompt (interact.js)', "id: 'use'"),
   retry: feature('src/game/fun-kit.js', 'The debrief\'s own first button: R only presses it, a finger taps it, and a tap anywhere skips the finale before it', 'pressPrimary'),
   eventSkip: {
@@ -211,6 +219,10 @@ export const TOUCH_COVERAGE = Object.freeze({
   replayFaster: feature('src/features/breakup/replay-player.js', 'the replay bar\'s speed buttons (0.25× 0.5× 1× 2×)', "button(speedSeg, 'speed'"),
   replayHideUi: feature('src/features/breakup/replay-player.js', 'the replay bar\'s hide button; a tap on the picture or "Show controls" brings them back', "button(tools, 'hide'"),
   replayVideo: feature('src/features/breakup/replay-player.js', 'the replay bar\'s Video button', "button(tools, 'video'"),
+  /* ---- the weather (features/weather-live.js): the SYSTEMS sheet's Weather row, and the radar's own buttons ---- */
+  wxRadar: { via: 'sheet', where: 'SYSTEMS → Weather → WX RADAR (and the pause menu\'s World → Weather)', file: 'src/features/weather-live.js', needle: "'wxRadar'" },
+  wxRadarRange: { via: 'sheet', where: 'SYSTEMS → Weather → RADAR RANGE (and the radar\'s own RANGE button)', file: 'src/features/weather-live.js', needle: "'wxRadarRange'" },
+  antiIce: { via: 'sheet', where: 'SYSTEMS → Weather → ANTI-ICE (and the icing cue\'s own button)', file: 'src/features/weather-live.js', needle: "'antiIce'" },
 });
 
 /** The ways listed above, for the test. */

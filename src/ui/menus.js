@@ -730,7 +730,7 @@ export class Menus {
       <div class="menu-bar">
         <div class="switcher" role="group" aria-label="Choose a game">
           ${GAMES.filter((g) => gameShown(g.id)).map(
-            (g) => `<button class="switch-btn" data-game="${g.id}" title="${g.title}">
+            (g) => `<button class="switch-btn" data-game="${g.id}" title="${g.title}" aria-label="${g.name}">
               ${icon(g.icon, 19)}<span>${g.name}</span>
             </button>`
           ).join('')}
@@ -1878,6 +1878,7 @@ export class Menus {
           voice your device has (the ones marked "natural"), or choose one under Speech voice. The third option plays
           clips you put in <code>assets/atc/</code> yourself.</p>
           <label class="check"><input type="checkbox" data-set="atcChatter"><span>Background radio chatter from other aircraft</span></label>
+          <label class="check"><input type="checkbox" data-set="cockpitCallouts"><span>Cockpit callouts (heights on landing, MINIMUMS, RETARD)</span></label>
           <label class="check"><input type="checkbox" data-set="muted"><span>Mute everything</span></label>
           <p class="hint">Every sound is synthesised by the game — engine, wind, rain, tyres and the radio. Nothing is downloaded, so it all works offline.</p>
         </div>
@@ -1899,6 +1900,16 @@ export class Menus {
           <p class="hint">Low detail, the picture drawn at the screen's own pixels (down to half size when the frame
           rate drops) and the minimap redrawn ten times a second. On by itself on a Chromebook or a computer with
           four cores or 4 GB or less; switch it off to get the detail level back.</p>
+          <label class="field"><span>Battery saver</span>
+            <select data-set="batterySaver">
+              <option value="auto">Auto — on while a laptop runs on its battery</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <p class="hint">30 frames a second, the picture a little smaller, lighter shadows and clouds, and nothing drawn
+          while the game is paused or the tab is hidden. Auto needs a browser that can tell (Chrome on a laptop); on an
+          iPad or in Safari choose On.</p>
           <label class="check"><input type="checkbox" data-set="reduceFlashing"><span>Reduce flashing</span></label>
           <p class="hint">On by default. Keeps lightning, explosions, hits and strobe lights dim and soft, never more
           than three flashes a second, and calms the camera's shake and the engine's buzz in the cockpit — for anyone

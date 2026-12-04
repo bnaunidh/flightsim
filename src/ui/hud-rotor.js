@@ -901,10 +901,12 @@ const ROTOR = {
       this._hoverPtShown = markPct;
       this.powerMark.style.left = `${markPct}%`;
     }
-    const read = `${Math.round(coll * 100)}% · hover ${markPct}%`;
+    // The engine gone (features/aircraft-power.js powerWord): say so, not a lever position that gives nothing.
+    const read = this.engineWord ? `${this.engineWord === 'NO FUEL' ? 'NO FUEL' : `ENGINE ${this.engineWord}`} · autorotate` : `${Math.round(coll * 100)}% · hover ${markPct}%`;
     if (read !== this._powerRead) {
       this._powerRead = read;
       this.powerRead.textContent = read;
+      this.powerRead.classList.toggle('is-failed', !!this.engineWord);
     }
     // Out of margin: at or near the stop and still going down. This is the
     // moment the lead's whole "leave someone behind or burn fuel off" decision

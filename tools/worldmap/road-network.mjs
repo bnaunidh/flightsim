@@ -37,6 +37,7 @@ const STEP = 60;
 const VILLAGE_NAMES = [
   'Aldercote', 'Wrenmoor', 'Fellsend', 'Larkhollow', 'Thistlebrook', 'Greywater', 'Brackenford', 'Ashcombe',
   'Highmere', 'Millhaven', 'Copperleigh', 'Orchardene', 'Kestrelby', 'Rookhurst', 'Elmswade', 'Foxglove Cross',
+  'Stonebridge', 'Hollins Green', 'Marlow End', 'Saltcote', 'Puffin Row', 'Cormorant Bay', 'Thornby', 'Linnet Hill',
 ];
 
 /** Where the extra towns go: on the big islands, in open country. */
@@ -46,9 +47,17 @@ const VILLAGE_PLAN = [
   { island: 'Farhold Island', n: 1, r: [300, 360], count: [50, 70], gap: 2600 },
   { island: 'Sandmere', n: 1, r: [280, 340], count: [40, 60], gap: 2600 },
   { island: 'Eider Island', n: 1, r: [240, 300], count: [30, 44], gap: 2200 },
+  // More towns along the highways (owner, 2026-11-30: "HIGHWAYS, more buildings, more roads"). Appended, so
+  // every village above keeps its place and its name; the same seed walks on past them to new ground.
+  { island: 'Westreach', n: 4, r: [360, 480], count: [70, 120], gap: 3600 },
+  { island: 'Haven Island', n: 2, r: [200, 260], count: [40, 52], gap: 1500 },
+  { island: 'Farhold Island', n: 2, r: [200, 260], count: [40, 52], gap: 1500 },
+  { island: 'Sandmere', n: 1, r: [260, 320], count: [40, 56], gap: 2200 },
+  { island: 'Marram Point', n: 1, r: [200, 260], count: [40, 52], gap: 1500 },
+  { island: 'Frigate Island', n: 1, r: [240, 300], count: [40, 52], gap: 2000 },
 ];
 /** Islands whose main roads are dual carriageways. */
-const HIGHWAY_ISLANDS = new Set(['Westreach', 'Haven Island', 'Farhold Island', 'Sandmere']);
+const HIGHWAY_ISLANDS = new Set(['Westreach', 'Haven Island', 'Farhold Island', 'Sandmere', 'Marram Point', 'Frigate Island']);
 
 function rng(seed) {
   let s = seed >>> 0;
@@ -460,6 +469,8 @@ export function planRoutes({ plan, towns, airports }) {
       }
       const fieldTowns = nodes.filter((n) => n.t.airport);
       for (const e of edges) if (e.a.t.airport || e.b.t.airport) e.highway = true;
+      // ...and every edge between two towns of a size (forty houses or more): the owner wanted HIGHWAYS.
+      for (const e of edges) if (e.a.big && e.b.big) e.highway = true;
       for (let i = 0; i < fieldTowns.length; i++) {
         for (let j = i + 1; j < fieldTowns.length; j++) {
           // The tree's one path between them.

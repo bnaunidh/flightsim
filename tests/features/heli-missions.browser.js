@@ -648,7 +648,8 @@ export async function check(sim, r, say = () => {}, opts = {}) {
       progress.id = id;
       allUp();
       clock = 0;
-      budget = id === 'oncall' ? 700 : 900;
+      // The helicopter assist's missions have 1.4x the time (game/runner.js ASSIST_TIME): Medevac's 900 s is 1,260.
+      budget = id === 'oncall' ? 700 : 1300;
       if (sim.switchGame) sim.switchGame('heli');
       // Why it failed, from the runner's own report.
       let failWhy = '';
@@ -764,7 +765,8 @@ export async function check(sim, r, say = () => {}, opts = {}) {
           // full-suite run went anyway and ran out at the 600 s limit.
           // Staying on the pad is one of the mission's own two answers and
           // completes it with one saved.
-          const left = (sim.runner.def.timeLimit || 600) - sim.runner.elapsed;
+          // Real seconds left: the helicopter assist's mission clock runs slower (game/runner.js).
+          const left = ((sim.runner.def.timeLimit || 600) - sim.runner.elapsed) / (sim.runner.clockRate || 1);
           if (left > 420) {
             await liftOff(45);
             await flyTo(target, 60, true);

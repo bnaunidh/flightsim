@@ -1,0 +1,98 @@
+{
+ "note": "Cockpit aural alerts and the PA chime: original synthesis by tools/sounds/build_aurals.py. Voice slots (voice.*) are empty until the owner-approved callout voice clips exist; see src/features/aural.js VOICE_LINES for the list.",
+ "slots": {
+  "clacker": {
+   "file": "clacker.m4a",
+   "gain": 0.9,
+   "bus": "alerts",
+   "what": "overspeed clacker, 8 strokes/s",
+   "loop": true,
+   "start": 0.25,
+   "end": 2.25
+  },
+  "shaker": {
+   "file": "shaker.m4a",
+   "gain": 0.9,
+   "bus": "alerts",
+   "what": "stick shaker, 24 Hz motor + column rattle",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.25
+  },
+  "stall-horn": {
+   "file": "stall-horn.m4a",
+   "gain": 0.85,
+   "bus": "alerts",
+   "what": "reed stall horn, 1050 Hz",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.25
+  },
+  "gear-horn": {
+   "file": "gear-horn.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "gear-up warning horn, 2 Hz",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.25
+  },
+  "crc": {
+   "file": "crc.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "continuous repetitive chime",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.45
+  },
+  "single-chime": {
+   "file": "single-chime.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "single chime"
+  },
+  "cavalry": {
+   "file": "cavalry.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "cavalry charge (A/P disconnect)"
+  },
+  "wailer": {
+   "file": "wailer.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "A/P disconnect wailer"
+  },
+  "fire-bell": {
+   "file": "fire-bell.m4a",
+   "gain": 0.75,
+   "bus": "alerts",
+   "what": "engine fire bell"
+  },
+  "rotor-horn": {
+   "file": "rotor-horn.m4a",
+   "gain": 0.8,
+   "bus": "alerts",
+   "what": "low rotor RPM horn, 600 Hz steady",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.25
+  },
+  "fighter-tone": {
+   "file": "fighter-tone.m4a",
+   "gain": 0.75,
+   "bus": "alerts",
+   "what": "overspeed tone, 1600 Hz pulsed 5/s",
+   "loop": true,
+   "start": 0.25,
+   "end": 1.25
+  },
+  "pa-chime": {
+   "file": "pa-chime.m4a",
+   "gain": 0.7,
+   "bus": "alerts",
+   "what": "terminal PA chime, three notes, no words"
+  }
+ }
+}

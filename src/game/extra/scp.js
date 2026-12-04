@@ -33,7 +33,9 @@ import { heightAt, MAP, AIRPORT, isOnAnyRunway } from '../../world/terrain.js';
 import { RUNWAY } from '../../world/airport.js';
 import { airportLayout } from '../../world/airport-layout.js';
 import { landedInZone } from '../landing-zone.js';
-import * as Site from '../../features/scp-site.js';
+// The site itself (features/scp-site.js) arrives with the features, before any flight: core/late.js.
+import { lateModule, hasArrived } from '../../core/late.js';
+const Site = lateModule('scp-site');
 import { servicesState, setServicesHold } from '../../features/airport-services.js';
 
 const D2R = Math.PI / 180;
@@ -57,13 +59,14 @@ function scp() {
  * running. A getter, because the layout exists only once the map is built.
  * Falls back to a spot on the apron if a field has no stands.
  */
+const siteStand = () => (hasArrived('scp-site') ? Site.transferStand() : null);
 const standStart = {
   get pos() {
-    const st = Site.transferStand();
+    const st = siteStand();
     return st ? new THREE.Vector3(st.x, 0, st.z) : new THREE.Vector3(-300, 0, -260);
   },
   get headingDeg() {
-    const st = Site.transferStand();
+    const st = siteStand();
     return st ? st.headingDeg : 90;
   },
 };

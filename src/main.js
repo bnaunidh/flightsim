@@ -21,12 +21,12 @@ import { fetchRetry, retrying } from './core/load-retry.js';
 import { setPaintTier } from './render/paint.js';
 import { warmShadersAsync, warmShadersChunked, warmVisibleChunked } from './render/shader-warm.js';
 import { Weather } from './world/weather.js';
-import { PHASES, changeWords, visibilityPhrase, obscuredBy } from './world/wx.js';
+import { PHASES, changeWords, visibilityPhrase, obscuredBy, radioWind } from './world/wx.js';
 import { SkyDome } from './world/sky.js';
 import { createTerrain, heightAt, AIRPORT, applyMap, MAP, clearObstacles, clearPlatforms, harbourBerth, harbourMouth, flatSurfaceAt } from './world/terrain.js';
 import { SeaMarks } from './world/seamarks.js';
 import { MAPS, getMap, mapsForGame } from './world/maps.js';
-import { clearPads, nearestPad, PADS } from './world/pads.js';
+import { clearPads, nearestPad, PADS, padWords } from './world/pads.js';
 import { buildRoads, onRoad, roadRibbon, roadSurfaceProbe, nearestRoadPoint } from './world/roads.js';
 import { Carrier } from './world/carrier.js';
 import { chooseBerth as chooseCarrierBerth } from './world/carrier-berth.js';
@@ -49,7 +49,6 @@ import { getAircraft, specFor, isHelicopter } from './aircraft/types.js';
 import { createAircraftModel, syncAircraftModel, crashAircraftModel, clampSinking, eyeFor, groundOffsetFor, setFleetModels, loadHeliModels } from './aircraft/model-adapter.js';
 import { realModelInterior, realSkinAside, setRealModelCamera, setRealModelRenderer, setRealModels, warmRealSkin } from './aircraft/real-models.js';
 import { setModelQuality } from './aircraft/model-quality.js';
-import { createCockpit } from './aircraft/cockpit.js';
 import { TouchControls, isTouchDevice } from './ui/touch.js';
 
 import { Input, keyLabel, HELI_MAP, BOAT_MAP, actionsFor, CONTEXT_GROUP, ACTIONS, codesFor, HW_IDLE } from './flight/input.js';
@@ -127,6 +126,22 @@ import { installHeightFog, setHeightFog, heightFogInstalled } from './render/hei
 import { bankAt, visibilityAt, densityForVisibility } from './world/wx.js';
 
 const KTS = UNITS.KTS;
+
+/*
+ * The cockpit (aircraft/cockpit.js and its sixteen modules, 138 KB gzipped)
+ * arrives after the menu, with the features (loadCockpit). Until then the
+ * aeroplane carries an empty, hidden stand-in, rebuilt in place on arrival;
+ * nothing looks from the seat before a flight, and every flight waits for it.
+ */
+let cockpitModule = null;
+function createCockpit(opts) {
+  if (cockpitModule) return cockpitModule.createCockpit(opts);
+  const stand = new THREE.Group();
+  stand.name = 'cockpit (on its way)';
+  stand.userData.pendingCockpit = true;
+  stand.userData.update = () => {};
+  return stand;
+}
 /** The helicopter's stability assist moves the collective lever no faster than this (lever travel per second). */
 export const COLLECTIVE_EASE = 0.3;
 export const WORLD_WARM_MAX_MS = 8000;
@@ -805,6 +820,8 @@ class Game {
     document.addEventListener('visibilitychange', () => {
       if (this.autoPauseOnHide && document.hidden && this.state === 'flying') this.pause();
       else if (!document.hidden && this.state !== 'paused') this.wakeAudio();
+      // A hidden tab makes no sound.
+      if (document.hidden && this.audio && this.audio.available) this.audio.mixer.suspend();
     });
     /*
      * Ctrl+W closed Tomm1z's tab twice, mid-flight and mid-mission (Ctrl is
@@ -1073,14 +1090,26 @@ class Game {
   disposeWorld() {
     if (!this.worldGroups) return;
     const seen = new Set();
+    // Every texture the material holds (maps, shader uniforms, userData.textures); render targets are their owner's.
+    const kill1 = (t) => {
+      if (!t || !t.isTexture || t.isRenderTargetTexture || seen.has(t)) return;
+      seen.add(t);
+      t.dispose();
+    };
     const killTex = (m) => {
-      for (const k of ['map', 'normalMap', 'roughnessMap', 'alphaMap', 'emissiveMap', 'aoMap', 'bumpMap']) {
-        const t = m[k];
-        if (t && t.isTexture && !seen.has(t)) {
-          seen.add(t);
-          t.dispose();
+      for (const k in m) {
+        const v = m[k];
+        if (v && v.isTexture) kill1(v);
+      }
+      if (m.uniforms) {
+        for (const k in m.uniforms) {
+          const v = m.uniforms[k] && m.uniforms[k].value;
+          if (Array.isArray(v)) v.forEach(kill1);
+          else kill1(v);
         }
       }
+      const own = m.userData && m.userData.textures;
+      if (Array.isArray(own)) own.forEach(kill1);
       m.dispose();
     };
     for (const g of this.worldGroups) {
@@ -1679,6 +1708,8 @@ class Game {
   }
 
   showCrashDebrief(reason) {
+    // A helicopter starts again on its pad.
+    const resetWords = () => (SPEC.rotor ? 'Reset on the pad' : 'Reset on the runway');
     // A crash is nothing to continue from (game/checkpoint.js).
     this.clearCheckpoint();
     // The mayday sequence is already writing an ending; do not talk over it.
@@ -1698,7 +1729,7 @@ class Game {
           '<p class="debrief-reason">You shut it down, kept the wings level and held it off.</p>'
           + '<p>The aeroplane is a write-off. Nobody is hurt. That is the whole job.</p>',
         actions: [
-          { label: 'Reset on the runway', onClick: () => this.restart(), primary: true },
+          { label: resetWords(), onClick: () => this.restart(), primary: true },
           { label: 'Main menu', onClick: () => this.quitToMenu('main') },
         ],
       });
@@ -1716,7 +1747,7 @@ class Game {
       wreck: true,
       body: `<p class="debrief-reason">${reason}</p><p>No harm done — this is a simulator. Reset and try again.</p>`,
       actions: [
-        { label: goesOn ? 'Try again' : 'Reset on the runway', onClick: () => this.restart(), primary: true },
+        { label: goesOn ? 'Try again' : resetWords(), onClick: () => this.restart(), primary: true },
         { label: 'Main menu', onClick: () => this.quitToMenu('main') },
       ],
     });
@@ -1780,6 +1811,7 @@ class Game {
     this.hud.hideControls();
     this.hud.clearTransient();
     this.autopilot.setEngaged(false, this.aircraft);
+    this.autopilot.athr = true;
     this.hud.setAutopilot(false);
     this.taxi.stop();
     this.wreck.clear();
@@ -2034,16 +2066,17 @@ class Game {
       }
       if (mode === 'free') {
         const w = this.weather;
-        const dir = String(Math.round(w.windDirDeg / 10) * 10).padStart(3, '0').split('').join(' ');
         // "Wind 2 5 0 at 0" was the tower describing a calm (measured, the
-        // kid playtest's calm start).
-        const kts = Math.round(w.windSpeedKts);
+        // kid playtest's calm start); the figures are words now, as the
+        // runway's are ("wind zero nine zero at five"), and calm is under 3 kt.
         // With the rolled sky, the tower gives the day's weather too: the gusts, and the visibility when it is poor.
         const d = w.isRandom ? w.describe() : null;
-        const wx = d ? `${d.windRadio}${d.vis ? `, ${d.vis}` : ''}${d.word && d.label !== 'Clear' ? `, ${d.word}` : ''}` : (kts < 1 ? 'wind calm' : `wind ${dir} at ${kts}`);
+        const wx = d ? `${d.windRadio}${d.vis ? `, ${d.vis}` : ''}${d.word && d.label !== 'Clear' ? `, ${d.word}` : ''}` : radioWind(w);
         this.atc.say(
           `${this.atc.callsign}, ${this.atc.field} Tower, ${wx}. `
-            + 'Lift when you are ready and keep clear of the runway. Call us if you are going anywhere.',
+            + (heliPad && heliPad.pos && Math.hypot(heliPad.pos.x - RUNWAY_START.pos.x, heliPad.pos.z - RUNWAY_START.pos.z) > 2500
+              ? 'Lift at your discretion. Call us if you are going anywhere.'
+              : 'Lift when you are ready and keep clear of the runway. Call us if you are going anywhere.'),
           'tower'
         );
       }
@@ -2073,7 +2106,7 @@ class Game {
       this.runner.def = null;
       this.runner.clearGates();
       const assisted = this.aircraft.hoverAssist !== false;
-      const padName = heliPad ? heliPad.name : 'the pad';
+      const padName = padWords(heliPad && heliPad.name);
       this.hud.setObjective(
         'Free Flight',
         heliStart
@@ -2175,6 +2208,8 @@ class Game {
     extStop(this, 'menu');
     this.riding = null;
     this.clearPursuer();
+    // Out of the boat or the van too (team C).
+    if (this.vehicle || this.vehicleModel) this.stopDrive();
     this.restoreChosenMap();
     this.state = 'menu';
     this.mode = null;
@@ -2925,6 +2960,7 @@ class Game {
       this.setPerformanceMode(!!value);
       return;
     }
+    this._renderRev = (this._renderRev || 0) + 1; // a static screen draws again (coveredFrameSkipped)
     /*
      * PAINT PER PLANE (wave 18). 'livery' (Settings → Flying → Airline livery)
      * is the paint of the aeroplane you are in; 'liveries.<type>' (the hangar's
@@ -2993,6 +3029,8 @@ class Game {
     } else if (path === 'atcSpeechVoice') {
       this.audio.radio.speechVoice = value || 'auto';
       if (this.audio.radio.mode === 'speech') this.audio.radio.transmit('Radio check, how do you read?', { voice: 'tower' });
+    } else if (path === 'batterySaver') {
+      if (this.syncBatterySaver) this.syncBatterySaver(true);
     } else if (path === 'atcChatter') {
       this.audio.radio.backgroundChatter = value;
     } else if (path === 'flightMode') {
@@ -3175,7 +3213,8 @@ class Game {
   /** The pixel ratio for a tier on this screen: pixelRatioCap, and never over 1 in Performance mode. */
   pixelCap(quality) {
     const cap = pixelRatioCap(quality, window.devicePixelRatio);
-    return this.settings.performanceMode ? Math.min(cap, PERF_MODE.pixelRatioMax) : cap;
+    // saverScale: Battery saver's step down (features/battery-saver.js), 1 otherwise.
+    return (this.settings.performanceMode ? Math.min(cap, PERF_MODE.pixelRatioMax) : cap) * (this.saverScale || 1);
   }
 
   /**
@@ -3424,7 +3463,7 @@ class Game {
     this.cockpit.position.copy(pos);
     this.model.add(this.cockpit);
     this.cockpit.visible = visible;
-    this.cockpit.userData.remounted = (old.userData.remounted || 0) + 1;
+    this.cockpit.userData.remounted = (old.userData.remounted || 0) + (old.userData.pendingCockpit ? 0 : 1);
     if (this.rig) this.rig.cockpitPitchDeg = this.cockpit.userData.viewPitchDeg || 0;
     if (this.cockpit.userData.viewing) this.cockpit.userData.viewing(this.rig && this.rig.mode === 'cockpit' && visible && !this.riding);
     return this.cockpit;
@@ -4141,10 +4180,12 @@ class Game {
     // The helicopter drawings come with them (aircraft/model.js loadHeliModels: out of the first load), so
     // featuresReady, which every start waits on, has them too. It never rejects.
     const helis = loadHeliModels();
+    const cockpit = this.loadCockpit();
     this._featuresLoading = retrying(() => import('./features/index.js').then((m) => (this.playerPath ? m : import('./features/later.js'))), {
       onRetry: (err) => console.warn('[features] the bundle failed to load; trying again…', err),
     })
       .then(() => helis)
+      .then(() => cockpit)
       .then(() => {
         // Before the menu (the suites' path) the boot installs them itself a
         // few lines on, with the world; after it, they join the standing one.
@@ -4197,6 +4238,22 @@ class Game {
         if (this.playerPath) this.loadLater();
       });
     return this._featuresLoading;
+  }
+
+  /**
+   * The cockpit module (createCockpit, above): imported with the features, and
+   * the stand-in on the aeroplane rebuilt as the real one when it lands.
+   * featuresReady waits for it. It never rejects.
+   */
+  loadCockpit() {
+    if (this._cockpitLoading) return this._cockpitLoading;
+    this._cockpitLoading = retrying(() => import('./aircraft/cockpit.js'))
+      .then((m) => {
+        cockpitModule = m;
+        if (this.cockpit && this.cockpit.userData.pendingCockpit && this.model) this.remountCockpit();
+      })
+      .catch((err) => console.error('[cockpit] the cockpit failed to load', err));
+    return this._cockpitLoading;
   }
 
   /**
@@ -4363,6 +4420,7 @@ class Game {
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(w, h);
+    this._renderRev = (this._renderRev || 0) + 1;
   }
 
   /**
@@ -5789,8 +5847,10 @@ class Game {
           pitch = ap.pitch;
           roll = ap.roll;
           yaw = ap.yaw;
-          throttle = ap.throttle;
-          this.input.throttleTarget = ap.throttle;
+          if (this.autopilot.athr !== false) {
+            throttle = ap.throttle;
+            this.input.throttleTarget = ap.throttle;
+          }
           this.hud.setAutopilot(true, this.autopilot.status(t), this.autopilot);
           // On an approach it configures the aeroplane, because that is how
           // you actually come down: a clean airframe at idle will not descend
@@ -6168,7 +6228,8 @@ class Game {
     this.audio.setInterior(inCockpit);
 
     if (!extCamera(this, dt)) {
-      this.rig.update(dt, ac, this.input, this.weather);
+      // Paused: the lens holds still.
+      this.rig.update(this.state === 'paused' ? 0 : dt, ac, this.input, this.weather);
       // Did anything stretch the airliner's follow view? See checkStretch().
       this.rig.checkStretch();
     }
@@ -6672,14 +6733,18 @@ class Game {
    * Is this frame's draw skipped because a menu covers the view? True when
    * the menu layer is up (the main menu, the pause card, the debrief) and
    * less than a MENU_RENDER_HZ period has passed since the last draw. In a
-   * flight it is always false: every frame is drawn.
+   * flight it is always false: every frame is drawn. Once the features are
+   * in, features/battery-saver.js decides behind a menu (backdropSkip): the
+   * front page's backdrop at 20 Hz, a static screen only when it changed.
    */
   coveredFrameSkipped(dt) {
     const covered = this.state !== 'flying' && this.menus && this.menus.layer && !this.menus.layer.hidden;
     if (!covered) {
       this._coverAcc = 1; // the first frame back is drawn at once
+      this._staticSig = null;
       return false;
     }
+    if (this.backdropSkip) return this.backdropSkip(dt);
     this._coverAcc = (this._coverAcc || 0) + dt;
     if (this._coverAcc < 1 / MENU_RENDER_HZ) return true;
     this._coverAcc = 0;
@@ -6687,13 +6752,21 @@ class Game {
   }
 
   loop() {
-    const tick = () => {
+    const tick = (now) => {
       requestAnimationFrame(tick);
+      // A hidden tab runs and draws nothing.
+      if (document.hidden) {
+        this.clock.getDelta();
+        return;
+      }
       // A world being built in stages (buildWorldStaged) is half there: draw nothing until it is whole (or warm).
       if (this._worldBuilding || this.holdingForWorldWarm()) {
         this.clock.getDelta();
         return;
       }
+      // Battery saver's 30 fps skips display frames.
+      if (this.pace && !this.pace(now)) return;
+      const t0 = performance.now();
       if (this._updateBar) this.syncUpdateBar();
       // A downloaded update switches in by itself on the menu when online (maybeAutoUpdate).
       if (this.updateWaiting && this.state === 'menu') this.maybeAutoUpdate();
@@ -6717,7 +6790,10 @@ class Game {
         const drewView = this.menus.drawView && this.menus.drawView(this.renderer, dt);
         // Behind a menu, the pause card or the debrief the island is a blurred
         // backdrop: drawn at MENU_RENDER_HZ (ui/frame-budget.js), not every frame.
-        if (!drewView && !this.coveredFrameSkipped(dt)) this.renderFrame(true);
+        if (!drewView && !this.coveredFrameSkipped(dt)) {
+          this.renderFrame(true);
+          this.framesDrawn = (this.framesDrawn || 0) + 1;
+        }
         this._liveFrame = false;
       } catch (err) {
         this._liveFrame = false;
@@ -6730,15 +6806,20 @@ class Game {
       }
       this.fpsFrames++;
       this.fpsTime += dt;
+      this._busyMs = (this._busyMs || 0) + (performance.now() - t0); // main-thread ms (frameStats)
       if (this.fpsTime >= 1) {
         this.fps = Math.round(this.fpsFrames / this.fpsTime);
+        this.frameStats = { fps: this.fps, drawn: Math.round(((this.framesDrawn || 0) - (this._drawnAt || 0)) / this.fpsTime), busyMs: this._busyMs / this.fpsFrames };
+        this._drawnAt = this.framesDrawn || 0;
+        this._busyMs = 0;
         this.fpsFrames = 0;
         this.fpsTime = 0;
         this.menus.updateFps(this.fps);
         // Dynamic resolution, in flight only: the menus draw the world
         // behind a blurred sheet, and that is not the frame being held.
         if (this.dynRes && this.state === 'flying' && !document.hidden) {
-          const r = this.dynRes.tick(this.fps);
+          // fpsScale: 2 under Battery saver's 30 fps cap, so 30 of 30 is not "slow".
+          const r = this.dynRes.tick(this.fps * (this.fpsScale || 1));
           if (r.changed) {
             this.renderer.setPixelRatio(this.pixelCap(this.qualityBuilt || this.settings.quality) * r.scale);
             console.debug(`[quality] ${this.fps} fps: resolution scale ${r.scale}`);
@@ -6746,6 +6827,7 @@ class Game {
         }
       }
     };
+    this._tick = tick;
     tick();
   }
 }

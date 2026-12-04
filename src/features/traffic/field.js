@@ -365,7 +365,32 @@ function readLayout(rw) {
     holdW: holdW == null ? Math.min(twW - width / 2 - 8, rw.halfWidth + 30) : holdW,
     pave,
     military: !!lay.military,
+    par: parallelOf(lay),
   };
+}
+
+/**
+ * An international field's PARALLEL runway (airport-layout.js extraRunways, 09R/27L 240 m off the main
+ * runway on the far side from the apron), as the traffic lands on it: its centreline and ends, and the
+ * places it can get off it and straight across to the apron — a C link off the parallel, taxiway B, the
+ * B link in line with it, the main runway, and the A connector on the same line — with the holding
+ * point short of the main runway on the B link. Null where there is none.
+ */
+function parallelOf(lay) {
+  const p1 = (lay.extraRunways || [])[0];
+  if (!p1 || ![p1.cx, p1.cz, p1.length].every(Number.isFinite)) return null;
+  const links = lay.links || [];
+  const across = [];
+  let holdMainW = null;
+  for (const b of links) {
+    if (!b || b.toward !== 'main' || !Number.isFinite(b.u)) continue;
+    const c = links.find((q) => q && q.toward === 'p1' && Number.isFinite(q.u) && Math.abs(q.u - b.u) < 1);
+    if (!c) continue;
+    across.push(b.u);
+    if (b.hold && Number.isFinite(b.hold.w)) holdMainW = holdMainW == null ? b.hold.w : Math.min(holdMainW, b.hold.w);
+  }
+  if (!across.length || holdMainW == null) return null;
+  return { cx: p1.cx, cz: p1.cz, length: p1.length, halfWidth: p1.halfWidth || 30, idents: p1.idents || null, acrossU: across, holdMainW };
 }
 
 /** The stock layout, as the same geometry. Only valid with the runway on the origin. */
@@ -482,6 +507,31 @@ export function buildField() {
   }
   field.connectors.sort((a, b) => a - b);
   if (!field.connectors.length) return fail('no taxiway reaches this runway');
+  /*
+   * The parallel (international fields): the arrivals land on it and cross the main runway to the apron
+   * where a C link, a B link and an A connector stand in one line. Its exits are those lines (clear of the
+   * crosswind runway), and its holding point is short of the MAIN runway, on the B link: off both runways.
+   */
+  field.par = null;
+  const gp = g.par;
+  if (gp && side) {
+    const pz = gp.cz;
+    const crossX = gp.acrossU.map((u) => cx + u).filter((x) => field.connectors.some((c) => Math.abs(c - x) < 1) && x > gp.cx - gp.length / 2 + 150 && x < gp.cx + gp.length / 2 - 150 && !(field.r2 && Math.abs(x - field.r2.cx) < field.r2.hw + 80));
+    if (crossX.length && Math.abs(pz - cz) > rw.halfWidth + gp.halfWidth + 60) {
+      field.par = {
+        cz: pz,
+        west: gp.cx - gp.length / 2,
+        east: gp.cx + gp.length / 2,
+        length: gp.length,
+        halfWidth: gp.halfWidth,
+        idents: gp.idents,
+        crossX: crossX.sort((a, b) => a - b),
+        // Short of the main runway on the B link (the far side of it from the apron).
+        holdZ: field.Z(gp.holdMainW),
+        sep: Math.abs(pz - cz),
+      };
+    }
+  }
 
   /*
    * The parking slots: airport.js's if it publishes them, ours on the stock

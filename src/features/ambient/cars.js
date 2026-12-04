@@ -35,6 +35,7 @@ import { sampleLane, signalGreen } from './lanes.js';
 import { makeRandom } from '../../core/noise.js';
 import { wearRealVehicle } from '../../aircraft/real-models.js';
 import { betterCarGeometry, carPaint } from './car-models.js';
+import { Jams } from './jams.js';
 
 /** Metres: the real shape up to here. */
 export const CAR_NEAR = 400;
@@ -54,24 +55,28 @@ const S = { x: 0, y: 0, z: 0, i: 0, heading: 0 };
 /* Shapes                                                              */
 /* ------------------------------------------------------------------ */
 
-/** Size and speed per kind. Length along -Z (the nose), width across X, height. */
+/**
+ * Size and speed per kind. Length along -Z (the nose), width across X, height. `speed` is the
+ * pace on a street or a road (m/s); `hw` the pace on a highway's carriageway (29 m/s is 105
+ * km/h; the lorries and buses keep to 83-86), each driver a little over or under it.
+ */
 export const KINDS = Object.freeze({
-  car: { L: 4.4, W: 1.75, H: 1.5, speed: 13, colour: 0xd8d8dc, vary: true },
-  taxi: { L: 4.5, W: 1.8, H: 1.6, speed: 13, colour: 0xf2c230 },
-  bus: { L: 11, W: 2.5, H: 3.2, speed: 9, colour: 0x2d6fb8 },
-  van: { L: 5.4, W: 2.0, H: 2.3, speed: 11, colour: 0xf2f2f0 },
-  truck: { L: 8, W: 2.5, H: 3.3, speed: 8, colour: 0x5a6b4e },
-  jeep: { L: 4, W: 1.8, H: 1.9, speed: 11, colour: 0x6b7a5a },
-  fourx4: { L: 4.8, W: 1.95, H: 2.0, speed: 10, colour: 0x8a3b2e },
+  car: { L: 4.4, W: 1.75, H: 1.5, speed: 13, hw: 29, colour: 0xd8d8dc, vary: true },
+  taxi: { L: 4.5, W: 1.8, H: 1.6, speed: 13, hw: 28, colour: 0xf2c230 },
+  bus: { L: 11, W: 2.5, H: 3.2, speed: 9, hw: 24, colour: 0x2d6fb8 },
+  van: { L: 5.4, W: 2.0, H: 2.3, speed: 11, hw: 26, colour: 0xf2f2f0 },
+  truck: { L: 8, W: 2.5, H: 3.3, speed: 8, hw: 23, colour: 0x5a6b4e },
+  jeep: { L: 4, W: 1.8, H: 1.9, speed: 11, hw: 26, colour: 0x6b7a5a },
+  fourx4: { L: 4.8, W: 1.95, H: 2.0, speed: 10, hw: 26, colour: 0x8a3b2e },
   tractor: { L: 3.6, W: 1.9, H: 2.7, speed: 4, colour: 0x2f8a3c },
   firetruck: { L: 9.4, W: 2.6, H: 3.4, speed: 0, colour: 0xc8322a },
   // Shapes a 'car' may be drawn as (CarLayer variety), and the town's police car.
-  hatch: { L: 3.9, W: 1.7, H: 1.52, speed: 13, colour: 0xd8d8dc, vary: true },
-  pickup: { L: 5.3, W: 1.9, H: 1.8, speed: 12, colour: 0xd8d8dc, vary: true },
-  police: { L: 4.6, W: 1.8, H: 1.55, speed: 12, colour: 0xf2f3f0 },
+  hatch: { L: 3.9, W: 1.7, H: 1.52, speed: 13, hw: 28, colour: 0xd8d8dc, vary: true },
+  pickup: { L: 5.3, W: 1.9, H: 1.8, speed: 12, hw: 27, colour: 0xd8d8dc, vary: true },
+  police: { L: 4.6, W: 1.8, H: 1.55, speed: 12, hw: 30, colour: 0xf2f3f0 },
   // Two more a 'car' may be, where the better shapes are drawn (car-models.js): an estate and an SUV.
-  estate: { L: 4.65, W: 1.78, H: 1.5, speed: 13, colour: 0xd8d8dc, vary: true },
-  suv: { L: 4.6, W: 1.88, H: 1.7, speed: 12, colour: 0xd8d8dc, vary: true },
+  estate: { L: 4.65, W: 1.78, H: 1.5, speed: 13, hw: 29, colour: 0xd8d8dc, vary: true },
+  suv: { L: 4.6, W: 1.88, H: 1.7, speed: 12, hw: 28, colour: 0xd8d8dc, vary: true },
 });
 
 /** Metres, bumper to bumper, a car stops behind the one in front. */
@@ -102,6 +107,15 @@ const FOLLOW_CLEAR = 90;
 const FOLLOW_OUT = 1400;
 const FOLLOW_PAST = 320;
 const FOLLOW_CELL = 300;
+/**
+ * Brake lamps: lit while a car slows hard or stands in traffic, by day as well as by night. Steady,
+ * never a flicker: once lit a lamp stays lit BRAKE_HOLD seconds after the braking stops, and once out
+ * it stays out BRAKE_REST seconds, so no lamp changes more than about once every 1.8 s.
+ */
+export const BRAKE_HOLD = 1.2;
+export const BRAKE_REST = 0.6;
+/** m/s²: slowing harder than this lights the brake lamps. */
+const BRAKE_LIT = 0.9;
 /** A street this wide (half, metres) or wider has cars parked at its kerb, KERB_IN from the edge. */
 export const KERB_MIN = 5;
 const KERB_IN = 0.85;
@@ -211,7 +225,7 @@ export class CarLayer {
    * meshes: not at Low). `ground`: (x, z) => y, for a car shoved off its lane.
    * `better`: car-models.js's shapes (not at Low); `rich`: an estate and an SUV among the cars too.
    */
-  constructor(group, net, { shadows = true, variety = false, ground = null, better = false, rich = false } = {}) {
+  constructor(group, net, { shadows = true, variety = false, ground = null, better = false, rich = false, jams = false } = {}) {
     this.group = group;
     this.net = net;
     this.shadows = !!shadows;
@@ -244,6 +258,12 @@ export class CarLayer {
     this.camX = 0;
     this.camZ = 0;
     this.playerAt = null;
+    // Jams round the rush hours (./jams.js): a bottleneck, and the queue the cars make behind it. Not at Low.
+    this.jams = jams ? new Jams(net, makeRandom(977)) : null;
+    /** The game clock's hour (features/ambient.js sets it from the weather each frame). */
+    this.hour = 12;
+    this.brakePos = null;
+    this.brakes = null;
   }
 
   /** Which shape a 'car' is, from a random number. */
@@ -255,7 +275,7 @@ export class CarLayer {
   /** A car's record. */
   record(kind, shape, parked) {
     const d = KINDS[shape];
-    return { kind, shape, len: d.L, lane: -1, s: 0, hint: 0, speed: 0, want: KINDS[kind].speed, stopped: false, parked: !!parked, kerb: false, knock: false, wreck: 0, kvx: 0, kvy: 0, kvz: 0, spin: 0, lead: -1, idle: 0, hold: 0, gate: -1, pool: null, tint: d.vary ? CAR_TINTS[Math.floor(this.rnd() * CAR_TINTS.length)] : d.colour, px: 0, py: 0, pz: 0, heading: 0, dist: Infinity, idx: this.cars.length, hidden: false };
+    return { kind, shape, len: d.L, lane: -1, s: 0, hint: 0, speed: 0, want: KINDS[kind].speed, stopped: false, parked: !!parked, kerb: false, knock: false, wreck: 0, kvx: 0, kvy: 0, kvz: 0, spin: 0, lead: -1, idle: 0, hold: 0, gate: -1, pool: null, tint: d.vary ? CAR_TINTS[Math.floor(this.rnd() * CAR_TINTS.length)] : d.colour, px: 0, py: 0, pz: 0, heading: 0, dist: Infinity, idx: this.cars.length, hidden: false, pace: 1, brk: false, bt: 0, bo: 0, vPrev: 0 };
   }
 
   /** Put a car on one of `lanes` (indices), clear of the cars already on it. False if there is no room. */
@@ -313,6 +333,7 @@ export class CarLayer {
         car.kinds = laneKinds;
         car.speed = car.want * (0.8 + this.rnd() * 0.3);
         car.want = car.speed;
+        car.pace = car.want / (KINDS[kind].speed || 1);
       }
       this.cars.push(car);
       made++;
@@ -454,6 +475,8 @@ export class CarLayer {
       this.lights = points(this.lightPos, 0xfff3d0, 1.1, 'ambient-headlights');
       this.tailPos = new Float32Array(n * 3);
       this.tails = points(this.tailPos, 0xff2a1c, 0.9, 'ambient-taillights');
+      this.brakePos = new Float32Array(n * 3);
+      this.brakes = points(this.brakePos, 0xff2010, 0.75, 'ambient-brakelights');
     }
     // Signal heads: a pole and a lamp per group at each signalled junction.
     const sigs = this.net.signals.filter((s) => s.lanes.length);
@@ -501,6 +524,7 @@ export class CarLayer {
     if (this.signalLamps) this.signalLamps.visible = on;
     if (this.lights && !on) this.lights.visible = false;
     if (this.tails && !on) this.tails.visible = false;
+    if (this.brakes && !on) this.brakes.visible = false;
   }
 
   /** Hide every car within r of (x, z) — an emergency scene's ground. */
@@ -700,6 +724,11 @@ export class CarLayer {
   bring(c) {
     const F = this.follow;
     const lanes = this.net.lanes;
+    // A jam round the player takes cars first: on to the road behind its queue, out of the way (./jams.js).
+    if (this.jams && this.jams.list.length && !c.kerb && this.rnd() < 0.75 && this.feedJam(c)) {
+      F.moved++;
+      return true;
+    }
     for (let tries = 0; tries < 5; tries++) {
       const a = this.rnd() * Math.PI * 2;
       // (More of them close in than a kilometre off: a street you are standing in has cars on it.)
@@ -751,7 +780,9 @@ export class CarLayer {
         c.py = S.y;
         c.pz = z;
         c.heading = S.heading;
-        c.speed = c.want * (L.fast || 1) * 0.8;
+        c.speed = ((L.highway || L.flyover) && KINDS[c.kind].hw ? KINDS[c.kind].hw * (c.pace || 1) : c.want * (L.fast || 1)) * 0.8;
+        c.brk = false;
+        c.bo = BRAKE_REST;
         c.gate = -1;
         c.hold = 0;
         c.lead = -1;
@@ -765,6 +796,53 @@ export class CarLayer {
       return true;
     }
     return false;
+  }
+
+  /** The s of the rearmost slow car on lane `li` behind jam `j`'s bottleneck end, or the bottleneck's start. */
+  tailOf(li, j) {
+    let tail = j.s0;
+    for (let k = 0; k < this.cars.length; k++) {
+      const o = this.cars[k];
+      if (o.lane === li && !o.parked && o.s < j.s1 && o.s > tail - 800 && o.speed < 7 && o.s < tail) tail = o.s;
+    }
+    return tail;
+  }
+
+  /** Put car `c` on the road behind a jam's queue (driving at the road's pace), if one wants it and there is room. */
+  feedJam(c) {
+    const f = this.jams.feed({ x: this.camX, z: this.camZ }, (li, j) => this.tailOf(li, j));
+    if (!f) return false;
+    const L = this.net.lanes[f.li];
+    if (c.kinds && !c.kinds.includes(L.kind)) return false;
+    for (let k = 0; k < this.cars.length; k++) {
+      const o = this.cars[k];
+      if (o !== c && o.lane === f.li && Math.abs(o.s - f.s) < 14) return false;
+    }
+    if (this.playerAt) {
+      sampleLane(L, f.s, S, 0);
+      if ((S.x - this.playerAt.x) ** 2 + (S.z - this.playerAt.z) ** 2 < FOLLOW_CLEAR * FOLLOW_CLEAR) return false;
+    }
+    sampleLane(L, f.s, S, 0);
+    const hw = (L.highway || L.flyover) && KINDS[c.kind].hw;
+    c.lane = f.li;
+    c.s = f.s;
+    c.hint = 0;
+    c.px = S.x;
+    c.py = S.y;
+    c.pz = S.z;
+    c.heading = S.heading;
+    c.speed = hw ? hw * (c.pace || 1) : c.want * (L.fast || 1);
+    c.gate = -1;
+    c.hold = 0;
+    c.lead = -1;
+    c.idle = 0;
+    c.parked = false;
+    c.knock = false;
+    c.wreck = 0;
+    c.brk = false;
+    c.bo = BRAKE_REST;
+    c.dist = Math.hypot(S.x - this.camX, S.z - this.camZ);
+    return true;
   }
 
   /** Put a car back on the road somewhere the player is not looking: the furthest of a few lanes. */
@@ -816,10 +894,12 @@ export class CarLayer {
     let drawn = 0;
     let proxies = 0;
     let lit = 0;
+    let braked = 0;
     const half = this.frame & 1;
     const phase = this.frame & 3;
     const pr = player ? (player.kind ? player.r || 2 : 0) : 0;
     this.playerAt = player;
+    if (this.jams) this.jams.tick(dt, cam, this.hour, cars);
     if (this.follow) {
       const F = this.follow;
       const agl = this.ground ? cam.y - this.ground(cam.x, cam.z) : 400;
@@ -847,7 +927,15 @@ export class CarLayer {
       if (!c.parked && c.lane >= 0) {
         const L = lanes[c.lane];
         // Speed: stop at a red, hold behind the player's car, else cruise.
-        let want = c.want * (L.fast || 1);
+        const v0 = c.speed;
+        // A highway's carriageway (and a flyover's deck) at the kind's own highway pace; elsewhere the road's.
+        const hwPace = (L.highway || L.flyover) && KINDS[c.kind].hw;
+        let want = hwPace ? hwPace * (c.pace || 1) * (L.flyover ? 0.92 : 1) : c.want * (L.fast || 1);
+        // A jam's bottleneck: the crawl through it, and slowing for it coming up (./jams.js).
+        if (this.jams && this.jams.list.length) {
+          const lim = this.jams.limit(c.lane, c.s);
+          if (lim < want) want = lim;
+        }
         const stop = this.stopAt(c, L);
         if (stop >= 0) want = stop > 3 ? Math.min(want, stop * 1.2) : 0;
         // A turning, or the end of this road, coming up: slow for it.
@@ -982,7 +1070,23 @@ export class CarLayer {
         c.py = S.y;
         c.pz = S.z;
         c.heading = S.heading;
-      }
+        // Brake lamps: on while slowing hard or standing in traffic, held on and held off (no flicker).
+        const braking = (v0 - c.speed) / dt > BRAKE_LIT || (c.speed < 0.5 && want < 1);
+        if (braking) {
+          if (c.brk) c.bt = BRAKE_HOLD;
+          else if (c.bo <= 0) {
+            c.brk = true;
+            c.bt = BRAKE_HOLD;
+          }
+        } else if (c.brk) {
+          c.bt -= dt;
+          if (c.bt <= 0) {
+            c.brk = false;
+            c.bo = BRAKE_REST;
+          }
+        }
+        if (!c.brk && c.bo > 0) c.bo -= dt;
+      } else if (c.brk) c.brk = false;
       const dx = c.px - cam.x;
       const dz = c.pz - cam.z;
       const dist = Math.sqrt(dx * dx + dz * dz);
@@ -1015,6 +1119,20 @@ export class CarLayer {
         if (c.wasProxy) zero(this.proxy, c.idx);
         c.wasProxy = false;
         drawn++;
+        if (c.brk && this.brakePos && !c.kerb && !c.wreck && braked < this.cars.length) {
+          const d = KINDS[c.shape];
+          const lp = lampsOf(c.shape);
+          const h = c.heading * D2R;
+          const sh = Math.sin(h);
+          const ch = Math.cos(h);
+          for (let s = -1; s <= 1; s += 2) {
+            const o = braked * 3;
+            this.brakePos[o] = c.px + ch * lp.x * s - sh * (d.L * 0.5 + 0.05);
+            this.brakePos[o + 1] = c.py + lp.y + 0.1;
+            this.brakePos[o + 2] = c.pz + sh * lp.x * s + ch * (d.L * 0.5 + 0.05);
+            braked++;
+          }
+        }
         // Lamps on what is being driven: a car left at the kerb, or shoved off the road, shows none.
         if (night && this.lightPos && !c.kerb && !c.wreck) {
           const d = KINDS[c.shape];
@@ -1069,6 +1187,13 @@ export class CarLayer {
         this.tails.geometry.attributes.position.needsUpdate = true;
       }
     }
+    if (this.brakes) {
+      this.brakes.visible = braked > 0;
+      if (braked > 0) {
+        this.brakes.geometry.setDrawRange(0, braked);
+        this.brakes.geometry.attributes.position.needsUpdate = true;
+      }
+    }
     // Signals: the lamp colour, written only when a phase changes.
     if (this.sigs) {
       for (let i = 0; i < this.sigs.length; i++) {
@@ -1085,6 +1210,7 @@ export class CarLayer {
     this.stats.drawn = drawn;
     this.stats.proxies = proxies;
     this.stats.tails = night ? lit : 0;
+    this.stats.brakes = braked >> 1;
     this.stats.ms = performance.now() - t0;
   }
 
@@ -1098,7 +1224,7 @@ export class CarLayer {
       this.group.remove(this.proxy);
       this.proxy = null;
     }
-    for (const k of ['lights', 'tails']) {
+    for (const k of ['lights', 'tails', 'brakes']) {
       if (!this[k]) continue;
       this.group.remove(this[k]);
       this[k].geometry.dispose();

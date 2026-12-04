@@ -63,7 +63,10 @@ const plan = H.planHighways(roads, { heightAt: T.groundHeightAt, towns: P.towns,
 {
   const carriageways = roads.filter((r) => r.kind === 'highway').length;
   ok('highways: every pair of carriageways is one link', plan.links.length === carriageways / 2 && plan.links.length >= 7, `${plan.links.length} links from ${carriageways} carriageways`);
-  ok('highways: every link has a flyover', plan.flyovers.length === plan.links.length, `${plan.flyovers.length} of ${plan.links.length}`);
+  // A flyover wants 600 m of straight road 380 m clear of either end, a town and a bridge: every link of 4 km or more
+  // has one (the shorter links the owner's "more highways" added join a village to its neighbour and may not).
+  const longLinks = plan.links.filter((l) => l.length >= 4000);
+  ok('highways: every link of 4 km or more has a flyover, and seven at least', longLinks.every((l) => l.flyover) && plan.flyovers.length >= 7, `${plan.flyovers.length} flyovers; ${longLinks.filter((l) => l.flyover).length} of ${longLinks.length} long links`);
   let half = [Infinity, 0];
   for (const l of plan.links) for (const s of l.stations) if (!s.gap && s.s > 60 && s.s < l.length - 60) half = [Math.min(half[0], s.half), Math.max(half[1], s.half)];
   ok('highways: the carriageways run 8 to 10 m either side of the centre line', half[0] > 5.5 && half[1] < 10.5, `${half[0].toFixed(1)} to ${half[1].toFixed(1)} m`);
@@ -77,6 +80,7 @@ const plan = H.planHighways(roads, { heightAt: T.groundHeightAt, towns: P.towns,
   let crossLen = Infinity;
   for (const l of plan.links) {
     const f = l.flyover;
+    if (!f) continue;
     for (let i = 1; i < f.deck.length; i++) grade = Math.max(grade, Math.abs(f.deck[i].y - f.deck[i - 1].y) / Math.hypot(f.deck[i].x - f.deck[i - 1].x, f.deck[i].z - f.deck[i - 1].z));
     top = Math.min(top, Math.max(...f.deck.map((p) => p.lift)));
     for (const p of f.deck) {
@@ -130,14 +134,14 @@ const plan = H.planHighways(roads, { heightAt: T.groundHeightAt, towns: P.towns,
   for (const l of plan.links) {
     for (const [a, b] of H.barrierRuns(l)) {
       barrierM += l.stations[b].s - l.stations[a].s;
-      for (let i = a; i <= b; i++) if (l.stations[i].gap || (l.stations[i].s > l.flyover.s0 && l.stations[i].s < l.flyover.s1)) bad++;
+      for (let i = a; i <= b; i++) if (l.stations[i].gap || (l.flyover && l.stations[i].s > l.flyover.s0 && l.stations[i].s < l.flyover.s1)) bad++;
     }
   }
   const total = plan.links.reduce((s, l) => s + l.length, 0);
   ok('barrier: nine tenths of every highway has one, none of it in a flyover or over a river', bad === 0 && barrierM > total * 0.85, `${(barrierM / 1000).toFixed(1)} of ${(total / 1000).toFixed(1)} km`);
 
   // The look builds (no WebGL needed for geometry).
-  const link = plan.links[1];
+  const link = plan.links.find((l) => l.flyover);
   const dress = LOOK.buildLinkDress(link, { surface: (x, z) => T.heightAt(x, z) + 0.25, paint: true });
   const fly = LOOK.buildFlyoverLook(link.flyover, {});
   const verts = (g) => {
@@ -151,6 +155,31 @@ const plan = H.planHighways(roads, { heightAt: T.groundHeightAt, towns: P.towns,
   ok('look: every vertex is a number, and near its own group\'s origin', finite && dress.userData.r < 8000);
   const low = LOOK.buildLinkDress(link, { surface: null, paint: false });
   ok('look: Low has the barrier and no paint', low.children.length === 1);
+
+  // Guardrails and lamps (owner, 2026-11-30: "HIGHWAYS"): in the barrier's mesh, the lamps one Points draw, lit at night only.
+  const others = roads.filter((r) => r.kind !== 'highway');
+  const ROADS = await import(src + 'world/roads.js');
+  const clear = (x, z) => ROADS.distanceToRoads(others, x, z, 11) > 10;
+  const full = LOOK.buildLinkDress(link, { surface: (x, z) => T.heightAt(x, z) + 0.25, paint: true, rails: true, lamps: true, ground: T.heightAt, clear });
+  const u = full.userData;
+  ok('rails: a guardrail down both outsides of most of the link, a post every 20 m', u.railM > link.length * 1.4 && Math.abs(u.posts - u.railM / LOOK.RAIL_POST) < u.railM / LOOK.RAIL_POST * 0.25, `${u.railM} m of rail on a ${Math.round(link.length)} m link, ${u.posts} posts`);
+  ok('lamps: a standard every 54 m down the median, two lamps each, one more draw call (Points), off by day', u.lamps >= (link.length / LOOK.LAMP_EVERY) * 1.4 && full.children.length === 3 && u.glow && u.glow.isPoints && u.glow.visible === false, `${u.lamps} lamps, ${full.children.length} children`);
+  // Lit only near towns and interchanges: open country is dark.
+  const near = (x, z) => P.towns.some((t) => Math.hypot(x - t.cx, z - t.cz) < (t.radius || 500) + 1800);
+  const part = LOOK.lampPlan(link, near);
+  const allLamps = LOOK.lampPlan(link);
+  ok('lamps: lit near the towns, dark in open country', part.length > 0 && part.length < allLamps.length && part.every((L) => near(L.x, L.z)), `${part.length} of ${allLamps.length} standards`);
+  console.log(`  (a ${Math.round(link.length)} m link: barrier+paint ${verts(dress)} vertices, with rails and every lamp ${verts(full)})`);
+  // No rail across another road where it meets the highway, nor where the flyover's local road passes under.
+  let across = 0;
+  for (const run of LOOK.railRuns(link, clear)) for (let i = run.i0; i <= run.i1; i++) {
+    const p = link.stations[i];
+    const o = run.side * (p.half + 5.9);
+    if (!clear(p.x + p.nx * o, p.z + p.nz * o)) across++;
+    if (link.flyover && p.s > link.flyover.s0 - 6 && p.s < link.flyover.s1 + 6) across++;
+  }
+  ok('rails: never across another road, a river gap or the flyover\'s local road', across === 0, `${across} stations`);
+  ok('lamps and rails: Low has neither (its vertex count is the barrier\'s alone)', verts(low) < verts(full) && !low.userData.glow && low.userData.railM === 0);
 }
 
 /* ================================================================== */
@@ -179,7 +208,7 @@ const S = { x: 0, y: 0, z: 0, i: 0, heading: 0 };
       if ((L.xs[L.n - 1] - L.xs[0]) * dx + (L.zs[L.n - 1] - L.zs[0]) * dz <= 0 || L.reverse !== -1) wrong++;
     }
   }
-  ok('lanes: a carriageway is two lanes, both the way it runs, with no lane back', hw.length === 14 && two === 14 && wrong === 0, `${hw.length} carriageways, ${wrong} lanes against the flow`);
+  ok('lanes: a carriageway is two lanes, both the way it runs, with no lane back', hw.length >= 14 && hw.length === roads.filter((r) => r.kind === 'highway').length && two === hw.length && wrong === 0, `${hw.length} carriageways (${two} of two lanes), ${wrong} lanes against the flow`);
   // Right-hand traffic: the other carriageway is on the left of each.
   let left = 0;
   for (const l of plan.links) {
@@ -403,6 +432,97 @@ function overlap(a, b) {
   const went = Math.hypot(c.px - before.x, c.pz - before.z);
   ok('cars: driven into at speed, a car is shoved aside and slides to a stop', knocked && !c.knock && went > 4 && went < 40 && moving > 20 && Number.isFinite(c.py) && c.parked, `${went.toFixed(1)} m in ${(moving / 30).toFixed(1)} s`);
   ok('cars: one hit, counted once', layer.stats.hits === 1, `${layer.stats.hits}`);
+  layer.dispose();
+}
+
+/* ---- highway pace, and a jam: forms behind a bottleneck, clears when it lifts, brake lamps steady ---- */
+{
+  const JAMS = await import(src + 'features/ambient/jams.js');
+  ok('jams: the rush hours by the game clock (8:00 and 17:30 the peaks, none at night)', JAMS.rushOf(8) === 1 && JAMS.rushOf(17.5) === 1 && JAMS.rushOf(13) === 0 && !JAMS.jamHours(2) && JAMS.jamHours(8), `${JAMS.rushOf(7.3).toFixed(2)} at 7:18`);
+  const layer = new CARS.CarLayer(group, net, { shadows: false, variety: true, ground: T.heightAt, jams: true });
+  layer.populate('car', 110, { laneKinds: ['street', 'road'] });
+  layer.populate('truck', 14, { laneKinds: ['road'] });
+  layer.populate('bus', 6, { laneKinds: ['street', 'road'] });
+  layer.setFollow(true);
+  layer.build();
+  layer.hour = 13; // off-peak: no jam of its own while the forced one is watched
+  // The camera over the middle of the longest carriageway, 300 m up.
+  const li = net.lanes.reduce((b, l, i) => (l.highway && l.len > (b < 0 ? 0 : net.lanes[b].len) ? i : b), -1);
+  LN.sampleLane(net.lanes[li], net.lanes[li].len / 2, S);
+  const cam = { x: S.x, y: S.y + 300, z: S.z };
+  const DT = 1 / 30;
+  for (let f = 0; f < 30 * 25; f++) layer.update(DT, cam, false, null);
+  // Highway pace: the cars on a carriageway (not slowing for anything) at 80-115 km/h, the lorries slower.
+  const cruising = layer.cars.filter((c) => c.lane >= 0 && net.lanes[c.lane].highway && !c.parked && c.lead < 0 && c.speed > 10);
+  const carV = cruising.filter((c) => c.kind === 'car').map((c) => c.speed);
+  const lorryV = cruising.filter((c) => c.kind === 'truck').map((c) => c.speed);
+  const mean = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : 0);
+  ok('highway: cars at 80-115 km/h on a carriageway, lorries slower', carV.length >= 3 && mean(carV) > 22 && mean(carV) < 32 && (!lorryV.length || mean(lorryV) < mean(carV)), `${carV.length} cars ${(mean(carV) * 3.6).toFixed(0)} km/h, ${lorryV.length} lorries ${(mean(lorryV) * 3.6).toFixed(0)} km/h`);
+  const j = layer.jams.force(cam, { v: 2.5, last: 150 });
+  ok('jams: a bottleneck goes on a road 350 m to 1.1 km from the camera, both lanes of a carriageway', j && Math.hypot(j.x - cam.x, j.z - cam.z) > 340 && Math.hypot(j.x - cam.x, j.z - cam.z) < 1150 && (!j.hw || j.lanes.length === 2), j ? `${j.hw ? 'highway' : 'town road'}, ${Math.round(Math.hypot(j.x - cam.x, j.z - cam.z))} m off, ${j.lanes.length} lanes` : 'none');
+  let worstQ = 0;
+  let overlapQ = 0;
+  let flips = 0;
+  let brakesSeen = 0;
+  let popped = 0;
+  const last = new Map(); // car -> [state, t of last change]
+  const at = new Map();
+  let t = 0;
+  const queued = () => layer.cars.filter((c) => j.lanes.includes(c.lane) && !c.parked && c.speed < 3 && c.s < j.s1 && c.s > j.s0 - 1500);
+  const watchBrakes = () => {
+    for (const c of layer.cars) {
+      const was = last.get(c);
+      const p0 = at.get(c);
+      const moved = p0 && Math.hypot(c.px - p0[0], c.pz - p0[1]) > 5;
+      if (!was) last.set(c, [c.brk, -Infinity]);
+      else if (moved && was[0] !== c.brk) last.set(c, [c.brk, t]);
+      else if (was[0] !== c.brk) {
+        // On for BRAKE_HOLD at least, off for BRAKE_REST at least: never faster than that.
+        const min = was[0] ? CARS.BRAKE_HOLD : CARS.BRAKE_REST;
+        if (t - was[1] < min - 1e-6 && !(c.brk === false && c.lane < 0)) {
+          flips++;
+          if (process.env.DBG) console.log('flip', c.kind, c.idx, was[0], '->', c.brk, (t - was[1]).toFixed(2), 'lane', c.lane, 'v', c.speed.toFixed(2), 'parked', c.parked, c.wreck);
+        }
+        last.set(c, [c.brk, t]);
+      }
+      if (c.brk) brakesSeen++;
+      // Nobody appears within the follow system's 150 m of the camera (it allows 0.9 of that), and nobody fed to the queue within 380 m.
+      const p = at.get(c);
+      if (p && Math.hypot(c.px - p[0], c.pz - p[1]) > 5 && !c.knock) {
+        const d = Math.hypot(c.px - cam.x, c.pz - cam.z);
+        if (d < 130 || (j.lanes.includes(c.lane) && c.s < j.s0 && d < 370)) {
+          popped++;
+          if (process.env.DBG) console.log('pop', c.kind, c.idx, d.toFixed(0), 'jamlane', j.lanes.includes(c.lane), 'moved', Math.hypot(c.px - p[0], c.pz - p[1]).toFixed(1), 'lane', c.lane, net.lanes[c.lane] && net.lanes[c.lane].kind, 'kerb', c.kerb);
+        }
+      }
+      at.set(c, [c.px, c.pz]);
+    }
+  };
+  for (let f = 0; f < 30 * 140; f++) {
+    layer.update(DT, cam, false, null);
+    t += DT;
+    watchBrakes();
+    if (f % 15 === 0) {
+      const q = queued();
+      worstQ = Math.max(worstQ, q.length);
+      for (const a of q) for (const b of q) if (a !== b && a.lane === b.lane && Math.abs(a.s - b.s) < (a.len + b.len) / 2 - 0.05) overlapQ++;
+    }
+  }
+  ok('jams: a queue forms behind it (ten or more crawling or stopped), nobody in anybody', worstQ >= 10 && overlapQ === 0, `${worstQ} queued at most, ${j.fed} fed in behind it, ${overlapQ} overlaps`);
+  ok('jams: brake lamps lit in the queue, by day', brakesSeen > 0 && layer.brakes != null, `${brakesSeen} car-frames lit`);
+  // Lifted: the queue drains, front first.
+  for (let f = 0; f < 30 * 120; f++) {
+    layer.update(DT, cam, false, null);
+    t += DT;
+    watchBrakes();
+  }
+  const left = queued().length;
+  ok('jams: lifted after its time, the queue clears by itself', layer.jams.list.length === 0 && layer.jams.cleared >= 1 && left <= 2, `${left} still crawling, ${layer.jams.cleared} cleared`);
+  ok('brake lamps: steady, never on for under 1.2 s or off for under 0.6 s (flash-safe)', flips === 0, `${flips} short flips`);
+  ok('jams: no car put on the road within 150 m of the camera, nor fed to the queue within 380 m', popped === 0, `${popped}`);
+  // Low: no jams at all.
+  const low = new CARS.CarLayer(group, net, { shadows: false, ground: T.heightAt });
+  ok('jams: none at Low', low.jams === null);
   layer.dispose();
 }
 

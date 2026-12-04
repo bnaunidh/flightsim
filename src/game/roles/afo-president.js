@@ -75,6 +75,8 @@ import { onFoot } from '../../features/onfoot.js';
 import { registerStory, castStory } from './cast.js';
 import { schemeFor } from '../../aircraft/liveries.js';
 import { AIRCRAFT, getAircraft } from '../../aircraft/types.js';
+// The seats' cards (label, line) are in the first load; this file fills the President's in (seats.js).
+import { seat, AFO_NORMAL_ROLES, AFO_ATTACK_ROLES } from './seats.js';
 
 const LEAD = 'Guardian lead';
 const D2R = Math.PI / 180;
@@ -1543,12 +1545,7 @@ const downAndStopped = (storyId) => () => {
   return !!(s && s.air && s.air.onGround && s.onGroundSince != null && s.t - s.onGroundSince > 10);
 };
 
-export const PRESIDENT_NORMAL = {
-  id: 'president',
-  label: 'The President',
-  line: 'Ride along, on foot in the cabin: a call, a briefing, a wave to your escort, the cockpit for the approach, and your seat for landing.',
-  icon: '🎗️',
-  actor: 'president',
+export const PRESIDENT_NORMAL = seat(AFO_NORMAL_ROLES[2], {
   aircraft: 'b747',
   /** Nobody in this seat flies anything (airliners.js reads it: no take-off flap hint). */
   passenger: true,
@@ -1619,14 +1616,9 @@ export const PRESIDENT_NORMAL = {
   onComplete(ctx) {
     ctx.sim.speak('Welcome home, Mr. President.', V_CAPTAIN);
   },
-};
+});
 
-export const PRESIDENT_ATTACK = {
-  id: 'president',
-  label: 'The President',
-  line: 'The Secret Service moves you to the secure room while the escort clears the drones — then you send the Captain home.',
-  icon: '🎗️',
-  actor: 'president',
+export const PRESIDENT_ATTACK = seat(AFO_ATTACK_ROLES[2], {
   aircraft: 'b747',
   passenger: true,
   get spawn() {
@@ -1710,4 +1702,4 @@ export const PRESIDENT_ATTACK = {
   onComplete(ctx) {
     ctx.sim.speak('Welcome home, Mr. President. Everybody is safe.', V_CAPTAIN);
   },
-};
+});

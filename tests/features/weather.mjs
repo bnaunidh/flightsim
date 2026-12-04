@@ -217,8 +217,11 @@ const { WxSystem, WxTimeline, PHASES, fogFor, visibilityAt, windWords, visibilit
 /* --------------------------------------------------------------- 5. words -- */
 {
   ok('words: "wind 240 at 14 gusting 22"', windWords(240, 14, 22) === 'wind 240 at 14 gusting 22', windWords(240, 14, 22));
-  ok('words: on the radio, "wind 2 4 0 at 14 gusting 22"; no gust under 7 kt over; calm is calm',
-    windWords(240, 14, 22, { radio: true }) === 'wind 2 4 0 at 14 gusting 22' && windWords(243, 14, 18) === 'wind 240 at 14' && windWords(90, 0.4, 0.4) === 'wind calm', windWords(240, 14, 22, { radio: true }));
+  ok('words: on the radio, every figure a word, "wind two four zero at one four gusting two two" (as "runway zero nine" is said); no gust under 7 kt over; calm is calm',
+    windWords(240, 14, 22, { radio: true }) === 'wind two four zero at one four gusting two two' && windWords(243, 14, 18) === 'wind 240 at 14' && windWords(90, 0.4, 0.4) === 'wind calm', windWords(240, 14, 22, { radio: true }));
+  ok('words: the radio says "wind calm" under 3 kt (and "wind zero niner zero at five" once spoken)',
+    windWords(90, 2.4, 2.4, { radio: true }) === 'wind calm' && windWords(90, 2.6, 2.6, { radio: true }) === 'wind zero nine zero at three' && windWords(90, 2, 2) === 'wind 090 at 2' && WX.radioWind({ windDirDeg: 90, windSpeedKts: 5 }) === 'wind zero nine zero at five',
+    `${windWords(90, 2.4, 2.4, { radio: true })} / ${windWords(90, 2.6, 2.6, { radio: true })} / ${WX.radioWind({ windDirDeg: 90, windSpeedKts: 5 })}`);
   ok('words: "visibility 3 km in mist", "visibility 900 metres in fog", nothing when it is 10 km or more',
     visibilityWords({ visM: 3000, mist: 0.85 }) === 'visibility 3 km in mist' && visibilityWords({ visM: 900, mist: 0.93 }) === 'visibility 900 metres in fog'
       && visibilityWords({ visM: 6000, rain: 0.5 }) === 'visibility 6 km in rain' && visibilityWords({ visM: 30000 }) === '',

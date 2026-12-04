@@ -266,8 +266,8 @@ export async function check(sim, r, say = () => {}) {
     const btns = menu.el ? [...menu.el.querySelectorAll('button')] : [];
     const rects = btns.map((b) => b.getBoundingClientRect());
     r.ok(`jetway${tag}: the menu is up at the aeroplane's door`, menu.shown && btns.length === 3 && menu.el.classList.contains('on'), menu.el ? menu.el.innerText.replace(/\n/g, ' / ') : 'no menu');
-    // Co-pilot is live in an airliner (features/copilot, 2026-11-28); Passenger is still the next lane.
-    r.ok(`jetway${tag}: Fly as pilot and Fly as co-pilot work; Passenger is greyed out, coming soon`, btns.length === 3 && !btns[0].disabled && /pilot/i.test(btns[0].textContent) && !btns[1].disabled && /co-pilot/i.test(btns[1].textContent) && btns[2].disabled && /coming soon/i.test(btns[2].textContent), btns.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' / '));
+    // Co-pilot is live in an airliner (features/copilot, 2026-11-28); Passenger too (features/passenger, 2026-11-30).
+    r.ok(`jetway${tag}: Fly as pilot, Fly as co-pilot and Fly as passenger work`, btns.length === 3 && !btns[0].disabled && /pilot/i.test(btns[0].textContent) && !btns[1].disabled && /co-pilot/i.test(btns[1].textContent) && !btns[2].disabled && /Fly as passenger/.test(btns[2].textContent), btns.map((b) => `${b.textContent}${b.disabled ? ' (off)' : ''}`).join(' / '));
     r.ok(`jetway${tag}: every button is a thumb's size`, rects.length === 3 && rects.every((q) => q.height >= 44 && q.width >= 44), rects.map((q) => `${q.width | 0}x${q.height | 0}`).join(' '));
     const f = IA.interactState().focus;
     r.ok(`jetway${tag}: E is "Fly as pilot"`, !!f && f.id === 'jetway:pilot', f ? f.label : 'nothing in focus');

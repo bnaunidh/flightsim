@@ -32,6 +32,7 @@ export function TYPES(base) {
       id: 'sr71',
       name: 'SR-71 Blackbird',
       class: 'Fighter',
+      classLabel: 'Recon', // what the cards say (unarmed, a spy plane); class stays the flight model's
       category: 'military',
       military: true,
       unarmed: true,

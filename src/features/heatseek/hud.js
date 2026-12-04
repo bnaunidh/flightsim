@@ -12,7 +12,7 @@
  * lock tone.
  */
 
-import { extLayer } from '../../game/extensions.js';
+import { extLayer, sheetCovers } from '../../game/extensions.js';
 import { blinkLevel, screenOpacity, FLASH } from '../../render/flash-safety.js';
 
 const CSS = `
@@ -237,10 +237,23 @@ export function setButtons({ fire, flares }) {
  * above it (its CSS spot otherwise, so the phone layouts keep theirs).
  * Returns how many pixels it was lifted.
  */
+const LIFTED = new Map();
+let hearingSheets = false;
 export function liftClearOfTouch(btn, gap = 10) {
   if (!btn || typeof document === 'undefined' || typeof getComputedStyle !== 'function') return 0;
+  // A sheet opening or closing (ui/touch.js) places every one of them again at once, not at the next half-second.
+  LIFTED.set(btn, gap);
+  if (!hearingSheets && typeof window !== 'undefined') {
+    hearingSheets = true;
+    window.addEventListener('ifs-touch-sheet', () => {
+      for (const [b, g] of LIFTED) {
+        if (!b.isConnected) LIFTED.delete(b);
+        else liftClearOfTouch(b, g);
+      }
+    });
+  }
   if (btn.style.bottom) btn.style.bottom = '';
-  if (btn.hidden) return 0;
+  if (btn.hidden) return (sheetCovers(btn), 0);
   const layer = document.querySelector('.hud.is-touch .touch-layer');
   if (!layer) return 0;
   const shown = (el) => {
@@ -252,6 +265,8 @@ export function liftClearOfTouch(btn, gap = 10) {
   };
   const controls = [];
   for (const c of layer.children) {
+    // An open sheet is not a pad to climb over: what it covers steps out of sight below (sheetCovers).
+    if (c.classList.contains('touch-sheet')) continue;
     const b = shown(c);
     if (b) controls.push(b);
   }
@@ -262,7 +277,7 @@ export function liftClearOfTouch(btn, gap = 10) {
     if (b) controls.push(b);
   }
   let r = btn.getBoundingClientRect();
-  if (r.width < 4 || r.height < 4 || !controls.length) return 0;
+  if (r.width < 4 || r.height < 4 || !controls.length) return (sheetCovers(btn), 0);
   const base = parseFloat(getComputedStyle(btn).bottom) || 0;
   let lift = 0;
   for (let pass = 0; pass < 4; pass++) {
@@ -276,6 +291,7 @@ export function liftClearOfTouch(btn, gap = 10) {
   // Never off the top of the screen for it.
   lift = Math.min(lift, Math.max(0, r.top - 8));
   if (lift > 0) btn.style.bottom = `${Math.round(base + lift)}px`;
+  sheetCovers(btn);
   return lift;
 }
 

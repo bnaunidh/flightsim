@@ -34,8 +34,11 @@ import {
 } from './common.js';
 import { NpcFlyer } from '../../game/roles/npc-flyer.js';
 // The drones and missiles (features/events/afo-combat.js) arrive with the features, before any flight: core/late.js.
-import { lateModule } from '../../core/late.js';
+import { lateModule, provide } from '../../core/late.js';
+import * as self from './afo.js';
 const AFC = lateModule('afo-combat');
+// The missions (game/extra/afo.js) read afoInfo() through core/late.js: this file is not in the first load.
+provide('events-afo', self);
 
 const ID_NORMAL = 'afo-normal';
 const ID_ATTACK = 'afo-attack';

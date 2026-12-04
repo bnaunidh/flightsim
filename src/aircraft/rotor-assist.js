@@ -624,6 +624,10 @@ export const ROTOR_TUNE = {
  * z = R/2 (about the skids), 1 at 2 R and above. Pure, so settleOnGear()
  * can ask it for the parked machine.
  */
+// The helicopter assist and the sea (features/heli-easy.js).
+let EASY = null;
+export const setRotorEasy = (e) => (EASY = e);
+
 export function groundEffectFactor(hubHeight, R) {
   const z = Math.max(0.1, hubHeight);
   const t = clamp(1 - z / (2 * R), 0, 1);
@@ -1043,6 +1047,7 @@ export function rotorAssist(ac, SPEC, dt) {
   const auth = on && !auto ? hoverAuthority(ac.groundSpeed) : 0;
   const live = auth > 0.01;
   S.autoT = auto ? (S.autoT || 0) + dt : 0;
+  const easy = !!EASY && on && !auto && ac.heliEasy === true;
 
   /* ---------------------------------------------------------- height --- */
   /*
@@ -1059,6 +1064,7 @@ export function rotorAssist(ac, SPEC, dt) {
   const moving = S.lastCmd === null || Math.abs(cmd - S.lastCmd - selfMove) > T.cmdMoving * dt;
   S.lastCmd = cmd;
   const held = typeof ac.controls.leverHeld === 'boolean' ? ac.controls.leverHeld : moving;
+  const easyVs = easy ? EASY.climbRate(ac, SPEC, S, held, cmd, dt) : null;
 
   /*
    * Height hold. Let go of the lever and, a moment later, the machine stops
@@ -1177,6 +1183,8 @@ export function rotorAssist(ac, SPEC, dt) {
     const aCmd = clamp(vErr * T.hhVk + S.hhI, -T.hhAMax, T.hhAMax);
     S.leverWant = collectiveFor(ac, SPEC, aCmd);
     S.collective = clamp(S.leverWant - lever, -T.assistClamp, T.assistClamp);
+  } else if (easyVs !== null && ac.onGround) {
+    [S.collective] = EASY.climb(ac, SPEC, easyVs, null, 0, lever);
   } else if (on && held && !ac.onGround) {
     /*
      * Gentle arrival. The lever coming down at the bottom of its travel is a
@@ -1194,7 +1202,8 @@ export function rotorAssist(ac, SPEC, dt) {
     NEAR = nearBoxes(ac, S, dt);
     NEAR_Y = ac.pos.y;
     BOX_HIT = false;
-    const skidClear = Math.min(skidH, pointsClear(ac, SPEC.gearPoints, skidH));
+    let skidClear = Math.min(skidH, pointsClear(ac, SPEC.gearPoints, skidH));
+    if (easyVs !== null) skidClear = EASY.ahead(ac, S, skidClear);
     // A wing tip, the nose or the tail over something the skids are not
     // (a deck's or a roof's edge, a rock): it stops with them clear rather
     // than putting them into it, and the card says why.
@@ -1210,12 +1219,15 @@ export function rotorAssist(ac, SPEC, dt) {
       straddle ? skidClear - 1.2 : Infinity,
       BOX_HIT ? Math.min(skidClear, hardClear) - T.hardClear : Infinity
     ) - keep;
-    const sinkMax = room >= 0
-      ? Math.min(T.landSinkMax, Math.sqrt(T.landSinkMin * T.landSinkMin + 2 * T.landDecel * room))
+    const sea = keep === 0 && !edge && !!EASY && EASY.sea(ac);
+    const sinkMax = room >= 0 || sea
+      ? Math.min(T.landSinkMax, Math.sqrt(T.landSinkMin * T.landSinkMin + 2 * T.landDecel * Math.max(0, room)))
       : -Math.min(2, -room * 0.8);
     gated = keep > 0 && room < 1.5;
     const vErr = -sinkMax - ac.vs;
-    if (vErr > -0.5) {
+    if (easyVs !== null) {
+      [S.collective, arriving] = EASY.climb(ac, SPEC, easyVs, sinkMax, room, lever);
+    } else if (vErr > -0.5) {
       // The profile's own deceleration, fed forward, plus the error.
       const want = collectiveFor(ac, SPEC, clamp(T.landDecel + vErr * T.hhVk, 0, T.hhAMax));
       if (want > lever) {
@@ -1384,13 +1396,16 @@ export function rotorAssist(ac, SPEC, dt) {
     } else {
       S.leanSaturated = false;
     }
+    if (easy) {
+      [tgtPitch, tgtBank] = EASY.lean(ac, S, dt, fx, fz, auth, stickCentred, wantVx, wantVz, driftFwd, driftRight, nearG, liftLimP, liftLimR);
+    }
     // Autorotation: the glide's nose, wings level (see `auto` above).
     if (auto) {
       tgtPitch = autoPitch;
       tgtBank = 0;
     }
     // See pedalBank: the pedal at speed banks her into the turn.
-    const wCruise = 1 - auth;
+    const wCruise = easy ? Math.max(1 - auth, S.easyTurn) : 1 - auth;
     if (wCruise > 0.001 && !ac.onGround) tgtBank += clamp(ac.controls.yaw, -1, 1) * T.pedalBank * wCruise;
 
     /*
@@ -1404,7 +1419,7 @@ export function rotorAssist(ac, SPEC, dt) {
      * worked out once, beside the lever, because the ground stop in the
      * envelope asks the same question.
      */
-    const wRoll = parked ? 0 : handsOff(ac.controls.roll);
+    const wRoll = parked ? 0 : easy ? 1 : handsOff(ac.controls.roll);
     if (wRoll > 0.001) {
       const kp = gainP(T.wnRoll, aRoll);
       const kd = gainD(T.wnRoll, T.dampRoll, aRoll);
@@ -1412,12 +1427,16 @@ export function rotorAssist(ac, SPEC, dt) {
       S.cyclicRoll = clamp((tgtBank - bank) * kp - bankRate * kd, -1, 1) * wRoll;
     }
 
-    const wPitch = parked ? 0 : handsOff(ac.controls.pitch);
+    const wPitch = parked ? 0 : easy ? 1 : handsOff(ac.controls.pitch);
     if (wPitch > 0.001) {
       const kp = gainP(T.wnPitch, aPitch);
       const kd = gainD(T.wnPitch, T.dampPitch, aPitch);
       const pitchRate = ac.omega.x;
       S.cyclicPitch = clamp((tgtPitch - pitch) * kp - pitchRate * kd, -1, 1) * wPitch;
+    }
+    if (easy) {
+      S.cyclicPitch -= clamp(ac.controls.pitch, -1, 1);
+      S.cyclicRoll -= clamp(ac.controls.roll, -1, 1);
     }
 
     /* -------------------------------------------------------- heading --- */
@@ -1442,7 +1461,7 @@ export function rotorAssist(ac, SPEC, dt) {
      * the moment the pedal starts back. With the pedal centred and the turn
      * stopped, the heading hold takes the heading.
      */
-    const wYaw = live ? auth : 0;
+    const wYaw = live ? auth * (easy ? 1 - S.easyTurn : 1) : 0;
     const yawRateRight = -ac.omega.y;
     const kb = Math.max(0, (T.yawBrake - T.dampYaw) / aYaw);
     if (wYaw > 0.001) {
@@ -1473,7 +1492,7 @@ export function rotorAssist(ac, SPEC, dt) {
      * pilot fixes with the pedals and an aeroplane's own fin does by itself.
      * Fades in with the cruise; the pilot's pedal still adds to it.
      */
-    const wTurn = 1 - auth;
+    const wTurn = wCruise;
     if (wTurn > 0.001 && !ac.onGround) {
       const bankNow = ac.bankAngleRad();
       const turnRate = (G * Math.tan(clamp(bankNow, -1.2, 1.2))) / Math.max(10, ac.airspeed);
@@ -1495,8 +1514,8 @@ export function rotorAssist(ac, SPEC, dt) {
   if (SPEC.rotor && !ac.crashed) {
     const pitchNow = Math.asin(clamp(f.y, -1, 1));
     const bankNow = ac.bankAngleRad();
-    const sp = clamp(ac.controls.pitch, -1, 1);
-    const sr = clamp(ac.controls.roll, -1, 1);
+    const sp = easy ? 0 : clamp(ac.controls.pitch, -1, 1);
+    const sr = easy ? 0 : clamp(ac.controls.roll, -1, 1);
     // Pitch rate is +omega.x (nose up); bank rate is -omega.z (right wing
     // down). `sg` is which way out the attitude is, `rateOut` how fast it is
     // going further that way.
@@ -1521,7 +1540,7 @@ export function rotorAssist(ac, SPEC, dt) {
       if (outP > T.envPitchLo) {
         const band = smoothstep(T.envPitchLo, T.envPitchHi, outP);
         if (rateOutP > 0) S.cyclicPitch -= sgP * clamp(rateOutP * T.envArrest, 0, 1) * band;
-        if (Math.abs(sp) < T.stickDead) {
+        if (Math.abs(sp) < T.stickDead && !easy) {
           S.cyclicPitch -= sgP * clamp((outP - T.envPitchLo) * T.envReturn, 0, 0.6);
           // And the aeroplane's trim is not allowed to hold it out there: see
           // envTrimBleed. Trim adds to the elevator, + is nose up.
@@ -1598,6 +1617,7 @@ export function rotorAssist(ac, SPEC, dt) {
   R.drift = Math.hypot(driftFwd, driftRight);
   R.hoverAuth = auth;
   R.assistOn = ac.hoverAssist !== false;
+  R.easy = easy;
   R.assistActive = on && (S.heldY !== null || live || arriving || auto);
   // The air at the rotor and the rotor itself, for the card and the tests.
   const AIR = ac._rotorAir;

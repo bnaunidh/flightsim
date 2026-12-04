@@ -406,6 +406,11 @@ export function fire(sim = S.sim, via = 'key') {
     return { ok: false, why: 'unarmed' };
   }
   const ac = sim.aircraft;
+  // A hero cockpit's MASTER ARM (features/cockpit-hero fighter.js), when it has been put to SAFE.
+  if (ac.heroSwitches && ac.heroSwitches.arm === false) {
+    say('MASTER ARM is SAFE: flip it to ARM on the panel', 'info', 3);
+    return { ok: false, why: 'safe' };
+  }
   if (ac.onGround) {
     say('Take off first — the seeker needs the sky.', 'info', 2.5);
     return { ok: false, why: 'on the ground' };

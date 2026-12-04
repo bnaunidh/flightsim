@@ -111,6 +111,8 @@ const CSS = /* css */ `
 .sz-tbc { text-align: center; padding: 26px 10px; }
 .sz-tbc h2 { font-size: clamp(30px, 6vw, 52px); letter-spacing: 0.18em; text-transform: uppercase; margin: 10px 0 6px; font-weight: 850; }
 .sz-tbc p { color: var(--text-dim); font-size: 15px; }
+/* The note ends with no bottom margin (.sz-note): the button sat on its line. The debrief card's own gap. */
+.sz-tbc .pause-actions { margin-top: var(--sp-4, 16px); }
 
 /* ---- The hub, "Cinematic" (mockup A). The front page's tokens; scoped to the hub screen. ---- */
 .sz-screen[data-screen="story"] { --szh-hit: 40px; }
@@ -135,7 +137,7 @@ html.is-touch-device .sz-screen[data-screen="story"] { --szh-hit: 44px; }
 .szh-now .szh-cap { color: var(--attn); text-shadow: 0 1px 8px rgba(0,0,0,.85); }
 .szh-now .szh-chip.is-attn { background: rgba(7,12,21,.6); }
 .szh-title { font: 700 64px/1 var(--font); letter-spacing: -.01em; margin: 10px 0 12px; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
-.szh-meta { display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: var(--t-body); color: var(--ink-2); }
+.szh-meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 18px; font-size: var(--t-body); color: var(--ink-2); }
 .szh-meta b { color: var(--ink-1); font-weight: 600; }
 .szh-meta .szh-num { font-size: 18px; color: var(--ink-1); }
 .szh-blurb { max-width: 470px; margin: 14px 0 22px; font-size: var(--t-body); line-height: 1.45; color: var(--ink-2); }
@@ -232,6 +234,14 @@ html.is-touch-device .sz-screen[data-screen="story"] { --szh-hit: 44px; }
   .szh-nums.is-first { padding-left: 0; }
   .szh-nums em { width: auto; margin: 0 2px 0 8px; }
   .szh-img { height: 78px; }
+}
+/* A phone upright: the hub ran ~30 px past the screen's right edge — the four medal counts in one row, and the
+   strip's four columns with the finale's 10 11 12 squeezed into two of them ("12" cut off). Two by two. */
+@media (max-width: 560px) {
+  .szh-hero { grid-template-columns: minmax(0, 1fr); }
+  .szh-run { grid-template-columns: minmax(0, 1fr); }
+  .szh-stats { grid-template-columns: 1fr 1fr; }
+  .szh-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 /* The story screens' head: Back left, the title truly centred (an empty spacer used to push it right), and the
    result cards centred under it; the fail and debrief cards carry their own title, so the head's is not repeated. */
@@ -549,7 +559,7 @@ export function installStoryUi(sim) {
     const run = `
       <aside class="szh-run">
         <div><div class="szh-cap">Your story</div><div class="szh-big"><span class="szh-num">${doneN}</span><span>of ${shipped.length} chapters done</span></div></div>
-        <div><div class="szh-track">${track}</div><div class="szh-key"><span>1</span><span>out now · ${lastShipped}</span><span>${CHAPTERS.length}</span></div></div>
+        <div><div class="szh-track">${track}</div><div class="szh-key"><span>1</span><span>out now · ${lastShipped}</span><span>${CHAPTERS[CHAPTERS.length - 1].epilogue ? '✦' : CHAPTERS.length}</span></div></div>
         <div class="szh-stats">
           <span>${medalHtml('gold')}<span class="szh-num">${medals.gold}</span> gold</span>
           <span>${medalHtml('silver')}<span class="szh-num">${medals.silver}</span> silver</span>
@@ -573,12 +583,19 @@ export function installStoryUi(sim) {
       </button>`;
     }).join('');
     const soon = CHAPTERS.filter((c) => !chapterOffered(c));
+    // "07 – 12" (+ the epilogue's ✦), not "07 – 13": the epilogue is not a thirteenth chapter ("Chapter 1 of 12" above).
+    const soonRange = (list) => {
+      const ch = list.filter((c) => !c.epilogue);
+      const two = (c) => String(c.n).padStart(2, '0');
+      if (!ch.length) return '✦';
+      return `${two(ch[0])}${ch.length > 1 ? ` – ${two(ch[ch.length - 1])}` : ''}${ch.length < list.length ? ' · ✦' : ''}`;
+    };
     const nums = (list) => list.map((c) => `<span>${c.epilogue ? '✦' : String(c.n).padStart(2, '0')}</span>`).join('');
     const early = soon.filter((c) => !c.epilogue && c.n < 10);
     const finale = soon.filter((c) => !c.epilogue && c.n >= 10);
     const epi = soon.filter((c) => c.epilogue);
     const soonTile = soon.length ? `<div class="szh-tile is-soon">
-        <span class="szh-body"><span class="szh-n">${String(soon[0].n).padStart(2, '0')} – ${String(soon[soon.length - 1].n).padStart(2, '0')}</span><span class="szh-h">Coming soon</span></span>
+        <span class="szh-body"><span class="szh-n">${soonRange(soon)}</span><span class="szh-h">Coming soon</span></span>
         ${early.length ? `<span class="szh-nums is-first">${nums(early)}</span>` : ''}${finale.length ? `<span class="szh-nums is-fin"><em>The finale</em>${nums(finale)}</span>` : ''}${epi.length ? `<span class="szh-nums"><em>Epilogue</em>${nums(epi)}</span>` : ''}
       </div>` : '';
     const castSeen = Object.values(CAST).filter((c) => c.firstSeen <= Math.max(1, data.chapter ? reached : 0) || Object.keys(data.chapters).length >= c.firstSeen).length;

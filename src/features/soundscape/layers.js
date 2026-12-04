@@ -35,6 +35,14 @@ import { FAMILIES, partials } from '../../audio/profile.js';
 import { atDistance, doppler } from '../flight-sound.js';
 import { clamp, lerp, aspectGains, groundEcho, reverbSend, clickGain, CLICK_T, rainRate, hailLevel, touchdownExtra, spool } from './maths.js';
 
+/** The cockpit's bed by class: 400 Hz hum, gyro whine, fan / air level and the fan band's centre. */
+export const PIT_BED = {
+  airliner: { hum: 0.011, gyro: 0, fan: 0.022, fanHz: 1150 },
+  fighter: { hum: 0.005, gyro: 0, fan: 0.03, fanHz: 2300 },
+  heli: { hum: 0.006, gyro: 0.0045, fan: 0.013, fanHz: 1300 },
+  light: { hum: 0, gyro: 0.0045, fan: 0.009, fanHz: 1150 },
+};
+
 const JETS = new Set(['regional', 'narrow', 'wide', 'fighter', 'turbojet', 'highbypass']);
 
 /** The click shaper's curve: only the top (1 - CLICK_T) of the input gets through, rescaled to full. */
@@ -687,7 +695,8 @@ export class Soundscape {
     const rain = s.snow ? 0 : cond.rain || 0;
     const rate = rainRate(rain, ias, inside);
     this.shaft = clamp(0.5 + 0.5 * Math.sin(this.t * 0.11) * Math.sin(this.t * 0.047 + 1.3), 0, 1);
-    const hail = hailLevel(cond, this.shaft, s.cloud || 0, !!s.snow);
+    // A hail emergency (features/weather/emergencies.js) sets weather.hailForced: its stones are heard whatever the shaft.
+    const hail = Math.max(hailLevel(cond, this.shaft, s.cloud || 0, !!s.snow), s.snow ? 0 : (s.weather && s.weather.hailForced) || 0);
     this.hail = hail;
     this._live('wet', W.out, this.envOut, rate > 0 || hail > 0, dt);
     if (this.on.wet) {
@@ -708,12 +717,25 @@ export class Soundscape {
     const powered = !!(ac && (ac.engineOn || running || ac.starting));
     this.gyro = spool(this.gyro, powered ? 1 : 0, 0.18, 0.05, dt);
     const airliner = kind === 'jet' || kind === 'turbo';
+    /*
+     * Each class of cockpit has its own bed (the sound team, v83.x):
+     *   airliner  400 Hz avionics power and the equipment-cooling fans
+     *   fighter   the environmental-control system's air hissing into a small
+     *             canopy (brighter and louder than an airliner's fans), a
+     *             fainter 400 Hz under it
+     *   heli      a glass cockpit's fans and a little 400 Hz, and the gyros
+     *   light     the vacuum gyros spinning up and a small fan
+     */
+    const pit = fam === 'fighter' ? 'fighter' : fam === 'rotor' ? 'heli' : airliner ? 'airliner' : 'light';
+    this.pit = pit;
     this._plug('cab', K.out, this.cabOut, inside && (powered || this.gyro > 0.02));
     if (this.on.cab) {
-      set(K.humGain.gain, airliner && powered ? 0.011 : 0, 0.2);
+      const BED = PIT_BED[pit];
+      set(K.humGain.gain, powered ? BED.hum : 0, 0.2);
       set(K.gyro.frequency, 30 + 1870 * this.gyro, 0.3);
-      set(K.gyroGain.gain, !airliner ? 0.0045 * this.gyro : 0, 0.3);
-      set(K.fanGain.gain, powered ? (airliner ? 0.022 : 0.009) : 0, 0.3);
+      set(K.gyroGain.gain, BED.gyro * this.gyro, 0.3);
+      set(K.fanGain.gain, powered ? BED.fan : 0, 0.3);
+      set(K.fanBand.frequency, BED.fanHz, 0.3);
     }
 
     /* ---- the others ---- */
@@ -973,6 +995,7 @@ export class Soundscape {
       hum: g(this.cab.humGain),
       gyro: g(this.cab.gyroGain),
       fan: g(this.cab.fanGain),
+      pit: this.pit || null,
       voices: (this.voices || []).map((v) => g(v.out)),
       road: this.road ? g(this.road.roar) : 0,
       ng: +this.ng.toFixed(4),

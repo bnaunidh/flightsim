@@ -9,9 +9,10 @@
  *                your own eyes, with what is out there on the prompt
  *   A COFFEE     at the coffee bar's counter (a burger or a slice at the
  *                others): bought, and carried in your hand for a while
- *   DEPARTURES   at any board: the flights on the stands, and Fly as pilot or
- *                Fly as co-pilot on any of them (Passenger: coming soon), by
- *                the jet bridge door's own way in (jetway/board.js)
+ *   DEPARTURES   at any board: the flights on the stands, and Fly as pilot,
+ *                Fly as co-pilot or Fly as passenger (the boarding pass, then
+ *                a seat: features/passenger) on any of them, by the jet bridge
+ *                door's own way in (jetway/board.js)
  *   THE DOORS    an "Enter the terminal" prompt at each real door, kerb and
  *                apron, and "Go outside" just inside it: these are doors
  *
@@ -379,8 +380,9 @@ export class Activities {
     const sim = this.sim;
     let BD;
     let CP;
+    let PX;
     try {
-      [BD, CP] = await Promise.all([import('../jetway/board.js'), import('../copilot/hook.js')]);
+      [BD, CP, PX] = await Promise.all([import('../jetway/board.js'), import('../copilot/hook.js'), import('../passenger/hook.js')]);
     } catch (e) {
       console.warn('[walk-in] the departures menu did not load', e);
       return '';
@@ -401,24 +403,26 @@ export class Activities {
       const t = tg && tg.info ? getAircraft(tg.info.typeId) : null;
       const no = !tg ? 'not at the gate' : sim.mode !== 'free' ? 'Free Flight only' : CP.seatWhy(sim, t);
       const why = !tg ? 'not at the gate' : sim.mode !== 'free' ? 'Free Flight only' : '';
+      const pno = why || PX.paxWhy(sim, t);
       const name = t ? t.name : 'aircraft';
       html += `<div class="row tm-row"><div class="tm-what"><b>${r.time} ${r.flight}</b><small>to ${r.to} · gate ${r.gate} · ${name} · ${r.status}</small></div>`
         + `<button type="button" data-i="${i}" data-seat="pilot"${why ? ' disabled' : ''}>Fly as pilot${!why && !sim.touch ? `<kbd>${i + 1}</kbd>` : ''}${why ? `<small>${why}</small>` : ''}</button>`
-        + `<button type="button" data-i="${i}" data-seat="copilot"${no ? ' disabled' : ''}>Fly as co-pilot<small>${no || 'the captain flies, you help'}</small></button></div>`;
+        + `<button type="button" data-i="${i}" data-seat="copilot"${no ? ' disabled' : ''}>Fly as co-pilot<small>${no || 'the captain flies, you help'}</small></button>`
+        + `<button type="button" data-i="${i}" data-seat="passenger"${pno ? ' disabled' : ''}>Fly as passenger<small>${pno || 'boarding pass, seat'}</small></button></div>`;
     });
-    html += '<div class="row"><button type="button" data-seat="passenger" disabled>Passenger<small>coming soon</small></button>'
-      + `<button type="button" data-close="1">Close${k ? `<kbd>${k}</kbd>` : ''}</button></div>`;
+    html += `<div class="row"><button type="button" data-close="1">Close${k ? `<kbd>${k}</kbd>` : ''}</button></div>`;
     el.innerHTML = html;
     if (!document.getElementById('tm-dep-css')) {
       const st = document.createElement('style');
       st.id = 'tm-dep-css';
       // Layout only, inside the door menu's own card (jetway/board.js .jw-menu): rows of a flight and its two seats.
-      st.textContent = '.jw-menu.tm-dep { bottom: 140px; max-height: calc(100% - 190px); overflow-y: auto; max-width: min(600px, 94vw); }'
+      st.textContent = '.jw-menu.tm-dep { bottom: 140px; max-height: calc(100% - 190px); overflow-y: auto; max-width: min(720px, 94vw); }'
         + '.tm-dep .tm-row { align-items: center; margin-bottom: 8px; flex-wrap: nowrap; }'
-        + '.tm-dep .tm-row button { min-width: 116px; }'
+        + '.tm-dep .tm-row button { min-width: 104px; }'
         + '.tm-dep .tm-what { flex: 1; min-width: 0; text-align: left; }'
         + '@media (max-width: 560px) { .tm-dep .tm-row { flex-wrap: wrap; } }'
         + '.tm-dep .tm-what small { display: block; font-weight: 600; font-size: 11px; opacity: 0.8; }'
+        + '@media (max-width: 760px) { .tm-dep .tm-row { flex-wrap: wrap; } .tm-dep .tm-what { flex-basis: 100%; } }'
         + '.tm-dep .tm-none { margin: 4px 0 10px; font-weight: 600; opacity: 0.85; }';
       document.head.appendChild(st);
     }
@@ -476,7 +480,7 @@ export class Activities {
     const st = r.stand;
     const A = { who: 'parked', b: (sim.apron && (sim.apron.bridges || []).find((q) => q.st === st)) || { st } };
     this.closeMenu();
-    const say = BD.board(sim, A, seat === 'copilot' ? 'copilot' : 'pilot');
+    const say = BD.board(sim, A, seat === 'copilot' || seat === 'passenger' ? seat : 'pilot', { flight: r.flight, to: r.to });
     if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'info', 2.8);
   }
 

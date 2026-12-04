@@ -51,7 +51,7 @@ const KT = 1.94384;
  * one (warnings-rules.js level 'warning'). The map sits over the warnings panel, so a red one left
  * out (ENGINE FAIL, GEAR NOT DOWN were) lit up unseen behind it.
  */
-export const URGENT = Object.freeze(['pullup', 'windshear', 'terrain', 'tcasRA', 'stall', 'gear', 'engineFire', 'engineFail', 'overspeed']);
+export const URGENT = Object.freeze(['pullup', 'windshear', 'terrain', 'tcasRA', 'stall', 'gear', 'engineFire', 'engineFail', 'overspeed', 'rotorLow']);
 const WARN_WORDS = { pullup: 'PULL UP', windshear: 'WINDSHEAR', terrain: 'TERRAIN', tcasRA: 'TRAFFIC — CLIMB', stall: 'STALL', gear: 'GEAR NOT DOWN', engineFire: 'ENGINE FIRE', engineFail: 'ENGINE FAIL', overspeed: 'OVERSPEED' };
 
 const S = {

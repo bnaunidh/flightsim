@@ -142,6 +142,23 @@ export function extLayer() {
   return layerEl;
 }
 
+/** Is this action button covered by an open touch sheet (then it hides until the sheet closes)? */
+export function sheetCovers(btn) {
+  if (!btn || typeof document === 'undefined') return false;
+  let over = false;
+  if (!btn.hidden && document.documentElement.classList.contains('has-touch-sheet')) {
+    const sheet = document.querySelector('.touch-layer > .touch-sheet:not([hidden])');
+    if (sheet) {
+      const a = btn.getBoundingClientRect();
+      const b = sheet.getBoundingClientRect();
+      over = a.width > 2 && b.width > 2 && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+    }
+  }
+  const want = over ? 'hidden' : '';
+  if (btn.style.visibility !== want) btn.style.visibility = want;
+  return over;
+}
+
 /*
  * Installed ids. extInstall used to be called once, after boot, with every
  * feature already imported. The features are now imported AFTER the menu is

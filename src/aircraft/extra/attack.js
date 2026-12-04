@@ -37,6 +37,7 @@ export function TYPES(base) {
       id: 'a10',
       name: 'A-10 Thunderbolt II',
       class: 'Fighter',
+      classLabel: 'Attack', // what the cards say (a ground-attack jet); class stays the flight model's
       category: 'military',
       military: true,
       carrier: false,

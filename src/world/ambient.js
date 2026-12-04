@@ -348,7 +348,8 @@ export const AMBIENT_IDS = Object.freeze(Object.keys(AMBIENT));
  * frame pays for whatever the network's length.
  */
 const WORLD_PREVIEW_AMBIENT = Object.freeze({
-  ground: [car(80, 'streets+roads'), vans(10, 'streets+roads'), { kind: 'truck', n: 10, on: 'roads' }, { kind: 'bus', n: 4, on: 'streets+roads' }],
+  // (Lorries and coaches on the roads: since 2026-11-30 most of those are the highways' 170 km of carriageway.)
+  ground: [car(80, 'streets+roads'), vans(10, 'streets+roads'), { kind: 'truck', n: 14, on: 'roads' }, { kind: 'bus', n: 4, on: 'streets+roads' }, { kind: 'bus', n: 2, on: 'roads' }],
   water: [],
   air: [],
   airport: null,
