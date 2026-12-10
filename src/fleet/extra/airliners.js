@@ -168,15 +168,26 @@ function tyreGeometry(r, width) {
   const hub = r * 0.5;
   const w = width / 2;
   // Six points, five strips, 160 triangles a wheel: a 747 carries eighteen.
+  // The rim is there twice, metal then rubber, with nothing drawn between the two: with one ring, the
+  // hub's grey ran out across the whole sidewall to the shoulder (colours blend between rings), and a
+  // wheel seen side-on was a pale disc in a thin black band -- the owner, under the C-5: "weird wheels",
+  // most of the tyres white.
   const pts = [
     new THREE.Vector2(hub * 0.5, -w * 0.52), // hub face, dished in
-    new THREE.Vector2(hub, -w * 0.66), // hub rim, where the sidewall starts
+    new THREE.Vector2(hub, -w * 0.66), // hub rim
+    new THREE.Vector2(hub, -w * 0.66), // ...and the tyre's bead on it: the sidewall starts here, black
     new THREE.Vector2(r, -w), // shoulder
     new THREE.Vector2(r, w),
+    new THREE.Vector2(hub, w * 0.66),
     new THREE.Vector2(hub, w * 0.66),
     new THREE.Vector2(hub * 0.5, w * 0.52),
   ];
   const g = new THREE.LatheGeometry(pts, 16);
+  // (LatheGeometry indexes segment-major, six corners a strip: the strips between the doubled rims go.)
+  g.setIndex(Array.from(g.index.array).filter((_, k) => {
+    const strip = ((k / 6) | 0) % (pts.length - 1);
+    return strip !== 1 && strip !== pts.length - 3;
+  }));
   g.rotateZ(Math.PI / 2);
   // Colour by profile point: the two innermost rings each side are the hub.
   // (LatheGeometry lays its vertices segment-major: point j of segment i is

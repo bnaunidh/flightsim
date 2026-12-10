@@ -23,7 +23,7 @@
  * state — the node checks call it directly.
  */
 
-import { isOnRunway, isOnRunway2 } from '../../world/terrain.js';
+import { onRunway as isOnRunway, onRunway2 as isOnRunway2 } from './field.js';
 
 /** On runway k (1: the main one, 09/27; 2: the crosswind one), within margin m. */
 export function onRunwayK(k, x, z, m = 0) {

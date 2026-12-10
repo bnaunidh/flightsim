@@ -555,6 +555,8 @@ export async function start(sim, opts = {}) {
   S.held = Object.create(null);
   S.endWhy = '';
   S.frames = { n: 0, cabin: 0 };
+  // In the seat, not on the apron beside it (on foot is "got out": update()).
+  if (onFoot.active && typeof onFoot.end === 'function') onFoot.end(sim);
   S.cap = new Captain(sim, C, S.trip);
   S.ctrl = makeCtrl();
   S.prevOverride = sim.override && sim.override !== S.ctrl ? sim.override : null;
@@ -609,6 +611,7 @@ export function end(sim, why = 'left') {
   S.fovWas = null;
   if (sim.rig) sim.rig.initialised = false;
   sim.paxTrip = { active: false, state };
+  if (why === 'got out' && S.pass) tell(sim, `You have left ${S.pass.flight} — the aeroplane stays where it is`, 'info', 4);
   return true;
 }
 
@@ -648,6 +651,7 @@ export async function offer(sim, ctx = {}) {
 }
 
 function showOffer(sim, pass, back) {
+  S.passMode = 'offer';
   UI.showPass(passHost(), { pass, mode: 'offer', back: !!back, keys: !touch(), history: S.history }, (a) => {
     if (a === 'board') board(sim);
     else if (a === 'back' && back) back();
@@ -926,31 +930,58 @@ function deboard(sim) {
   } catch (e) {
     why = String(e);
   }
+  S.arr = null;
   if (why) {
     S.deboard = `stayed: ${why}`;
     return;
   }
   S.deboard = 'apron';
   S.deboardBridge = false;
+  // Where you are once nothing more will move you (arrivalTick): not known while the bridge is being looked for.
+  const A = { looking: true, anchor: null, view: '' };
+  S.arr = A;
+  const settle = (at) => {
+    const q = at || onFoot.walker;
+    A.anchor = { x: q.x, z: q.z };
+    A.view = onFoot.view;
+    A.looking = false;
+  };
   // The walk-in's own "Leave by the jet bridge" (jetway/walk.js), once the terminal and the bridge are ready.
   let tries = 0;
+  let spot = null;
+  let stood = false;
   const look = async () => {
     tries++;
-    if (!onFoot.active || tries > 125) return;
+    if (!onFoot.active || S.active || tries > 125) return settle();
     try {
-      // The bridge on your door (apron.js docks it to the player's aeroplane on a stand): stand under its cab.
-      const br = ((sim.apron && sim.apron.bridges) || []).find((q) => q && q.visitor === 'player' && q.dock);
+      const w = onFoot.walker;
+      // Walked off across the apron: the apron it is (and nobody is put back at the bridge).
+      if (spot && Math.hypot(spot.x - w.x, spot.z - w.z) > 10) return settle(spot);
+      // The bridge on your door (apron.js docks it to the player's aeroplane on a stand): stand under its cab, once.
+      const br = stood ? null : ((sim.apron && sim.apron.bridges) || []).find((q) => q && q.visitor === 'player' && q.dock);
       if (br) {
+        stood = true;
         S.deboardBridge = true;
-        const w = onFoot.walker;
         if (Math.hypot(br.dock.x - w.x, br.dock.z - w.z) > 7) onFoot.place(br.dock.x, br.dock.z, w.heading);
+        spot = null;
       }
+      if (!spot) spot = { x: w.x, z: w.z };
       const IA = await import('../interact.js');
       const list = IA.gather(sim, onFoot.walker) || [];
       const c = list.find((q) => q && q.id === 'jetway:up');
       if (c && typeof c.run === 'function') {
+        const x0 = w.x;
+        const z0 = w.z;
         c.run(sim);
         S.deboard = 'bridge';
+        // Up into the bridge's cab on a frame soon (jetway/walk.js): settled once you are put there.
+        let n = 0;
+        const put = () => {
+          n++;
+          if (!onFoot.active || n > 50 || Math.hypot(onFoot.walker.x - x0, onFoot.walker.z - z0) > 2) return settle();
+          return setTimeout(put, 100);
+        };
+        setTimeout(put, 100);
         return;
       }
     } catch (e) {
@@ -961,11 +992,35 @@ function deboard(sim) {
   setTimeout(look, 300);
 }
 
+/** Metres walked from where getting off left you before the arrival pass folds to its chip. */
+export const ARRIVE_AWAY = 10;
+
+/**
+ * The arrival pass is in the middle of the picture: read at the gate, in the way on the walk (the owner: "passenger
+ * ui still there when i get out"). Once getting off has finished with you — never while the jet bridge is still
+ * being looked for or is taking you up — walking off, another view, or getting back in folds it to a chip
+ * (UI.collapsePass); a tap on the chip brings it back, and it folds again after another walk. CLOSE is CLOSE.
+ */
+function arrivalTick() {
+  const A = S.arr;
+  if (!A || A.looking || !A.anchor || S.passMode !== 'next' || !UI.passShown()) return false;
+  const w = onFoot.walker;
+  const gone = !onFoot.active || onFoot.view !== A.view || Math.hypot(w.x - A.anchor.x, w.z - A.anchor.z) > ARRIVE_AWAY;
+  if (!gone) return false;
+  const p = S.last;
+  UI.collapsePass([p ? `ARRIVED ${p.to.code}` : 'ARRIVED', touch() ? 'tap for your next flights' : 'click for your next flights'], () => {
+    A.anchor = { x: onFoot.walker.x, z: onFoot.walker.z };
+    A.view = onFoot.view;
+  });
+  return true;
+}
+
 async function showNext(sim, pass) {
   const list = await places();
   const type = getAircraft(pass.type.id);
   const opts = P.nextOptions(pass, list, { need: needFor(type, worldMapOn()), seed: P.hashOf(pass.code + pass.to.id), min: legMin() });
   S.options = opts;
+  S.passMode = 'next';
   const note = /^stayed/.test(S.deboard || '') ? `Still aboard: ${S.deboard.slice(8)}` : S.deboard === 'bridge' ? 'Off by the jet bridge' : '';
   UI.showPass(passHost(), { pass, mode: 'next', options: opts, keys: !touch(), history: S.history, note }, (a) => {
     if (a.startsWith('opt:')) pickOption(sim, Number(a.slice(4)));
@@ -1030,12 +1085,17 @@ function press(sim, act, down) {
   if (act === 'view') toggleView(sim);
   else if (act === 'stand') toggleStand(sim);
   else if (act === 'skip') doSkip(sim);
+  // The same way out as the key: onfoot.js getOut ends this flight, then you step down.
+  else if (act === 'out') onFoot.pressO(sim);
   return true;
 }
 
 function toggleView(sim) {
   S.view = S.view === 'outside' ? 'seat' : 'outside';
-  if (S.view === 'outside' && S.cabin) clipModel(sim, S.cabin, false);
+  if (S.view === 'outside' && S.cabin) {
+    clipModel(sim, S.cabin, false);
+    S.cabin.root.visible = false;
+  }
   if (S.view === 'outside' && sim.rig) {
     sim.rig.initialised = false;
     if (sim.rig.setMode && sim.rig.mode === 'cockpit') sim.rig.setMode('chase');
@@ -1246,6 +1306,7 @@ function cabinCamera(sim, dt, cam) {
   c.root.position.copy(pos);
   c.root.quaternion.copy(q);
   c.root.visible = true;
+  S.camOn = true;
   if (S.standing) c.aisleEye(S.aisleZ, _eye);
   else c.seatEye(_eye);
   _eye.applyQuaternion(q).add(pos);
@@ -1319,6 +1380,8 @@ function cardTick(sim, dt) {
     stand: S.standing ? ['SIT DOWN', t ? 'back to your seat' : `${kn('paxStand')} · back to your seat`] : ['STAND UP', t ? 'walk the aisle' : `${kn('paxStand')} · walk the aisle`],
     standing: S.standing,
     skip,
+    // The way off, when the walker's own rule would let you step down (stopped, or under 15 knots): O, as a button.
+    out: !S.hopping && !onFoot.cannotGetOut(sim) ? ['GET OUT', t ? 'leave the flight here' : `${kn('getOut')} · leave the flight here`] : null,
     keys: { left: t ? 'hold' : kn('paxLookLeft'), right: t ? 'hold' : kn('paxLookRight'), fwd: t ? 'hold' : kn('paxForward'), back: t ? 'hold' : kn('paxBack') },
     note: S.view === 'outside' ? 'Outside view' : t ? 'Drag on the picture to look round' : 'Drag the mouse to look round',
   });
@@ -1345,7 +1408,10 @@ function phaseTick(sim) {
 }
 
 function update(sim, dt) {
-  if (!S.active) return;
+  if (!S.active) {
+    arrivalTick();
+    return;
+  }
   if (S.hopping) return;
   const ac = sim.aircraft;
   if (!ac || sim.mode !== 'free') {
@@ -1356,7 +1422,17 @@ function update(sim, dt) {
     end(sim, 'crash');
     return;
   }
+  // On the apron, however you got there (O is answered by onfoot.js getOut, which ends the flight itself): not riding.
+  if (onFoot.active) {
+    end(sim, 'got out');
+    return;
+  }
   if (!(dt > 0)) return;
+  // The cabin is only in the world while you look from inside it (cabinCamera, after this, puts it in the
+  // aeroplane and shows it): from the outside view, or with the camera somebody else's, it was left hanging
+  // where the aeroplane had been — a white box of windows over the apron, people walking down its aisle.
+  if (S.cabin && !S.camOn) S.cabin.root.visible = false;
+  S.camOn = false;
   dt = Math.min(dt, 0.1);
   S.t += dt;
   S.since += dt;
@@ -1565,6 +1641,8 @@ export function state() {
     history: S.history.slice(),
     log: S.cap ? S.cap.log.slice(-20) : [],
     passShown: UI.passShown(),
+    passChip: UI.passCollapsed(),
+    arriving: !!(S.arr && S.arr.looking),
     card: UI.cardEl(),
   };
 }

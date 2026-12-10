@@ -40,7 +40,7 @@ const HEDGE = [0x38662a, 0x47782f, 0x2f5a26];
 const BAY = 6;
 
 /** A planter: a stone box with a clipped box hedge in it, the top a shade lighter. */
-function planter(R, u, b, y, hw = 0.5, tall = 1.3) {
+export function planter(R, u, b, y, hw = 0.5, tall = 1.3) {
   R.box(u - hw, u + hw, b - 0.42, b + 0.42, y, y + 0.55, STONE, 0.9);
   R.box(u - hw + 0.06, u + hw - 0.06, b - 0.36, b + 0.36, y + 0.55, y + 0.6, 0x4a3b2c, 1);
   R.box(u - hw + 0.1, u + hw - 0.1, b - 0.32, b + 0.32, y + 0.6, y + tall, LEAF[2], 0.8);
@@ -48,7 +48,7 @@ function planter(R, u, b, y, hw = 0.5, tall = 1.3) {
 }
 
 /** Posts and a belt: a queue's rope line along b. */
-function rope(R, u, b0, b1, y) {
+export function rope(R, u, b0, b1, y) {
   const n = Math.max(1, Math.round((b1 - b0) / 1.3));
   for (let i = 0; i <= n; i++) {
     const b = b0 + ((b1 - b0) * i) / n;
@@ -59,7 +59,7 @@ function rope(R, u, b0, b1, y) {
 }
 
 /** A light let into a ceiling: a dark trough with a bright strip in it. */
-function light(R, u0, u1, b0, b1, y) {
+export function light(R, u0, u1, b0, b1, y) {
   R.box(u0 - 0.08, u1 + 0.08, b0 - 0.08, b1 + 0.08, y - 0.05, y, 0x3a3f46, 1);
   R.flat(u0, u1, b0, b1, y - 0.056, LIGHT, 2.4, R.fit, true, 1.16);
 }
@@ -190,15 +190,15 @@ export function dressInside(R) {
       }
       // Two shelves of bottles and glasses on the wall behind, a lit strip over them.
       for (const [h, hexes] of [[1.55, [0x4b7a52, 0x8b3b32, 0xd9b774, 0x2d4f7f]], [2.0, [0xe9e6df, 0xcfe3ea, 0xe9e6df, 0xd9b774]]]) {
-        R.box(u0 + 0.3, u1 - 0.3, P.B - 0.5, P.B - 0.22, up + h, up + h + 0.04, 0x5a4634);
+        R.box(u0 + 0.3, u1 - 0.3, L.b1 - 0.5, L.b1 - 0.22, up + h, up + h + 0.04, 0x5a4634);
         let k = 0;
         for (let u = u0 + 0.5; u < u1 - 0.5; u += 0.21, k++) {
           if (k % 9 === 8) continue;
-          R.box(u - 0.045, u + 0.045, P.B - 0.42, P.B - 0.32, up + h + 0.04, up + h + 0.04 + (h < 1.8 ? 0.26 + (k % 3) * 0.03 : 0.13), hexes[(k * 7 + (k >> 2)) % hexes.length], 0.92);
+          R.box(u - 0.045, u + 0.045, L.b1 - 0.42, L.b1 - 0.32, up + h + 0.04, up + h + 0.04 + (h < 1.8 ? 0.26 + (k % 3) * 0.03 : 0.13), hexes[(k * 7 + (k >> 2)) % hexes.length], 0.92);
         }
       }
-      R.box(u0 + 0.3, u1 - 0.3, P.B - 0.5, P.B - 0.3, up + 2.5, up + 2.56, 0x3a332c);
-      R.flat(u0 + 0.4, u1 - 0.4, P.B - 0.48, P.B - 0.32, up + 2.498, LIGHT, 2.4, R.fit, true, 1.16);
+      R.box(u0 + 0.3, u1 - 0.3, L.b1 - 0.5, L.b1 - 0.3, up + 2.5, up + 2.56, 0x3a332c);
+      R.flat(u0 + 0.4, u1 - 0.4, L.b1 - 0.48, L.b1 - 0.32, up + 2.498, LIGHT, 2.4, R.fit, true, 1.16);
     }
     for (const q of L.sets) {
       R.flat(q.u - 1.9, q.u + 1.9, q.b - 1.0, q.b + 1.25, up + 0.016, 0x6d5a48, 2.4, R.fit, false, 1);
@@ -210,7 +210,7 @@ export function dressInside(R) {
     }
     // Pictures on the end wall, between the glass and the buffet.
     let pic = 2;
-    for (let b = 5; b < P.B - 5; b += 7.5) {
+    for (let b = 5; b < L.b1 - 5; b += 7.5) {
       R.box(L.u1 - 0.36, L.u1 - 0.3, b - 1.7, b + 1.7, up + 1.3, up + 3.1, DARK);
       R.panel(L.u1 - 0.36, b, 'u-', 3.2, up + 1.4, up + 3.0, A.rect(`ad:${pic++ % 4}`), 0xffffff, R.fit, 0.01);
     }
@@ -218,6 +218,7 @@ export function dressInside(R) {
 
   /* ---- the gates: a roped lane to each bridge, planters between the seats ---- */
   for (const g of P.gates) {
+    if (g.wing) continue;
     for (const s of [-1, 1]) rope(R, g.link + s * 1.25, 0.9, 3.5, up);
     R.flat(g.link - 1.1, g.link + 1.1, 0.5, 3.6, up + 0.014, 0x2d4f7f, 2.4, R.fit, false, 0.8);
   }

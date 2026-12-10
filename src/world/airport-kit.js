@@ -75,8 +75,13 @@ export class Batch {
     return this.pos.length / 3;
   }
 
-  /** Append any BufferGeometry, transformed by `matrix`, in colour `color`. */
-  add(geo, matrix, color = 0xffffff, uvTile = 0) {
+  /**
+   * Append any BufferGeometry, transformed by `matrix`, in colour `color`. `own`: the geometry is
+   * painted per vertex (an airliner's wheel: rubber and hub in one lathe, under a WHITE material),
+   * and its own colours go in, tinted by `color`.
+   */
+  add(geo, matrix, color = 0xffffff, uvTile = 0, own = false) {
+    const vc = own ? geo.attributes.color : null;
     const p = geo.attributes.position;
     const n = geo.attributes.normal;
     const t = geo.attributes.uv;
@@ -106,7 +111,8 @@ export class Batch {
       _n.applyMatrix3(_nm).normalize();
       this.pos.push(_v.x, _v.y, _v.z);
       this.nrm.push(_n.x, _n.y, _n.z);
-      this.col.push(_c.r, _c.g, _c.b);
+      if (vc) this.col.push(_c.r * vc.getX(j), _c.g * vc.getY(j), _c.b * vc.getZ(j));
+      else this.col.push(_c.r, _c.g, _c.b);
     }
     return this;
   }
@@ -489,7 +495,7 @@ function bakeOf(root, real) {
       // One group of a multi-material mesh: copy just that range.
       const src = geo.index ? geo.toNonIndexed() : geo;
       const sub = new THREE.BufferGeometry();
-      for (const name of ['position', 'normal', 'uv']) {
+      for (const name of ['position', 'normal', 'uv', 'color']) {
         const a = src.attributes[name];
         if (!a) continue;
         const sz = a.itemSize;
@@ -499,7 +505,8 @@ function bakeOf(root, real) {
     }
     if (isPlain(material)) {
       const col = material.color ? material.color.getHex() : 0x888888;
-      plain.add(g, matrix, col);
+      // (Every parked airliner stood on white tyres: the wheels' colours are in their vertices, the material white.)
+      plain.add(g, matrix, col, 0, !!material.vertexColors);
       plainStats.rough += material.roughness ?? 0.7;
       plainStats.metal += material.metalness ?? 0.1;
       plainStats.n++;

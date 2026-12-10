@@ -2165,7 +2165,10 @@ html.is-touch-device .minimap { top: 8px; left: 8px; right: auto; bottom: auto; 
 }
 .hud.is-touch.has-minimap .hud-top { left: 138px; }
 .hud.is-touch .hud-objective { max-width: 520px; }
-.hud.is-touch .hud-tray { right: 12px; top: 62px; bottom: auto; }
+/* Over the touch pads, and never taller than the screen: its tenth button (Record flight) lay under the
+   START pad on an iPad, where a tap started the engine instead, and off the foot of a phone on its side. */
+.hud.is-touch .hud-tray { right: 12px; top: 62px; bottom: auto; z-index: 6; max-height: calc(100vh - 70px); max-height: calc(100dvh - 70px); overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+.hud.is-touch .hud-tray > * { flex-shrink: 0; }
 .hud.is-touch .hud-taxi-skip { padding: 12px 16px; font-size: 14px; }
 
 /* ---- Narrow windows: the menu screens, which really are about width ------ */

@@ -20,12 +20,13 @@ import { AIRLINE_LIVERIES, radioBrand } from '../../aircraft/liveries.js';
 import { forgetObstacles, setFloorHook } from '../staff/walk.js';
 import { onFoot } from '../onfoot.js';
 import { Crowd } from '../life/people.js';
-import { planInterior, fromWorld, floorIn, spans, JET, UP, FLOOR, CEIL, CEIL_LOW } from './plan.js';
+import { planInterior, fromWorld, floorIn, wingOf, spans, JET, UP, FLOOR, CEIL, CEIL_LOW } from './plan.js';
 import { Atlas, floorTexture, ceilingTexture, boardCanvas, drawBoard, passengerAirlines } from './atlas.js';
 import { buildRoom, outerBands } from './look.js';
 import { kerbPalms } from './dress.js';
 import { warmShadersAsync } from '../../render/shader-warm.js';
 import { Activities } from './activities.js';
+import { buildWings, Wings } from './wing.js';
 
 const CELL = 6;
 const STRIDE = 3.9;
@@ -49,6 +50,8 @@ export function busyness(lay) {
   return { kind: 'regional', max: 1, busy: 0.4 };
 }
 const BOARD_EVERY = 12;
+/** Metres down a wing from the core's end wall: past this, the head house's own crowd is not drawn. */
+const HEAD_PEOPLE_M = 160;
 /**
  * The building's light, multiplied into its unlit paint: warm and bright, as
  * a terminal at midday is (the owner: "less sad"). Was a cool grey (0xdcdcdc,
@@ -221,6 +224,8 @@ export class Interior {
      * (x, z, feetY) -> height or null, and where the camera may be.
      */
     this.jets = [];
+    /** The concourse wings (wing.js), where the building has them. */
+    this.wings = null;
     this.jetFloor = null;
     this.jetCam = null;
     this.inJet = false;
@@ -264,7 +269,7 @@ export class Interior {
   *steps() {
     const P = this.P;
     const e = this.e;
-    const atlas = new Atlas(this.low);
+    const atlas = new Atlas(this.low, P.wings.length > 0);
     yield* atlas.cells(P);
     const sheet = atlas.texture();
     const floorT = floorTexture();
@@ -278,21 +283,24 @@ export class Interior {
     };
     const out = {};
     yield* buildRoom(P, atlas, e, out);
+    // A hub's concourse wings (wing.js): into meshes of their own, a length at a time.
+    if (P.wings.length) yield* buildWings(P, atlas, e, out);
     const add = (bake, mat, name) => {
       const m = bake.mesh(mat, name);
       if (m) this.group.add(m);
       return m;
     };
-    this.fit = add(out.fit, basic({ map: sheet, vertexColors: true, color: LIT.fit }), 'inside:fittings');
+    const mats = {};
+    this.fit = add(out.fit, (mats.fit = basic({ map: sheet, vertexColors: true, color: LIT.fit })), 'inside:fittings');
     // It does not rain in here: drawn before the rain, so the rain's own update cannot undo it.
     this.fit.onBeforeRender = () => {
       const rain = this.indoors && this.sim.rain;
       if (rain && rain.material) rain.material.uniforms.uOpacity.value = 0;
     };
     yield;
-    add(out.floor, basic({ map: floorT, vertexColors: true, color: LIT.floor }), 'inside:floors');
-    add(out.ceil, basic({ map: ceilT, vertexColors: true, color: LIT.ceil }), 'inside:ceilings');
-    const glass = add(out.glass, basic({ vertexColors: true, transparent: true, opacity: 0.1, depthWrite: false }), 'inside:glass');
+    add(out.floor, (mats.floor = basic({ map: floorT, vertexColors: true, color: LIT.floor })), 'inside:floors');
+    add(out.ceil, (mats.ceil = basic({ map: ceilT, vertexColors: true, color: LIT.ceil })), 'inside:ceilings');
+    const glass = add(out.glass, (mats.glass = basic({ vertexColors: true, transparent: true, opacity: 0.1, depthWrite: false })), 'inside:glass');
     if (glass) glass.renderOrder = 2;
     yield;
     this.boardCanvas = boardCanvas();
@@ -301,8 +309,12 @@ export class Interior {
     this.boardTex = new THREE.CanvasTexture(this.boardCanvas);
     this.boardTex.colorSpace = THREE.SRGBColorSpace;
     this.textures.push(this.boardTex);
-    add(out.board, basic({ map: this.boardTex, vertexColors: true, toneMapped: false }), 'inside:boards');
+    add(out.board, (mats.board = basic({ map: this.boardTex, vertexColors: true, toneMapped: false })), 'inside:boards');
     yield;
+    if (out.wings && out.wings.length) {
+      this.wings = new Wings(this, out.wings, mats);
+      yield;
+    }
     this.buildKerb(out, sheet);
     this.extraSolids = out.solids || [];
     this.buildGrid();
@@ -469,23 +481,12 @@ export class Interior {
     const nrm = g.attributes.normal;
     const names = Object.keys(g.attributes);
     if (g.index || !pos || !uv || !nrm || names.length !== 3 || pos.count < 6) return;
-    // The front pane: six corners in one upright plane along x.
-    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ua = 0, ub = 0, va = 0, vb = 0;
+    /*
+     * The front panes: six corners each in one upright plane along x, the
+     * head's first and then one for each wing (apron.js draws the fronts
+     * before any end or back). Each is drawn again less the doorways in it.
+     */
     const z = pos.getZ(0);
-    for (let i = 0; i < 6; i++) {
-      if (Math.abs(pos.getZ(i) - z) > 1e-3) return;
-      const x = pos.getX(i);
-      const y = pos.getY(i);
-      if (x < x0) { x0 = x; ua = uv.getX(i); }
-      if (x > x1) { x1 = x; ub = uv.getX(i); }
-      if (y < y0) { y0 = y; va = uv.getY(i); }
-      if (y > y1) { y1 = y; vb = uv.getY(i); }
-    }
-    if (!(x1 > x0) || !(y1 > y0)) return;
-    // Which way round the pane was wound: keep it.
-    const ax = pos.getX(1) - pos.getX(0), ay = pos.getY(1) - pos.getY(0);
-    const bx = pos.getX(2) - pos.getX(0), by = pos.getY(2) - pos.getY(0);
-    const ccw = ax * by - ay * bx > 0;
     const n = [nrm.getX(0), nrm.getY(0), nrm.getZ(0)];
     const top = this.e + UP + JET.h + 0.04;
     const bot = this.e + UP;
@@ -496,31 +497,53 @@ export class Interior {
     });
     const p = [];
     const t = [];
-    const quad = (xa, xb, ya, yb) => {
-      if (xb - xa < 1e-3 || yb - ya < 1e-3) return;
-      const c = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]];
-      const order = ccw ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
-      for (const k of order) {
-        p.push(c[k][0], c[k][1], z);
-        t.push(ua + ((c[k][0] - x0) / (x1 - x0)) * (ub - ua), va + ((c[k][1] - y0) / (y1 - y0)) * (vb - va));
+    let panes = 0;
+    for (let o = 0; o + 6 <= pos.count; o += 6) {
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, ua = 0, ub = 0, va = 0, vb = 0;
+      let flat = true;
+      for (let i = o; i < o + 6; i++) {
+        if (Math.abs(pos.getZ(i) - z) > 1e-3) flat = false;
+        const x = pos.getX(i);
+        const y = pos.getY(i);
+        if (x < x0) { x0 = x; ua = uv.getX(i); }
+        if (x > x1) { x1 = x; ub = uv.getX(i); }
+        if (y < y0) { y0 = y; va = uv.getY(i); }
+        if (y > y1) { y1 = y; vb = uv.getY(i); }
       }
-    };
-    for (const [a, c] of spans(x0, x1, holes)) quad(a, c, y0, y1);
-    for (const h of holes) {
-      quad(Math.max(x0, h.a), Math.min(x1, h.b), y0, Math.max(y0, bot));
-      quad(Math.max(x0, h.a), Math.min(x1, h.b), Math.min(y1, top), y1);
+      if (!flat || !(x1 > x0) || !(y1 > y0)) break;
+      panes++;
+      // Which way round the pane was wound: keep it.
+      const ax = pos.getX(o + 1) - pos.getX(o), ay = pos.getY(o + 1) - pos.getY(o);
+      const bx = pos.getX(o + 2) - pos.getX(o), by = pos.getY(o + 2) - pos.getY(o);
+      const ccw = ax * by - ay * bx > 0;
+      const quad = (xa, xb, ya, yb) => {
+        if (xb - xa < 1e-3 || yb - ya < 1e-3) return;
+        const c = [[xa, ya], [xb, ya], [xb, yb], [xa, yb]];
+        const order = ccw ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2];
+        for (const k of order) {
+          p.push(c[k][0], c[k][1], z);
+          t.push(ua + ((c[k][0] - x0) / (x1 - x0)) * (ub - ua), va + ((c[k][1] - y0) / (y1 - y0)) * (vb - va));
+        }
+      };
+      const mine = holes.filter((h) => h.b > x0 && h.a < x1);
+      for (const [a, c] of spans(x0, x1, mine)) quad(a, c, y0, y1);
+      for (const h of mine) {
+        quad(Math.max(x0, h.a), Math.min(x1, h.b), y0, Math.min(y1, Math.max(y0, bot)));
+        quad(Math.max(x0, h.a), Math.min(x1, h.b), Math.max(y0, Math.min(y1, top)), y1);
+      }
     }
+    if (!panes) return;
     const front = p.length / 3;
-    const rest = pos.count - 6;
+    const rest = pos.count - panes * 6;
     const P3 = new Float32Array((front + rest) * 3);
     const N3 = new Float32Array((front + rest) * 3);
     const T2 = new Float32Array((front + rest) * 2);
     P3.set(p);
     T2.set(t);
     for (let i = 0; i < front; i++) N3.set(n, i * 3);
-    P3.set(pos.array.subarray(18, pos.count * 3), front * 3);
-    N3.set(nrm.array.subarray(18, pos.count * 3), front * 3);
-    T2.set(uv.array.subarray(12, pos.count * 2), front * 2);
+    P3.set(pos.array.subarray(panes * 18, pos.count * 3), front * 3);
+    N3.set(nrm.array.subarray(panes * 18, pos.count * 3), front * 3);
+    T2.set(uv.array.subarray(panes * 12, pos.count * 2), front * 2);
     const cut = new THREE.BufferGeometry();
     cut.setAttribute('position', new THREE.BufferAttribute(P3, 3));
     cut.setAttribute('normal', new THREE.BufferAttribute(N3, 3));
@@ -594,6 +617,8 @@ export class Interior {
     }
     // The shops: somebody behind every counter; a queue at the coffee; people at the tables and the shelves.
     for (const s of P.shops) {
+      // (A wing's people are the wing's own: wing.js.)
+      if (s.wing) continue;
       const mu = (s.u0 + s.u1) / 2;
       const fitted = s.u1 - s.u0 - 3;
       if (s.kind === 'coffee' || s.kind === 'burger' || s.kind === 'pizza') {
@@ -612,9 +637,10 @@ export class Interior {
       }
     }
     // At the glass between the gates: somebody watching the aeroplanes.
-    for (let i = 0; i < P.gates.length - 1; i++) {
+    const headGates = P.gates.filter((g) => !g.wing);
+    for (let i = 0; i < headGates.length - 1; i++) {
       if (rnd() < 0.55 - busy * 0.5) continue;
-      const u = (P.gates[i].u + P.gates[i + 1].u) / 2 + (rnd() - 0.5) * 3;
+      const u = (headGates[i].u + headGates[i + 1].u) / 2 + (rnd() - 0.5) * 3;
       add(u, 0.95, UP + FLOOR, 0, -1, { bag: rnd() < 0.5 });
       if (rnd() < 0.3 + busy * 0.5) add(u + 0.7, 1.0, UP + FLOOR, 0, -1, { bag: false });
     }
@@ -648,6 +674,7 @@ export class Interior {
         if (add(q.u0 + (i + 0.5) * w, q.b + s * 0.42, UP + FLOOR, 0, s, { sit: true, bag: false })) this.taken.add(`${k}:${i}:${s}`);
       }
     });
+    if (this.wings) this.wings.people(rnd, busy, this.taken);
     this.people = list;
     this.crowd = new Crowd(Math.max(1, list.length), { simple: this.low, rnd, indoor: true });
     this.crowd.mesh.frustumCulled = false;
@@ -735,6 +762,8 @@ export class Interior {
     if (this.acts) this.acts.off();
     this.open = false;
     this.group.visible = false;
+    if (this.wings) this.wings.hide();
+    if (this.crowd) this.crowd.group.visible = true;
     setFloorHook(null);
     this.mendGlass();
     this.jetFloor = null;
@@ -765,7 +794,8 @@ export class Interior {
   /** Is (x, z) under this roof? */
   under(x, z) {
     const q = fromWorld(this.P, x, z);
-    return q.u > this.P.cu0 && q.u < this.P.cu1 && q.b > 0 && q.b < this.P.D;
+    if (q.b <= 0 || q.b >= this.P.D) return false;
+    return (q.u > this.P.cu0 && q.u < this.P.cu1) || !!wingOf(this.P, q.u, q.b);
   }
 
   /** May the camera be here? Not in a wall, a floor or a ceiling. */
@@ -773,6 +803,9 @@ export class Interior {
     if (this.grid.at(x, y, z, 0.15)) return true;
     const q = fromWorld(this.P, x, z);
     const P = this.P;
+    const wg = wingOf(P, q.u, q.b);
+    // A wing: one floor, nothing under it, its own ceiling.
+    if (wg && (q.u < P.cu0 || q.u > P.cu1)) return y - this.e > wg.ceil - 0.25 || y - this.e < UP + 0.3;
     if (q.u < P.cu0 || q.u > P.cu1 || q.b < 0 || q.b > P.D) return false;
     const Y = y - this.e;
     if (Y > CEIL - 0.25) return true;
@@ -809,7 +842,12 @@ export class Interior {
       moved = true;
     }
     if (moved) this.gateMesh.instanceMatrix.needsUpdate = true;
-    this.stepPeople(dt, cam);
+    const wu = this.wings ? fromWorld(this.P, walker.x, walker.z).u : 0;
+    // Well down a wing the head house's crowd is specks through the way in: not drawn, not stepped.
+    const away = !!this.wings && (wu < this.P.cu0 - HEAD_PEOPLE_M || wu > this.P.cu1 + HEAD_PEOPLE_M);
+    if (this.crowd && this.crowd.group.visible === away) this.crowd.group.visible = !away;
+    if (!away) this.stepPeople(dt, cam);
+    if (this.wings) this.wings.update(dt, wu, walker.y > this.e + 2.5, cam);
     if (this.acts) this.acts.update(dt, walker);
     this.boardT -= dt;
     if (this.boardT <= 0) {
@@ -825,6 +863,7 @@ export class Interior {
     if (this.acts) this.acts.dispose();
     this.acts = null;
     if (this.crowd) this.crowd.dispose();
+    if (this.wings) this.wings.dispose();
     this.group.traverse((o) => {
       if (o.geometry) o.geometry.dispose();
     });

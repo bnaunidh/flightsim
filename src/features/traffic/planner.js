@@ -40,7 +40,7 @@ import {
   alongR2,
   r2HoldBack,
 } from './field.js';
-import { isOnRunway2 } from '../../world/terrain.js';
+import { onRunway2 as isOnRunway2 } from './field.js';
 
 const KT = 0.514444;
 const G = 9.81;
@@ -152,6 +152,16 @@ export function perfFor(type) {
     accel,
     decel,
     taxi: length > 40 ? 9 : 7,
+    /*
+     * Taxi turns as a pilot steers them (owner 2026-12-04: "not humanly
+     * possible" - a 747 swung through 14 m at 19 deg/s, an A320 10 m at 22):
+     * corners as wide as the taxiway lets them be (taxiR, m) and never swung
+     * faster than taxiYaw (rad/s), what a pilot on the tiller does at walking
+     * pace round a tight one - a trainer 20 deg/s, a jet fighter 14, an
+     * airliner or a big twin 11, a heavy 9.
+     */
+    taxiR: length >= 44 ? 30 : length >= 20 ? 22 : 14,
+    taxiYaw: (length >= 44 ? 9 : cat === 'military' ? 14 : length >= 20 || span >= 25 ? 11 : 20) * DEG,
     bankMax: bankDeg * DEG,
     turnR,
     rApp: turnR(vGate),
@@ -238,6 +248,18 @@ function groundify(path) {
   return path;
 }
 
+/**
+ * The turn rate allowed at each point of a way off the runway: the turn off
+ * it (on the runway or just beside it) a little brisker than a taxiway corner,
+ * as pilots turn off with the speed still on - held to the taxi turn rate
+ * left with the speed of a heavy still ahead, 2.4 km on at taxi speed while
+ * the runway waited. Back to the taxi rate once clear of the runway.
+ */
+function exitYaw(field, perf, p) {
+  const near = (field.halfWidth || 25) + 60;
+  return (i) => (Math.abs(p.z[i] - field.cz) < near ? perf.taxiYaw * 1.5 : perf.taxiYaw);
+}
+
 function leg(kind, path, extra = {}) {
   return { kind, path, reverse: false, needs: null, ...extra };
 }
@@ -268,13 +290,13 @@ export function planTaxiOut(field, perf, slot, dir, connector = null) {
   if (slot.nose !== 'out') {
     const pb = pushbackDraft(field, slot, perf, hx).finish();
     groundify(pb);
-    pb.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6 });
+    pb.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6, yaw: perf.taxiYaw });
     from = { x: pb.x[pb.n - 1], z: pb.z[pb.n - 1] };
     legs.push(leg('pushback', pb, { reverse: true, phase: slot.kind === 'hangar' ? 'towed out of the hangar' : 'pushing back', pauseBefore: 2 }));
   }
   const to = taxiOutDraft(field, perf, from, noseDir, cx).finish();
   groundify(to);
-  to.setSpeeds(() => perf.taxi, { v0: 0, vEnd: 0, accel: 0.8, decel: 1.0, latAccel: 1.5 });
+  to.setSpeeds(() => perf.taxi, { v0: 0, vEnd: 0, accel: 0.8, decel: 1.0, latAccel: 1.5, yaw: perf.taxiYaw });
   legs.push(leg('taxi-out', to, { phase: 'taxiing out', holdAtEnd: true, connector: cx }));
   return legs;
 }
@@ -302,7 +324,7 @@ export function planDeparture(field, perf, dir, connector = null) {
    * BACK-TAXI). The turns are the turns either way (latAccel), and the start
    * and the stop are as before.
    */
-  lp.setSpeeds(() => (lu.backtrack ? BACKTRACK_V : Math.min(perf.taxi, 6)), { v0: 0, vEnd: 0, accel: 0.7, decel: 1.0, latAccel: 1.4 });
+  lp.setSpeeds(() => (lu.backtrack ? BACKTRACK_V : Math.min(perf.taxi, 6)), { v0: 0, vEnd: 0, accel: 0.7, decel: 1.0, latAccel: 1.4, yaw: perf.taxiYaw });
   const x0 = lp.x[lp.n - 1];
 
   // The roll and the climb-out, on the centreline and straight on.
@@ -456,7 +478,7 @@ export function crossMainPath(field, perf, x) {
   d.line(x, field.holdZ, 6);
   const p = d.finish();
   groundify(p);
-  p.setSpeeds(() => Math.max(perf.taxi, 7), { v0: 0, vEnd: perf.taxi * 0.6, accel: 0.9, decel: 0.9, latAccel: 1.5 });
+  p.setSpeeds(() => Math.max(perf.taxi, 7), { v0: 0, vEnd: perf.taxi * 0.6, accel: 0.9, decel: 0.9, latAccel: 1.5, yaw: perf.taxiYaw });
   return leg('cross', p, { phase: 'crossing the runway', needs: 'crossing', exit: x });
 }
 
@@ -660,6 +682,7 @@ export function planApproach(field, perf, geo, opts = null) {
       // Wheel brakes once it is down; only drag before that.
       decel: (i) => (p.ground[i + 1] ? dec : 0.9),
       latAccel: 1.6,
+      yaw: exitYaw(field, perf, p),
     }
   );
   const vAtTD = p.vmax[p.indexAt(sTD)];
@@ -738,7 +761,7 @@ export function exitTail(field, perf, x, rEx, zFrom = null) {
     const h = holdPoint(field, x, perf);
     return [
       { x, z: cz, r: rEx },
-      { x, z: field.twZ, r: perf.length >= 44 ? 24 : 14 },
+      { x, z: field.twZ, r: perf.taxiR || (perf.length >= 44 ? 24 : 14) },
       { x: h.x, z: field.twZ, r: 0 },
     ];
   }
@@ -821,6 +844,7 @@ export function escapePath(field, perf, x0, z0, d, v0, X, limitX = null) {
     accel: 0.8,
     decel: dec,
     latAccel: 1.4,
+    yaw: exitYaw(field, perf, p),
   });
   // It could not slow down in time for the turns.
   if (p.vmax[0] < v0 - 0.6) return null;
@@ -849,7 +873,7 @@ export function acrossR2Path(field, perf, x0, v0, dirX) {
   uTurn(dr, dirX, field.twZ, w, field.side || -1, 2.5 * w, true);
   const p = dr.finish();
   groundify(p);
-  p.setSpeeds(() => Math.min(perf.taxi, 7), { v0, vEnd: 0, accel: 0.8, decel: 2.5, latAccel: 1.4 });
+  p.setSpeeds(() => Math.min(perf.taxi, 7), { v0, vEnd: 0, accel: 0.8, decel: 2.5, latAccel: 1.4, yaw: perf.taxiYaw });
   if (p.vmax[0] < v0 - 0.6) return null;
   return p;
 }
@@ -864,12 +888,12 @@ export function planTaxiIn(field, perf, exitX, slot) {
   const d = taxiInDraft(field, perf, exitX, slot);
   const p = d.taxi.finish();
   groundify(p);
-  p.setSpeeds(() => perf.taxi, { v0: perf.taxi * 0.8, vEnd: 0, accel: 0.8, decel: 0.9, latAccel: 1.5 });
+  p.setSpeeds(() => perf.taxi, { v0: perf.taxi * 0.8, vEnd: 0, accel: 0.8, decel: 0.9, latAccel: 1.5, yaw: perf.taxiYaw });
   const legs = [leg('taxi-in', p, { phase: 'taxiing in', holdAtEnd: true })];
   if (d.push) {
     const q = d.push.finish();
     groundify(q);
-    q.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6 });
+    q.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6, yaw: perf.taxiYaw });
     legs.push(
       leg('push-in', q, {
         reverse: true,
@@ -893,12 +917,12 @@ export function planTaxiHome(field, perf, fromX, slot) {
   const d = taxiInDraft(field, perf, null, slot, { x: fromX });
   const p = d.taxi.finish();
   groundify(p);
-  p.setSpeeds(() => perf.taxi, { v0: 0, vEnd: 0, accel: 0.8, decel: 0.9, latAccel: 1.5 });
+  p.setSpeeds(() => perf.taxi, { v0: 0, vEnd: 0, accel: 0.8, decel: 0.9, latAccel: 1.5, yaw: perf.taxiYaw });
   const legs = [leg('taxi-in', p, { phase: 'taxiing in', holdAtEnd: true })];
   if (d.push) {
     const q = d.push.finish();
     groundify(q);
-    q.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6 });
+    q.setSpeeds(() => tugSpeed(slot), { v0: 0, vEnd: 0, accel: 0.4, decel: 0.5, latAccel: 0.6, yaw: perf.taxiYaw });
     legs.push(leg('push-in', q, { reverse: true, holdAtEnd: true, pauseBefore: 4, phase: slot.kind === 'hangar' ? 'pushed into the hangar' : 'pushed on to the stand' }));
   }
   return legs;
@@ -927,6 +951,7 @@ export function planVacate(field, perf, dir, x0, v0, slot, limitX = null, allow 
     accel: 0.8,
     decel: dec,
     latAccel: 1.6,
+    yaw: exitYaw(field, perf, p),
   });
   return [
     leg('vacate', p, { phase: 'leaving the runway', releaseRunway: true, sRelease: p.length - 1, exit: ex.x }),

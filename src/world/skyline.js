@@ -25,6 +25,8 @@
  */
 import * as THREE from '../vendor/three.module.js';
 import { glassMaterial } from '../render/surfaces.js';
+import { glowTexture } from './airport-kit.js';
+import { FLASH, blinkLevel } from '../render/flash-safety.js';
 
 /** The glass, as sRGB tints: blue-grey, sea green, bronze, smoke, sky. */
 const GLASS = [[0.30, 0.42, 0.52], [0.26, 0.44, 0.46], [0.46, 0.38, 0.30], [0.30, 0.33, 0.37], [0.40, 0.52, 0.64], [0.24, 0.34, 0.46]];
@@ -143,7 +145,7 @@ function round(w, d, n = 20) {
 const scaled = (poly, k, kz = k) => poly.map((p) => [p[0] * k, p[1] * kz]);
 const shifted = (poly, dx, dz) => poly.map((p) => [p[0] + dx, p[1] + dz]);
 
-/** A bit of machinery on a roof: boxes and a mast or two, by the tower's own numbers. */
+/** A bit of machinery on a roof: boxes and a mast or two, by the tower's own numbers. Returns its highest point. */
 function roofPlant(P, poly, y, w, d, q, mast) {
   const box = (dx, dz, bw, bd, h, col) => P.solid(shifted(rect(bw, bd), dx, dz), y, y + h, col, DARK);
   P.lid(poly, y + 0.02, ROOF);
@@ -152,6 +154,8 @@ function roofPlant(P, poly, y, w, d, q, mast) {
   box(w * 0.2, -d * 0.2, w * 0.16, d * 0.12, 1.6, METAL);
   if (q > 0.45) box(-w * 0.3, d * 0.28, 3, 3, 3.8, [0.34, 0.36, 0.38]);
   if (mast) P.solid(shifted(rect(0.7, 0.7), w * 0.05, -d * 0.1), y, y + mast, METAL, METAL);
+  // The top of its mast, or of the lift house (the biggest box): where raise() stands the aviation lamp.
+  return mast ? [w * 0.05, y + mast, -d * 0.1] : [-w * 0.12, y + 3.4, 0];
 }
 
 /** One tower. Returns the height of the very top over its base, and what is solid: [[w, d, y0, y1]...]. */
@@ -172,6 +176,8 @@ function raise(P, t, rank, total) {
   const y0 = pH + 1.1;
   let topY = H;
   let mast = 0;
+  // Where the aviation lamp stands, in the tower's own frame: on the top of whatever is highest.
+  let lamp = [0, H, 0];
   const solid = [[pw, pd, 0, pH + 1.1]];
   if (pick === 0) {
     // Setbacks: three steps, a band at each.
@@ -185,7 +191,7 @@ function raise(P, t, rank, total) {
     P.walls(b, y1 + 0.9, y2, tint, seed);
     P.solid(scaled(b, 1.02), y2, y2 + 0.9, METAL, ROOF);
     P.walls(c, y2 + 0.9, H, tint, seed);
-    roofPlant(P, c, H, w * 0.56, d * 0.56, q, q > 0.5 ? 14 : 0);
+    lamp = roofPlant(P, c, H, w * 0.56, d * 0.56, q, q > 0.5 ? 14 : 0);
     mast = q > 0.5 ? 14 : 4;
   } else if (pick === 1) {
     // Corners cut, a lantern on top.
@@ -195,6 +201,7 @@ function raise(P, t, rank, total) {
     P.lid(scaled(a, 1.0), H * 0.93, ROOF);
     P.solid(scaled(a, 0.66), H, H + 3.5, [0.56, 0.58, 0.60], DARK);
     mast = 3.5;
+    lamp = [0, H + 3.5, 0];
   } else if (pick === 2) {
     // Two blades on one podium, the second shorter.
     const offs = w * 0.27;
@@ -206,6 +213,7 @@ function raise(P, t, rank, total) {
     roofPlant(P, b1, H, w * 0.44, d * 0.94, q, 0);
     P.solid(rect(0.8, 0.8).map((p) => [p[0] - offs, p[1]]), H, H + 22, METAL, METAL);
     mast = 22;
+    lamp = [-offs, H + 22, 0];
   } else if (pick === 3) {
     // Cut on a slant: the roof a single plane rising to one corner.
     const a = rect(w * 0.94, d * 0.94);
@@ -213,6 +221,8 @@ function raise(P, t, rank, total) {
     const ytop = (x, z) => H - rise + rise * (0.5 + (x / (w * 0.94)) * 0.5 + (z / (d * 0.94)) * 0.5);
     P.walls(a, y0, H, tint, seed, a, ytop);
     P.lid(a, H, [0.32, 0.34, 0.36], ytop);
+    // (the high corner, a little in from the edge)
+    lamp = [w * 0.47 - 1.4, ytop(w * 0.47 - 1.4, d * 0.47 - 1.4), d * 0.47 - 1.4];
   } else if (pick === 4) {
     // The city's own: steps up to a crown, and a spire.
     const steps = [[0.96, 0.46], [0.84, 0.70], [0.70, 0.86], [0.54, 0.95]];
@@ -232,17 +242,18 @@ function raise(P, t, rank, total) {
     P.solid(rect(2.4, 2.4), H + 5, H + 16, [0.62, 0.64, 0.66], METAL);
     P.solid(rect(0.9, 0.9), H + 16, H + 42, METAL, METAL);
     mast = 42;
+    lamp = [0, H + 42, 0];
   } else {
     // A drum.
     const a = round(w * 0.98, d * 0.98);
     P.walls(a, y0, H, tint, seed);
     P.solid(scaled(a, 1.02), H, H + 1.2, METAL, ROOF);
-    roofPlant(P, scaled(a, 0.98), H + 1.2, w * 0.6, d * 0.6, q, q > 0.6 ? 9 : 0);
+    lamp = roofPlant(P, scaled(a, 0.98), H + 1.2, w * 0.6, d * 0.6, q, q > 0.6 ? 9 : 0);
     mast = q > 0.6 ? 9 : 4;
   }
   solid.push([w, d, 0, topY + Math.min(mast, 6)]);
   if (mast > 6) solid.push([2, 2, topY, topY + mast]);
-  return { top: topY + mast, solid };
+  return { top: topY + mast, solid, lamp: P.at(lamp[0], lamp[1], lamp[2]) };
 }
 
 const VERT_DECL = `
@@ -345,6 +356,26 @@ function geometry(b, facade) {
   return g;
 }
 
+/** The lamps' glow by day (a red lens, unlit) and lit. Not tone-mapped: red stays red. */
+const LAMP_DAY = 0.22;
+const LAMP_NIGHT = 1.5;
+/** A halo's least size, device pixels. */
+const LAMP_MIN_PX = 4.5;
+/** Seconds a cycle with Reduce flashing off: 0.4 Hz, the slow red of a tall building. */
+export const LAMP_S = 2.5;
+
+/**
+ * How bright a tower's aviation lamps are, 0..1: out by day, lit from sunset to dawn and under a low
+ * overcast. With Reduce flashing on (the default) they burn STEADY, as a building's red obstruction
+ * lights do: nothing on the skyline changes at all. Off, the old slow blink at 0.4 Hz, between 45% and
+ * full (never dark: "out" is what the owner saw).
+ */
+export function lampLevel(t, weather) {
+  const w = weather || {};
+  const lit = w.isNight ? 1 : w.time === 'sunset' || w.time === 'dusk' || (w.cond && w.cond.cloud > 0.75) ? 0.8 : 0;
+  return lit ? lit * (FLASH.reduce ? 1 : blinkLevel(t, LAMP_S, 0.5, 0.45)) : 0;
+}
+
 /**
  * Add the towers to `group`. Returns the glass (its windows are a night material),
  * the lamp material, and each tower's solid pieces for the caller's obstacles.
@@ -360,8 +391,8 @@ export function addSkyline(group, towers, { name = 'town' } = {}) {
     P.frame(t.x, t.base, t.z, t.rot);
     const r = raise(P, t, rank, towers.length);
     out.push(r);
-    // (Aviation lamps on what an aeroplane must see, not on an office block.)
-    if (r.top > 75) lampAt.push([t.x, t.base + r.top + 0.9, t.z]);
+    // (Aviation lamps on what an aeroplane must see, not on an office block; a town's tallest always.)
+    if (r.top > 75 || (rank === 0 && r.top > 40)) lampAt.push(r.lamp);
   });
   const grp = new THREE.Group();
   grp.name = `skyline-${name}`;
@@ -375,13 +406,70 @@ export function addSkyline(group, towers, { name = 'town' } = {}) {
   trim.castShadow = true;
   grp.add(glass, trim);
   group.add(grp);
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0x5a0d0a, emissive: 0xff2a1a, emissiveIntensity: 1.2, roughness: 0.5 });
+  /*
+   * The aviation obstruction lights (the owner, 2026-12-08: "the red lights in the towers in the city are
+   * out"). They were a 1.4 m cube each: under a pixel from 600 m, dark one second in two, tone-mapped to a
+   * pale orange, standing in the air over the middle of a tower whose mast is off to one side -- and on the
+   * World Map nothing drove any town's but the hub's. Now: on the tower's own highest point, red whatever
+   * the exposure, each with a halo that is never smaller than a few pixels, and lampsLit() below.
+   */
+  const lampMat = new THREE.MeshStandardMaterial({ color: 0x2a0605, emissive: 0xff1408, emissiveIntensity: LAMP_DAY, roughness: 0.5, toneMapped: false });
+  lampMat.name = 'skyline-lamp';
   const lamps = new THREE.InstancedMesh(new THREE.BoxGeometry(1.4, 1.4, 1.4), lampMat, Math.max(1, lampAt.length));
   lamps.count = lampAt.length;
   lamps.name = `skyline-${name}-lamps`;
   const m = new THREE.Matrix4();
-  lampAt.forEach((p, i) => lamps.setMatrixAt(i, m.makeTranslation(p[0] - ox, p[1], p[2] - oz)));
+  const at = [];
+  lampAt.forEach((p, i) => {
+    lamps.setMatrixAt(i, m.makeTranslation(p[0], p[1] + 0.7, p[2]));
+    at.push(p[0], p[1] + 0.7, p[2]);
+  });
   lamps.instanceMatrix.needsUpdate = true;
+  lamps.computeBoundingSphere();
   grp.add(lamps);
-  return { glass, trim, lampMat, nightMats: [glass.material], towers: out };
+  let glow = null;
+  if (lampAt.length) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(at, 3));
+    g.computeBoundingSphere();
+    let map = null;
+    try {
+      map = glowTexture();
+    } catch (e) {
+      /* no canvas (the tests in node): plain points */
+    }
+    const glowMat = new THREE.PointsMaterial({
+      size: 11 * 1.48, sizeAttenuation: true, map, color: new THREE.Color(1, 0.07, 0.03), transparent: true, opacity: 0,
+      depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+    });
+    glowMat.name = 'skyline-lamp-glow';
+    // Never under a few pixels (a light is seen long after its lamp is not), never a great disc up close;
+    // and haze dims an added light, it does not paint the fog's colour over it.
+    glowMat.onBeforeCompile = (sh) => {
+      sh.vertexShader = sh.vertexShader.replace('#include <fog_vertex>', `#include <fog_vertex>
+  gl_PointSize = clamp(gl_PointSize, ${LAMP_MIN_PX.toFixed(1)}, 42.0);`);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <fog_fragment>', `vec3 lampRGB = gl_FragColor.rgb;
+  #include <fog_fragment>
+  #ifdef USE_FOG
+    gl_FragColor.rgb = lampRGB * (1.0 - fogFactor);
+  #endif`);
+    };
+    glowMat.customProgramCacheKey = () => 'skyline-lamp-glow';
+    glow = new THREE.Points(g, glowMat);
+    glow.name = `skyline-${name}-lamp-glow`;
+    glow.visible = false;
+    glow.renderOrder = 2;
+    grp.add(glow);
+  }
+  /** Light them for the hour: `t` seconds on any clock, `weather` the game's. Returns the level (0..1) for the tests. */
+  const lampsLit = (t, weather) => {
+    const k = lampLevel(t, weather);
+    lampMat.emissiveIntensity = LAMP_DAY + (LAMP_NIGHT - LAMP_DAY) * k;
+    if (glow) {
+      glow.visible = k > 0.01;
+      glow.material.opacity = 0.95 * k;
+    }
+    return k;
+  };
+  return { glass, trim, lampMat, lamps, lampGlow: glow, lampsLit, nightMats: [glass.material], towers: out };
 }

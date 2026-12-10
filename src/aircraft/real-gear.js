@@ -20,6 +20,7 @@
  * Loaded with a real model's file (real-fit.js), never at start.
  */
 import * as THREE from '../vendor/three.module.js';
+import { gearPods } from './models/airliner-parts.js';
 
 /**
  * Per type: boxes [|x| from, to, y from, to, z from, to] in the model's metres. A loose piece of
@@ -32,7 +33,7 @@ export const LEFTOVER = {
   a321: [[0, 0.15, -2.15, -2.0, -15.5, -15.25], [2.0, 3.1, -2.2, -1.15, 2.15, 2.45]],
   a380: [[0, 0.85, -4.4, -2.95, -29.9, -27.5], [0.7, 6.7, -6.1, -2.0, -6.2, 3.5]],
   b747: [[0, 0.6, -3.9, -2.5, -24.6, -23.6], [0.65, 2.45, -5.1, -3.0, 3.4, 6.1], [3.4, 5.4, -3.9, -1.5, 1.1, 2.3]],
-  c5: [[0, 0.25, -4.5, -2.4, -19.8, -19.4], [2.6, 5.3, -4.2, -2.1, 0, 7.0]],
+  c5: [[0, 0.25, -4.5, -2.4, -19.8, -19.0], [2.6, 5.3, -4.2, -2.1, 0, 7.0]],
   belugaxl: [[0, 0.55, -4.1, -2.25, -18.2, -17.1], [5.4, 7.5, -4.2, -3.55, 3.3, 6.45], [4.0, 7.6, -4.4, -0.4, 3.0, 5.1]],
 };
 
@@ -42,6 +43,14 @@ export const LEFTOVER = {
  * beside them. (The flight model's contact points stay where they are.)
  */
 export const INBOARD = { c5: 2 };
+
+/**
+ * Gear pods the download lacks, drawn in its own paint: [x, y, half-width, half-depth, z from, to]
+ * (the blister's middle, each side). The C-5's four bogies live in long pods on the hull's lower
+ * corners, the tyres showing below them; this file's hull is smooth there, and the game's wheels hung
+ * a metre under it on bare struts (the owner, on foot under it: "weird wheels").
+ */
+export const PODS = { c5: [3.75, -2.8, 1.3, 0.85, -7.5, 10.5] };
 
 const ENGINE = /^(cowl|lip|duct|core|prop|glass|window)$/;
 
@@ -391,6 +400,17 @@ export function seatGear(model, tpl, skin, bothSides, paint = {}) {
     m.castShadow = false;
     skin.add(m);
     out.patch = m;
+  }
+  // The gear pods a download lacks (once per type, as the patch is).
+  const podAt = PODS[ud.aircraftId || (ud.config && ud.config.id)];
+  if (podAt && paint.mat && paint.uvAt) {
+    under.pods = under.pods || gearPods(podAt, paint.uvAt);
+    const m = new THREE.Mesh(under.pods, paint.mat);
+    m.name = 'gear pods';
+    m.castShadow = true;
+    m.receiveShadow = true;
+    skin.add(m);
+    out.pods = m;
   }
   // Every leg: the core's three, and the body legs an airliner adds (fleet/extra/airliners.js bodyLeg).
   const nodes = legs.map((w) => ({ node: w.node, r: w.radius }));

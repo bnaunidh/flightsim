@@ -507,7 +507,7 @@ function checkParking(stag, field, perf, slot, dir, geo) {
       for (let i = 0; i < lu.n - 1; i++) if (lu.vmax[i] < 0.3 && i > 0 && TR.isOnRunway2(lu.x[i], lu.z[i], perf.span / 2)) stop = `(${Math.round(lu.x[i])}, ${Math.round(lu.z[i])})`;
       ok(`${ctag}: lines up from its holding point without stopping on 18/36`, Math.hypot(lu.x[0] - hp.x, lu.z[0] - hp.z) < 0.5 && !stop, stop || `starts at (${lu.x[0].toFixed(1)}, ${lu.z[0].toFixed(1)})`);
     }
-    checkTurns(ctag, out);
+    checkTurns(ctag, out, perf);
   }
   // The approach the runtime would plan for it, turning off where it may.
   const app = P.planApproach(field, perf, geo, { allow: (x) => exits.includes(x) });
@@ -528,19 +528,31 @@ function checkParking(stag, field, perf, slot, dir, geo) {
     const noseErr = Math.abs(Math.sin((nose - (slot.headingDeg * Math.PI) / 180) / 2));
     ok(`${etag}: parks on the slot, nose ${slot.nose}`, endErr < 0.5 && noseErr < 0.02 && lp.vmax[lp.n - 1] < 0.01,
       `${endErr.toFixed(2)} m, nose ${((nose * 180) / Math.PI).toFixed(1)} for ${slot.headingDeg}`);
-    checkTurns(etag, back);
+    checkTurns(etag, back, perf);
   }
   planned++;
 }
 
-/** Nothing in any leg turns tighter than a tug or a nosewheel can. */
-function checkTurns(tag, legs) {
+/**
+ * Nothing in any leg turns tighter than a tug or a nosewheel can, and no
+ * corner is swung round faster than a pilot steers that type (perf.taxiYaw:
+ * owner 2026-12-04, a 747 took a 14 m corner at 19 deg/s - "not humanly
+ * possible").
+ */
+function checkTurns(tag, legs, perf) {
   let tight = null;
+  let fast = null;
+  const lim = perf.taxiYaw * 1.02;
   for (const l of legs) {
     const q = l.path;
-    for (let i = 1; i < q.n - 1; i++) if (Math.abs(q.kappa[i]) > 1 / 6 && !tight) tight = `${l.kind} at (${Math.round(q.x[i])}, ${Math.round(q.z[i])}) radius ${(1 / Math.abs(q.kappa[i])).toFixed(1)} m`;
+    for (let i = 1; i < q.n - 1; i++) {
+      const k = Math.abs(q.kappa[i]);
+      if (k > 1 / 6 && !tight) tight = `${l.kind} at (${Math.round(q.x[i])}, ${Math.round(q.z[i])}) radius ${(1 / k).toFixed(1)} m`;
+      if (q.ground[i] && q.vmax[i] * k > lim && !fast) fast = `${l.kind} at (${Math.round(q.x[i])}, ${Math.round(q.z[i])}): ${((q.vmax[i] * k) / DEG).toFixed(1)} deg/s (${q.vmax[i].toFixed(1)} m/s round ${(1 / k).toFixed(0)} m)`;
+    }
   }
   ok(`${tag}: no turn tighter than 6 m`, !tight, tight || '');
+  ok(`${tag}: no corner swung faster than ${(perf.taxiYaw / DEG).toFixed(0)} deg/s`, !fast, fast || '');
 }
 
 /** The ground part of a path from index i0, as a path-like view for checkGround. */

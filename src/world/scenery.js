@@ -1203,6 +1203,7 @@ export function addTown(group, spots, opts = {}) {
     nightMats.push(...sky.nightMats);
     lights = sky.glass;
     lights.lampMat = sky.lampMat;
+    lights.lampsLit = sky.lampsLit;
     const ordered = towers.slice().sort((a, b2) => b2.h - a.h);
     ordered.forEach((b, i) => {
       const { s } = b;
@@ -1220,6 +1221,7 @@ export function addTown(group, spots, opts = {}) {
     towers: towers.length,
     tallest: towers.reduce((m, b) => Math.max(m, b.h), 0),
     lampMat: lights ? lights.lampMat : null,
+    lampsLit: lights ? lights.lampsLit : null,
     nightMats,
     rooftops,
     facts,
@@ -3953,10 +3955,8 @@ export class Scenery {
         for (const m of this.town.nightMats) m.emissiveIntensity = want;
       }
     }
-    // Aviation lights on the towers blink, one second in two.
-    if (this.town && this.town.lampMat) {
-      this.town.lampMat.emissiveIntensity = (this.t % 2) < 1 ? (weather.isNight ? 3 : 1.4) : 0.15;
-    }
+    // Aviation lights on the towers: lit from sunset to dawn, steady red (world/skyline.js lampLevel).
+    if (this.town && this.town.lampsLit) this.town.lampsLit(this.t, weather);
     // Boats trundle along. They steer away before they run aground — without
     // this they sail happily up the nearest hillside, which is a very odd
     // thing to fly past.

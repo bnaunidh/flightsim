@@ -188,6 +188,7 @@ export const TOUCH_COVERAGE = Object.freeze({
   paxLookLeft: feature('src/features/passenger/ui.js', 'the passenger card\'s ◀ LOOK button, held — or drag a finger on the picture', 'data-pax-act="left"'),
   paxLookRight: feature('src/features/passenger/ui.js', 'the passenger card\'s LOOK ▶ button, held — or drag a finger on the picture', 'data-pax-act="right"'),
   paxSkip: feature('src/features/passenger/ui.js', 'the passenger card\'s SKIP BOARDING / SKIP TO DESCENT button', 'data-pax-act="skip"'),
+  // (Get out, O, in a passenger's seat: the passenger card's GET OUT button, data-pax-act="out" — the walker's prompt is not offered to a rider.)
   interact: feature('src/features/onfoot.js', 'The Use button on the walking thumbs, or a tap on the prompt (interact.js)', "id: 'use'"),
   retry: feature('src/game/fun-kit.js', 'The debrief\'s own first button: R only presses it, a finger taps it, and a tap anywhere skips the finale before it', 'pressPrimary'),
   eventSkip: {

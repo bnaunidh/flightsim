@@ -1,7 +1,10 @@
 /**
- * Holiday decorations at the home field (the owner, 2026-11-01: "nov 1st its
- * time to get ready for christmas"): on by themselves Dec 1 - Jan 6 only, so
- * the Nov 4 class demo is untouched; steady lights (flash-safe); one Points draw.
+ * Holiday decorations (the owner, 2026-11-01: "nov 1st its time to get ready
+ * for christmas"; 2026-12-09: "christmas stuff doesnt work, and christmas decor
+ * should be on planes aswell"): on by themselves Dec 1 - Jan 6 only, so the
+ * Nov 4 class demo is untouched; steady lights (flash-safe); one Points draw a
+ * field; the aeroplanes' part is its own lazy module, off the first load.
+ * What a player SEES is tests/features/festive.browser.js and festive-planes.browser.js.
  */
 import { readFileSync } from 'node:fs';
 const SRC = new URL('../../src/', import.meta.url).href;
@@ -21,12 +24,23 @@ ok('up on Jan 1 to Jan 6, down on Jan 7', inSeason(d(1, 1)) && inSeason(d(1, 6))
 ok('"On" and "Off" beat the calendar', decorationsOn('on', d(7, 1)) && !decorationsOn('off', d(12, 25)));
 ok('?festive=1 puts them up for a test', decorationsOn('off', d(7, 1), true));
 ok('flash-safe: nothing in it animates the lights', !/requestAnimationFrame|Math\.sin\([^)]*time|opacity\s*=|\.size\s*=/.test(src.slice(src.indexOf('registerExtension'))));
-ok('one Points draw for every bulb', (src.match(/new THREE\.Points\(/g) || []).length === 1);
+ok('one Points draw for every bulb of a field', (src.match(/new THREE\.Points\(/g) || []).length === 1);
+ok('a bulb has one size and one floor in pixels, day and night', /export const BULB = Object\.freeze\(\{ size: [\d.]+, minPx: [\d.]+ \}\)/.test(src) && /clamp\( gl_PointSize, festiveMinPx/.test(src));
+ok('a field is taken down (and its geometry freed) when the decorations go off', /function takeDown\(\)[\s\S]{0,200}removeFromParent\(\)[\s\S]{0,120}dispose\(\)/.test(src));
+ok("the World Map's other fields are decorated from their own plans", /export function fieldSite\(/.test(src) && /fieldPlan/.test(src) && /wp\.outstations/.test(src));
+const planes = readFileSync(new URL('../../src/features/festive/planes.js', import.meta.url), 'utf8');
+ok('the aeroplanes: fetched only while the decorations are up (a dynamic import, not a static one)', /import\('\.\/festive\/planes\.js'\)/.test(src) && !/^import .*festive\/planes/m.test(src));
+ok('the aeroplanes: flash-safe — paint and steady bulbs, nothing driven by a clock', !/requestAnimationFrame|Math\.sin\([^)]*(time|clock|now)|\.opacity\s*=|emissiveIntensity\s*=|\.size\s*=/.test(planes));
+ok('the aeroplanes: no hats, no faces', !/santa|\bhats?\b|googly|reindeer|antler/i.test(planes.replace(/No hats, no faces\./, '')));
+ok('the aeroplanes: every decal is laid by casting at the skin, a fixed lift off it', /export const LIFT = 0\.012/.test(planes) && /intersectObjects\(E\.meshes/.test(planes));
+const adapter = readFileSync(new URL('../../src/aircraft/model-adapter.js', import.meta.url), 'utf8');
+ok('every aeroplane built is offered to the dresser (model-adapter modelMade), and nothing else of it is in the first load', /if \(modelMade\.fn\) modelMade\.fn\(m, t, opts\)/.test(adapter) && !/festive/.test(adapter.replace(/features\/festive\/planes\.js/, '')));
 const store = readFileSync(new URL('../../src/core/storage.js', import.meta.url), 'utf8');
-ok("the setting defaults to 'auto'", /festive: 'auto'/.test(store));
+ok("the setting defaults to 'auto', the aircraft's to on", /festive: 'auto'/.test(store) && /festivePlanes: true/.test(store));
 const menus = readFileSync(new URL('../../src/ui/menus.js', import.meta.url), 'utf8');
 ok('Settings → Graphics has the Holiday decorations picker (works by touch: a select)', /<select data-set="festive">/.test(menus));
 const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
-ok('it is in the offline cache', /src\/features\/festive\.js/.test(sw));
+ok('...and the "on the aircraft" box (works by touch: a 44 px checkbox row)', /<label class="check check-perf"><input type="checkbox" data-set="festivePlanes">/.test(menus));
+ok('both files are in the offline cache', /src\/features\/festive\.js/.test(sw) && /src\/features\/festive\/planes\.js/.test(sw));
 console.log(`\nfestive: ${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

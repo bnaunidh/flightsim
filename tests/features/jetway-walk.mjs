@@ -193,7 +193,10 @@ for (const m of MAPS.MAPS) {
     for (let b = 3.4; b >= -0.5; b -= 0.1) for (const du of [-0.6, 0, 0.6]) if (blocked(g.link + du, b, y)) clear = false;
     ok(`${m.id} gate ${g.number}: the way through the wall is clear at the concourse's level`, clear);
     ok(`${m.id} gate ${g.number}: it is a wall below and above the door`, blocked(g.link, 0, 1) && blocked(g.link, 0, PL.UP + PL.JET.h + 0.4) && blocked(g.link + PL.JET.hw + 0.5, 0.45, y) && blocked(g.link - PL.JET.hw - 0.5, 0.45, y));
-    ok(`${m.id} gate ${g.number}: the door is inside the fitted core, clear of the lounge and the stairs`, g.link - PL.JET.out > P.cu0 && g.link + PL.JET.out < P.lounge.u0 && P.holes.every((h) => g.link + 1.2 < h.u0 || g.link - 1.2 > h.u1 || h.b0 > 3.6));
+    // (A gate down a concourse wing, plan.js P.wings: its door is inside that wing's own fitted-out length.)
+    const wg = g.wing ? P.wings.find((w) => w.id === g.wing) : null;
+    if (g.wing) ok(`${m.id} gate ${g.number}: the door is inside its wing`, !!wg && g.link - PL.JET.out > wg.u0 + 1 && g.link + PL.JET.out < wg.u1 - 1);
+    else ok(`${m.id} gate ${g.number}: the door is inside the fitted core, clear of the lounge and the stairs`, g.link - PL.JET.out > P.cu0 && g.link + PL.JET.out < P.lounge.u0 && P.holes.every((h) => g.link + 1.2 < h.u0 || g.link - 1.2 > h.u1 || h.b0 > 3.6));
   }
 }
 ok('a map has gate doors to test', withJets >= 1, withJets);

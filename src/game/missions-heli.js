@@ -305,6 +305,7 @@ export class HoverTask {
     this.inside = false;
     this.driftOk = false;
     this.aglOk = false;
+    this.landed = false;
     this._remote = false;
     this._said = {};
     this._peak = 0;
@@ -337,6 +338,9 @@ export class HoverTask {
     // first tick — so without this the guidance points at the map origin for
     // one frame every time a winch step begins.
     this.pos.copy(this.spec.at(ctx));
+    if (!this.spec.lesson && this.spec.land !== false && ctx.sim && ctx.sim.hud) {
+      ctx.sim.hud.notify('Hover over them for the winch, or land in the circle if the ground is flat enough.', 'info', 5);
+    }
     if (ctx.sim && typeof ctx.sim.setHoverBox === 'function') {
       ctx.sim.setHoverBox({ ...this.spec });
       this._remote = true;
@@ -382,6 +386,20 @@ export class HoverTask {
     this.inside = dist2D(ac.pos, this.pos) <= this.spec.radius;
     this.driftOk = this.drift <= this.spec.driftMax;
     this.aglOk = this.agl >= this.spec.aglMin && this.agl <= this.spec.aglMax;
+    /*
+     * Or set it down beside them. The owner: "when u gotta help/hover you can
+     * also land". Skids on dry ground inside the circle, stopped, counts the
+     * same seconds the hover does — they walk to the door instead of riding
+     * the cable. Not on the sea (a swimmer is winched or nothing), not in the
+     * hover lessons (they are there to teach the hover), and not on a step that
+     * says land: false.
+     */
+    this.landed =
+      !this.spec.lesson && this.spec.land !== false && !!ac.onGround && !ac.onWater && !ac.ditched && !ac.crashed && this.drift <= 1;
+    if (this.landed) {
+      this.aglOk = true;
+      this.driftOk = true;
+    }
 
     const ok = this.inside && this.driftOk && this.aglOk;
     const before = this.held;
@@ -406,7 +424,11 @@ export class HoverTask {
     const w = lesson ? '' : ' for the winch';
     if (this.held > 0.4 && !this._said.start) {
       this._said.start = true;
-      hud.notify(lesson ? 'That is a hover — hold it right there.' : 'Cable running — hold it exactly there.', 'good', 3);
+      hud.notify(
+        lesson ? 'That is a hover — hold it right there.' : this.landed ? 'On the ground beside them — they are coming aboard. Stay put.' : 'Cable running — hold it exactly there.',
+        'good',
+        3
+      );
     }
     if (this.held > this.spec.seconds * 0.5 && !this._said.half) {
       this._said.half = true;

@@ -375,18 +375,23 @@ export class Path {
    * telling it to. Then a forward pass limits acceleration from `v0` and a
    * backward pass limits braking into `vEnd` — so the profile is always one
    * the aeroplane can actually fly, and the runtime only has to follow it.
+   * `yaw` (rad/s) caps how fast it may swing its nose round on the ground.
    */
-  setSpeeds(target, { v0 = 0, vEnd = Infinity, accel = 1, decel = 1, latAccel = 1.6, groundOnlyLat = true } = {}) {
+  setSpeeds(target, { v0 = 0, vEnd = Infinity, accel = 1, decel = 1, latAccel = 1.6, groundOnlyLat = true, yaw = Infinity } = {}) {
     const n = this.n;
     const v = this.vmax;
     // Either may be a number or a function of the point index — the roll-out
     // brakes on the wheels, the approach before it only on the air.
     const acc = typeof accel === 'function' ? accel : () => accel;
     const dec = typeof decel === 'function' ? decel : () => decel;
+    const yawAt = typeof yaw === 'function' ? yaw : () => yaw;
     for (let i = 0; i < n; i++) {
       let t = target(i);
       const k = Math.abs(this.kappa[i]);
       if (k > 1e-5 && (!groundOnlyLat || this.ground[i])) t = Math.min(t, Math.sqrt(latAccel / k));
+      // On the wheels, no faster round a corner than the type turns (`yaw`, rad/s):
+      // a 747 swung through a 14 m corner at 19 deg/s, which nobody steers.
+      if (k > 1e-5 && this.ground[i]) t = Math.min(t, yawAt(i) / k);
       v[i] = t;
     }
     v[0] = Math.min(v[0], v0);

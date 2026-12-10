@@ -179,13 +179,76 @@ export async function check(sim, r, say) {
       if (BD().S.view && BD().S.view.skip && i > 10) BD().S.view.skip();
     }
     await until(() => ui().card.shown, 1500);
-    ok('...then stands over the crash card, in the middle, to be answered first', sim.state === 'debrief' && ui().card.shown && ui().card.modal, `${sim.state} ${JSON.stringify(ui().card)}`);
+    await wait(350);
+    ok('...then stands with the crash card (above it where there is room, else in the middle)', sim.state === 'debrief' && ui().card.shown && (ui().card.modal || ui().card.above), `${sim.state} ${JSON.stringify(ui().card)}`);
+    // The owner, 2026-12-09: "the replay button after crash does nothing" — it was under this card's veil.
+    const reach = (b) => {
+      const q = b.getBoundingClientRect();
+      const top = document.elementFromPoint(q.left + q.width / 2, q.top + q.height / 2);
+      return top === b || b.contains(top);
+    };
+    const crashBtns = [...document.querySelectorAll('[data-screen="debrief"] [data-actions] button')].filter((b) => b.getClientRects().length);
+    const dead = crashBtns.filter((b) => !reach(b)).map((b) => b.textContent);
+    ok('...and takes no click that is not on it: every crash-card button ("Watch the replay", "Reset on the runway") is still reached', crashBtns.length >= 2 && dead.length === 0 && getComputedStyle(document.querySelector('.rec-wrap')).pointerEvents === 'none', `${crashBtns.length} buttons, under the card: ${dead.join(' | ') || 'none'}`);
     const disc = () => document.querySelector('[data-rec-card] [data-rec="discard"]');
     disc().click();
     ok('Discard asks twice', /again to discard/.test(disc().textContent) && ui().card, disc().textContent);
     disc().click();
     ok('...the second tap throws it away', !ui().card);
     clearTimeout(sim._crashDebriefT);
+
+    /* ---- 6b: a Saved card does not stand in the way of the pause card ---- */
+    log('a saved card and the pause card');
+    await sim.startMode('free', calm);
+    fly(30);
+    D().start();
+    fly(60);
+    D().stop('user');
+    await until(() => ui().card && ui().card.shown);
+    document.querySelector('[data-rec-card] [data-rec="save"]').click();
+    await until(() => ui().card && ui().card.saved);
+    ok('saved in flight: the card stays, saying Saved', ui().card && ui().card.shown && /Saved/.test(ui().card.head));
+    sim.pause();
+    await until(() => !ui().card, 1500);
+    const more = document.querySelector('[data-pause-more]');
+    ok('...and goes when the pause card comes up: "More options" (where it said the recording is) is reached', !ui().card && sim.state === 'paused' && more && reach(more), JSON.stringify(ui().card));
+    sim.resume();
+    D().start();
+    fly(40);
+    D().stop('user');
+    await until(() => ui().card && ui().card.shown);
+    sim.pause();
+    await wait(350);
+    ok('an UNSAVED card stays over the pause card (it still has a question), and still takes no click that is not on it', ui().card && ui().card.shown && ui().card.modal && getComputedStyle(document.querySelector('.rec-wrap')).pointerEvents === 'none' && reach(document.querySelector('[data-rec-card] [data-rec="save"]')), JSON.stringify(ui().card));
+    sim.resume();
+    D().start();
+    ok('starting a new recording leaves an unanswered card alone (only a Saved one is put away)', !!ui().card);
+    D().stop('user');
+    ui().closeCard();
+
+    /* ---- 6c: a replay that breaks is closed, not left holding the game ---- */
+    log('a replay that breaks');
+    await sim.startMode('free', calm);
+    fly(30);
+    D().start();
+    fly(60);
+    const brk = D().stop('user');
+    await until(() => ui().card && ui().card.shown);
+    await ui().play(sim, brk, 'card');
+    fly(3);
+    const wasPlaying = BD().replaying && sim.state === 'paused';
+    const warn = console.warn;
+    console.warn = () => {};
+    for (const f of BD().S.rec.frames) f.pos = null; // the next frame of it throws
+    try {
+      fly(2);
+    } finally {
+      console.warn = warn;
+    }
+    ok('a replay that throws mid-play is closed: the flight is given back (flying, HUD on) and the player is gone', wasPlaying && !BD().replaying && sim.state === 'flying' && !document.documentElement.classList.contains('is-replaying') && sim.hud.enabled !== false, `${wasPlaying} ${BD().replaying} ${sim.state} ${document.documentElement.className}`);
+    ok('...and the recorder\'s card is back on screen, not hidden for the rest of the session', ui().card && ui().card.shown, JSON.stringify(ui().card));
+    BD().S.warned = false;
+    ui().closeCard();
 
     /* ---- 7: the crash replay's pre-roll survives pause / resume ---- */
     log('the crash replay after pause and resume');

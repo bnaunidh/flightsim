@@ -201,7 +201,10 @@ export async function check(sim, r, say) {
       for (const map of ['kestrel', 'gateway', 'world']) {
         if (!want(`trip-${map}`)) continue;
         if (sim.state !== 'menu') sim.quitToMenu('main');
-        const T = await trip(map);
+        // The big fields have the airport traffic to give way to on the way out and on the way in — the World Map
+        // too since 2026-12-08 (measured: Gateway 1,441 s, Haven to Longbank 1,381-1,483 s) — so they get the
+        // passenger check's 30 minutes rather than Kestrel's 25.
+        const T = await trip(map, 'a320', map === 'kestrel' ? {} : { secs: 1800 });
         const st = T.st;
         const d = st.debrief;
         const phases = ['checklist', 'start', 'push', 'taxi-out', 'hold-short', 'lineup', 'takeoff', 'climb', 'cruise', 'approach', 'final', 'rollout', 'taxi-in', 'park', 'done'];

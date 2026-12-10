@@ -115,6 +115,10 @@ export async function check(sim, r, say = () => {}) {
     /* ---- move it onto the field: it hits things ---- */
     const T = sim.tornado;
     T.setRating(4);
+    // You, well out of its way and high: left to fly itself the test's Skylark sometimes sank into
+    // the funnel and was torn apart (base v83.2 too, 1 run in 3), and with you crashed the tower
+    // rightly says no "operations resume" - the check below then failed for the test, not the game.
+    if (sim.aircraft && !sim.aircraft.crashed) sim.aircraft.pos.set(-6000, Math.max(sim.aircraft.pos.y, 900), -6000);
     T.pos.set(0, 0, 60);
     T.drift.set(30, 0, 0);
     T.t = 10;

@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.2';
+const CACHE_VERSION = 'island-flight-v83.3';
 
 const PRECACHE = [
   './',
@@ -247,6 +247,7 @@ const PRECACHE = [
   'src/features/traffic/planner.js',
   'src/features/traffic/rules.js',
   'src/features/traffic/sound.js',
+  'src/features/traffic/world-field.js',
   // Added by tools/sync-precache.mjs.
   'src/features/multiplayer/lobby.js',
   'src/features/multiplayer/lobbyui.js',
@@ -591,6 +592,7 @@ const PRECACHE = [
   'src/world/turbulence.js',
   // Added by tools/sync-precache.mjs.
   'src/features/festive.js',
+  'src/features/festive/planes.js',
   // Added by tools/sync-precache.mjs.
   'src/features/scp-models.js',
   'src/features/world-traffic.js',
@@ -719,6 +721,7 @@ const PRECACHE = [
   'src/features/terminal/interior.js',
   'src/features/terminal/look.js',
   'src/features/terminal/plan.js',
+  'src/features/terminal/wing.js',
   'src/features/walk-in.js',
   // Added by tools/sync-precache.mjs.
   'src/world/worldmap/field-detail.js',

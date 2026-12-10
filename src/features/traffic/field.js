@@ -34,7 +34,7 @@
  * do you get from one to the runway, and how do you get back.
  */
 
-import { AIRPORT, heightAt, isPaved, OBSTACLES, MAP } from '../../world/terrain.js';
+import { AIRPORT, heightAt, isPaved, isOnRunway, isOnRunway2, OBSTACLES, MAP } from '../../world/terrain.js';
 import * as AP from '../../world/airport.js';
 import * as TAXI from '../../game/taxi.js';
 import { Draft, DEG, wrapPi } from './path.js';
@@ -103,6 +103,38 @@ const MIN_SWING = 8;
 /** Made ground from the airport layout, [{x0,x1,z0,z1}], or null on the stock field. */
 let PAVE = null;
 
+/*
+ * WHOSE FIELD. The loaded map's airport (terrain.js AIRPORT), always — except on
+ * the World Map, where the field the traffic lives at can be another of the
+ * sea's airports: the one a trip is arriving at (./world-field.js works out
+ * which, and features/traffic.js moves the traffic there). HOME is that field
+ * in the airport's own words, with its geometry and its free stands measured
+ * already; null everywhere else, and then everything below reads AIRPORT as it
+ * always has.
+ *   { id, elev, headingDeg: 90, runway: { cx, cz, length, halfWidth }, runway2: null,
+ *     geometry (readLayout's shape), slots (parkingSlots' shape) }
+ */
+let HOME = null;
+export function setHome(h) {
+  HOME = h || null;
+}
+export function home() {
+  return HOME;
+}
+/** The airport the traffic is at: HOME on the World Map away from the start, the map's own otherwise. */
+export function homeAirport() {
+  return HOME || AIRPORT;
+}
+/** terrain.js isOnRunway / isOnRunway2, for the traffic's own field. */
+export function onRunway(x, z, margin = 0) {
+  if (!HOME) return isOnRunway(x, z, margin);
+  const r = HOME.runway;
+  return Math.abs(z - r.cz) <= r.halfWidth + margin && Math.abs(x - r.cx) <= r.length / 2 + margin;
+}
+export function onRunway2(x, z, margin = 0) {
+  return HOME ? false : isOnRunway2(x, z, margin);
+}
+
 /** Height of the surface the wheels are on at (x, z). */
 export function groundY(x, z) {
   // The pavement is laid flat at field elevation (+5 to 7 cm) whatever the
@@ -110,10 +142,10 @@ export function groundY(x, z) {
   if (PAVE) {
     for (let i = 0; i < PAVE.length; i++) {
       const p = PAVE[i];
-      if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return AIRPORT.elev + 0.06;
+      if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1) return homeAirport().elev + 0.06;
     }
   }
-  if (isPaved(x, z)) return AIRPORT.elev + 0.06;
+  if (isPaved(x, z)) return homeAirport().elev + 0.06;
   return heightAt(x, z) + 0.02;
 }
 
@@ -418,14 +450,15 @@ function stockGeometry(rw) {
  */
 export function buildField() {
   PAVE = null;
-  const rw = AIRPORT && AIRPORT.runway;
+  const A = homeAirport();
+  const rw = A && A.runway;
   if (!rw) return fail('this map has no runway');
-  if (Math.abs(((AIRPORT.headingDeg ?? 90) % 180) - 90) > 1) {
+  if (Math.abs(((A.headingDeg ?? 90) % 180) - 90) > 1) {
     return fail('this runway does not run east-west like the taxiways');
   }
   if (rw.length < 600) return fail('the runway is too short for traffic');
 
-  let g = readLayout(rw);
+  let g = HOME ? HOME.geometry || { bad: 'this airfield has no taxiway' } : readLayout(rw);
   if (g && g.bad) return fail(g.bad);
   if (!g) {
     if (Math.abs(rw.cx) > 1 || Math.abs(rw.cz) > 1) return fail('the taxiways on this map are not beside its runway');
@@ -436,7 +469,7 @@ export function buildField() {
   }
   PAVE = g.pave && g.pave.length ? g.pave : null;
 
-  const elev = AIRPORT.elev;
+  const elev = A.elev;
   const half = rw.length / 2;
   const side = g.side;
   const cx = g.cx;
@@ -444,6 +477,7 @@ export function buildField() {
   const field = {
     ok: true,
     mapId: MAP && MAP.id,
+    homeId: HOME ? HOME.id : null,
     layout: g.source,
     military: g.military,
     elev,
@@ -484,7 +518,7 @@ export function buildField() {
    * Taxiing along a runway is legitimate at a small field, and without it a
    * runway 27 departure would have to backtrack from the middle.
    */
-  const r2 = AIRPORT.runway2;
+  const r2 = A.runway2;
   field.r2 = null;
   if (r2) {
     const ns = Math.abs((((r2.headingDeg ?? 180) % 180) + 180) % 180) < 1;
@@ -541,7 +575,7 @@ export function buildField() {
    */
   let raw = null;
   try {
-    const got = typeof AP.parkingSlots === 'function' ? AP.parkingSlots() : null;
+    const got = HOME ? HOME.slots : typeof AP.parkingSlots === 'function' ? AP.parkingSlots() : null;
     if (Array.isArray(got) && got.length) raw = got.filter((s) => s && Number.isFinite(s.x) && Number.isFinite(s.z));
   } catch (e) {
     console.warn('[traffic] airport parkingSlots() threw.', e);
@@ -762,7 +796,7 @@ export function pushbackDraft(field, slot, perf, towardX) {
  */
 export function taxiOutDraft(field, perf, from, noseDir, cx) {
   const big = perf.length >= BIG;
-  const r = big ? 24 : 14;
+  const r = perf.taxiR || (big ? 24 : 14);
   const pts = [{ x: from.x, z: from.z, r: 0 }];
   const onLane = field.apronLane && Math.abs(from.z - field.Z(field.apronLane.w)) < 1;
   if (onLane) {
@@ -814,7 +848,7 @@ export function lineupDraft(field, rw, perf, cx) {
   const from = h.onTaxiway
     ? [
         { x: h.x, z: field.twZ, r: 0 },
-        { x: cx, z: field.twZ, r: perf.length >= 44 ? 24 : 14 },
+        { x: cx, z: field.twZ, r: perf.taxiR || (perf.length >= 44 ? 24 : 14) },
       ]
     : [{ x: cx, z: field.holdZ, r: 0 }];
   if (aheadFrom(straightStop) >= need) {
@@ -886,7 +920,7 @@ export function uTurn(d, moveDir, cz, w, away = 1, blend = UTURN_BLEND, back = t
  */
 export function taxiInDraft(field, perf, ex, slot, start = null) {
   const big = perf.length >= BIG;
-  const r = big ? 24 : 14;
+  const r = perf.taxiR || (big ? 24 : 14);
   /*
    * From the exit's holding point — or from `start`, somewhere on the
    * taxiway itself ({ x }): the far side of the crosswind runway, say.

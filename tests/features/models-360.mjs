@@ -119,6 +119,132 @@ const count = (s, re) => (s.match(re) || []).length;
       ok(`nose doors: ...and from the procedural one with the skin off`, doors.position.y === move[1].y);
     }
   }
+  /*
+   * "weird wheels" (the owner, 2026-12-08, on foot under the C-5: most tyres bright white, the bogies
+   * hanging under thin struts). Three things:
+   *   - a wheel's colours are in its vertices: with one ring at the rim, the hub's grey ran out across
+   *     the whole sidewall, and a wheel seen side-on was a pale disc;
+   *   - a PARKED aeroplane is baked (world/airport-kit.js), and the bake painted every wheel in its
+   *     material's colour, which is white;
+   *   - the C-5 file has no gear pods: the game's wheels hung a metre under a smooth hull.
+   */
+  {
+    const K = await import(SRC + 'world/airport-kit.js');
+    const lum = (c, i) => (c.getX(i) + c.getY(i) + c.getZ(i)) / 3;
+    for (const id of ['c5', 'an225', 'belugaxl', 'dreamlifter', 'a380', 'b747', 'b737']) {
+      // Flown: every triangle of a tyre past its rim is rubber.
+      const m = A.createAircraftModel({ type: T.getAircraft(id), realModel: false });
+      m.userData.update(1 / 30, { gearPos: 1, onGround: true }, {});
+      let pale = 0;
+      let wheels = 0;
+      let white = 0;
+      m.traverse((o) => {
+        if (!o.isInstancedMesh || !/tyres/i.test(o.name)) return;
+        wheels += o.count;
+        if (!o.material.vertexColors || !o.geometry.attributes.color) white++;
+        const g = o.geometry;
+        const [pos, col, ix] = [g.attributes.position, g.attributes.color, g.index.array];
+        g.computeBoundingBox();
+        const r = g.boundingBox.max.y;
+        for (let t = 0; t + 2 < ix.length; t += 3) {
+          const tri = [ix[t], ix[t + 1], ix[t + 2]];
+          // (the axle is along x: a corner's radius is in y and z)
+          const far = Math.max(...tri.map((i) => Math.hypot(pos.getY(i), pos.getZ(i))));
+          if (far > r * 0.6 && tri.some((i) => lum(col, i) > 0.05)) pale++;
+        }
+      });
+      ok(`tyres: the ${id}'s ${wheels} wheels are rubber from the rim out (not the hub's grey across the sidewall)`, wheels > 0 && !white && pale === 0, `${pale} pale sidewall triangles`);
+      // Parked: the bake keeps the rubber. The tread is the lowest thing on the aeroplane.
+      const bake = K.bakeModel(m);
+      const plain = bake.parts.find((q) => q.plain);
+      const [pp, pc] = [plain.geometry.attributes.position, plain.geometry.attributes.color];
+      let low = Infinity;
+      for (let i = 0; i < pp.count; i++) low = Math.min(low, pp.getY(i));
+      let [tread, bright] = [0, 0];
+      for (let i = 0; i < pp.count; i++) {
+        if (pp.getY(i) > low + 0.04) continue;
+        tread++;
+        if (lum(pc, i) > 0.05) bright++;
+      }
+      ok(`tyres: a parked ${id} stands on dark rubber (the bake keeps a wheel's own colours)`, tread > 0 && bright === 0, `${bright} of ${tread} tread corners pale`);
+    }
+    // The C-5's pods: there (in the skin; on the game's own hull, which a parked one is baked from), and
+    // every main wheel's top is up inside one.
+    await R.loadRealModel('c5');
+    const seated = (m, pods) => {
+      let [n, out, worst] = [0, 0, 0];
+      if (!pods) return { n, out, worst };
+      m.updateMatrixWorld(true);
+      const pp = pods.geometry.attributes.position;
+      const inst = new THREE.Matrix4();
+      const c = new THREE.Vector3();
+      const v = new THREE.Vector3();
+      const at = [];
+      for (let i = 0; i < pp.count; i++) at.push(v.fromBufferAttribute(pp, i).applyMatrix4(pods.matrixWorld).toArray());
+      m.traverse((o) => {
+        if (!o.isInstancedMesh || !/bogie tyres/.test(o.name)) return;
+        o.geometry.computeBoundingBox();
+        const r = o.geometry.boundingBox.max.y;
+        for (let k = 0; k < o.count; k++) {
+          o.getMatrixAt(k, inst);
+          c.setFromMatrixPosition(inst.premultiply(o.matrixWorld));
+          // The pod's underside over this wheel.
+          let under = Infinity;
+          for (const q of at) if (Math.abs(q[0] - c.x) < 0.25 && Math.abs(q[2] - c.z) < 0.45) under = Math.min(under, q[1]);
+          n++;
+          const gap = under - (c.y + r);
+          if (!(gap < 0.03)) out++;
+          if (gap > worst) worst = gap;
+        }
+      });
+      return { n, out, worst };
+    };
+    const m = A.createAircraftModel({ type: T.getAircraft('c5'), realModel: true });
+    m.userData.update(1 / 30, { gearPos: 1, onGround: true }, {});
+    const rm = m.userData.realModel;
+    const pods = rm && rm.gear && rm.gear.pods;
+    const sr = seated(m, pods);
+    ok("gear pods: the C-5's 24 main wheels sit up in its pods (no strut showing over a tyre)", !!pods && pods.parent === rm.skin && sr.n === 24 && sr.out === 0, pods ? `${sr.n} wheels, ${sr.out} below a pod, worst gap ${sr.worst.toFixed(2)} m` : 'no pods');
+    // (Its own hull's parts are merged by material: looked for by ray. From just inside a tyre's top, straight
+    // down: the pod's underside, a hand's breadth below -- or, with no pod round the wheel, nothing.)
+    R.setRealModels(false);
+    const own = A.createAircraftModel({ type: T.getAircraft('c5') });
+    R.setRealModels(true);
+    own.userData.update(1 / 30, { gearPos: 1, onGround: true }, {});
+    own.updateMatrixWorld(true);
+    const hull = own.getObjectByName('Cabin and centre fuselage').children.filter((q) => q.isMesh && !q.isInstancedMesh);
+    for (const q of hull) for (const mt of [].concat(q.material)) mt.side = THREE.DoubleSide;
+    const ray = new THREE.Raycaster();
+    ray.layers.enableAll();
+    const inst = new THREE.Matrix4();
+    const c = new THREE.Vector3();
+    let [n, bare] = [0, 0];
+    own.traverse((o) => {
+      if (!o.isInstancedMesh || !/bogie tyres/.test(o.name)) return;
+      o.geometry.computeBoundingBox();
+      const r = o.geometry.boundingBox.max.y;
+      for (let k = 0; k < o.count; k++) {
+        o.getMatrixAt(k, inst);
+        c.setFromMatrixPosition(inst.premultiply(o.matrixWorld));
+        c.y += r - 0.02;
+        ray.set(c, new THREE.Vector3(0, -1, 0));
+        ray.far = 0.4;
+        n++;
+        if (!ray.intersectObjects(hull, false).length) bare++;
+      }
+    });
+    ok("gear pods: ...and in the game's own hull's (a parked C-5 is baked from it)", n === 24 && bare === 0, `${n} wheels, ${bare} with no pod round the top of the tyre`);
+    const strays = [];
+    const tplC5 = await R.loadRealModel('c5');
+    for (const o of [tplC5.root.getObjectByName('skin_l'), tplC5.root.getObjectByName('skin_r')]) {
+      o.traverse((q) => {
+        if (!q.isMesh) return;
+        const [pos, ix] = [q.geometry.attributes.position, q.geometry.index.array];
+        for (let t = 0; t < ix.length; t++) if (pos.getY(ix[t]) < -3.5 && Math.abs(pos.getZ(ix[t]) + 19.4) < 1) strays.push(pos.getY(ix[t]));
+      });
+    }
+    ok("leftover gear: nothing of the C-5 file's nose leg hangs under its chin", strays.length === 0, `${strays.length} corners below the belly`);
+  }
   {
     // The doors' shapes (fleet/extra/airliners.js refitLeg, models/civil-details.js oleoLeg).
     R.setRealModels(false);

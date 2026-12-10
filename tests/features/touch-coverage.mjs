@@ -162,6 +162,9 @@ ok('menus: the game switcher and credits bar is hidden on the debrief, the pause
   /const overFlight = name === 'pause' \|\| \(name === 'settings' && this\.settingsReturn === 'pause'\);\s*if \(this\.bar\) this\.bar\.hidden = name === 'debrief' \|\| overFlight;/.test(read('src/ui/menus.js')));
 ok('touch: the icon-only camera pad has a name (aria-label)', /tap\(icon\('camera', 18\), 'camera'\)\.setAttribute\('aria-label', 'Change view'\)/.test(read('src/ui/touch.js')));
 ok('touch playtest: the rival study\'s screens are in the device list (740x360, 844x390, 1366x768)', /w: 740, h: 360/.test(read('tests/features/touch-coverage.playtest.mjs')) && /w: 844, h: 390/.test(read('tests/features/touch-coverage.playtest.mjs')) && /w: 1366, h: 768/.test(read('tests/features/touch-coverage.playtest.mjs')));
+ok('touch: a passenger has a way off without a keyboard: the passenger card\'s GET OUT button, which takes O\'s own way out (the walker\'s prompt is not offered to a rider)',
+  /data-pax-act="out"/.test(read('src/features/passenger/ui.js')) && /act === 'out'\) onFoot\.pressO\(sim\)/.test(read('src/features/passenger/index.js')) && /trip\.end\('got out'\)/.test(read('src/features/onfoot.js')));
+ok('touch: the arrival pass, folded away, is a button to tap (the chip)', /className = 'pax-chip'/.test(read('src/features/passenger/ui.js')) && /min-height: 44px/.test(read('src/features/passenger/ui.js')));
 
 /* ---------------- report ---------------- */
 

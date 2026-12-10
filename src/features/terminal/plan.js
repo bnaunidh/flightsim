@@ -20,10 +20,18 @@
  * spandrel along both long walls. That is why the gates are upstairs, as they
  * are at a real two-level terminal.
  *
- * A hub's terminal is a kilometre long: only a core of it, CORE_U either side of
- * the middle, is fitted out, with a wall across each end.
+ * A hub's terminal is a kilometre long: a core of it, CORE_U either side of the
+ * middle, is the head house above. Past each end of the core is a CONCOURSE
+ * WING (world/airport-layout.js terminalParts: lower, under a flat roof), and
+ * it is fitted out too (the owner, 2026-12-08: "the smaller part of the
+ * airport doesnt have an inside"): the head's concourse carried on at the same
+ * level through an opening in the core's end wall, airside, as a real linear
+ * terminal's piers are — gate lounges along the glass, the walkway, shops and
+ * toilets along the back, the building's end wall at the far end. Nothing is
+ * under a wing's floor. `P.wings` says where they are.
  */
 import { terminalDoors, DOOR, ENTRANCES_U } from '../life/doors.js';
+import { terminalParts } from '../../world/airport-layout.js';
 
 /** Metres. */
 export const UP = 4.6;
@@ -49,6 +57,12 @@ const LOUNGE_LEN = 34;
  * bridge's fixed link and JET.h high. Shut, it is a wall (interior.js).
  */
 export const JET = Object.freeze({ hw: 1.05, h: 2.35, out: 1.75, top: 3.1, b0: 0.3, b1: 0.6 });
+/** A wing's ceiling is at least this far under its roof's eaves; the way into a wing is this far under the ceiling. */
+export const WING_ROOF_CLEAR = 1.2;
+const WING_LINTEL = 1.2;
+/** A shop every so many metres down a wing, and how wide it is. */
+const WING_SHOP_EVERY = 68;
+const WING_SHOP_W = 15;
 
 /** Can this terminal be walked into? Regional and hub passenger terminals. */
 export function canWalkIn(lay) {
@@ -112,7 +126,35 @@ export function planInterior(lay) {
   const shopB0 = B - SHOP_DEPTH;
   const walkB0 = shopB0 - WALKWAY;
   const inCore = (u) => u > cu0 + 2 && u < cu1 - 2;
-  const doors = terminalDoors(lay).filter((d) => inCore(d.u));
+  const allDoors = terminalDoors(lay);
+  const doors = allDoors.filter((d) => inCore(d.u));
+  /*
+   * The wings: from the core's end wall out to the building's. `s` is which
+   * way it runs from the head (-1 towards u0); `open` the way in through the
+   * core's wall, b `a`..`b` and `h` high; `ceil` its ceiling over the field.
+   * The +u one starts beside the airline lounge, which gives up its back to a
+   * corridor (below): the walkway carried on past it.
+   */
+  const wings = [];
+  if (lay.shape === 'hub') {
+    for (const p of terminalParts(u0, u1, H)) {
+      if (p.head) continue;
+      const s = p.u1 <= mid ? -1 : 1;
+      const inner = s < 0 ? cu0 : cu1;
+      const outer = s < 0 ? u0 : u1;
+      const ceil = Math.min(CEIL, p.H - WING_ROOF_CLEAR);
+      if (Math.abs(outer - inner) < 40 || ceil - UP < 3.4) continue;
+      wings.push({
+        id: s < 0 ? 'wing-a' : 'wing-b', s, inner, outer, u0: Math.min(inner, outer), u1: Math.max(inner, outer), H: p.H, ceil,
+        open: { a: s < 0 ? 0.3 : walkB0, b: shopB0, h: ceil - UP - WING_LINTEL },
+        gates: [], seatBlocks: [], shops: [], toilets: [], columns: [], posters: [], bus: [], routes: [],
+      });
+    }
+  }
+  const wingAt = (u) => wings.find((w) => u >= w.u0 && u <= w.u1) || null;
+  const wingB = wings.find((w) => w.s > 0) || null;
+  /** How deep the lounge is: to the hall wall, or to the corridor past it. */
+  const LB = wingB ? walkB0 : B;
   const air = doors.filter((d) => d.side === 'air');
   const land = doors.filter((d) => d.side === 'land');
 
@@ -140,6 +182,15 @@ export function planInterior(lay) {
     const u = linkOf(d, st);
     if (u - JET.out > cu0 + 1 && u + JET.out < cu1 - LOUNGE_LEN - 1) jets.push(u);
   }
+  // And down each wing: every stand there with a bridge.
+  const wingAir = allDoors.filter((d) => d.side === 'air' && !inCore(d.u) && wingAt(d.u));
+  for (const d of wingAir) {
+    const st = standOf(d);
+    const w = wingAt(d.u);
+    if (!st || !st.bridge) continue;
+    const u = linkOf(d, st);
+    if (u - JET.out > w.u0 + 1 && u + JET.out < w.u1 - 1) jets.push(u);
+  }
   const jetGaps = jets.map((u) => ({ a: u - JET.hw, b: u + JET.hw }));
   for (const [a, c] of spans(u0, u1, [...air.map(gap), ...jetGaps])) solid(a, c, -0.5, 0.3, 0, H);
   for (const g of jetGaps) {
@@ -160,9 +211,28 @@ export function planInterior(lay) {
   solid(u0 - 0.3, u0 + 0.3, 0, D, 0, H);
   solid(u1 - 0.3, u1 + 0.3, 0, D, 0, H);
   // Where the core stops, a wall right across (a hub). On a regional terminal it is the end wall.
-  for (const c of [cu0, cu1]) walls.push({ axis: 'b', lo: 0, hi: D, at: c, y0: 0, y1: CEIL, col: 'wall' });
-  if (cu0 > u0) solid(cu0 - 0.3, cu0 + 0.3, 0, D, 0, H);
-  if (cu1 < u1) solid(cu1 - 0.3, cu1 + 0.3, 0, D, 0, H);
+  // Where a wing goes on from there, the wall has the way into it, upstairs.
+  for (const c of [cu0, cu1]) {
+    const w = wings.find((q) => q.inner === c);
+    const inside = c > u0 && c < u1;
+    if (!w) {
+      walls.push({ axis: 'b', lo: 0, hi: D, at: c, y0: 0, y1: CEIL, col: 'wall' });
+      if (inside) solid(c - 0.3, c + 0.3, 0, D, 0, H);
+      continue;
+    }
+    const o = w.open;
+    // Under the concourse; from the shops' side back to the kerb; beside the way in; over it.
+    walls.push({ axis: 'b', lo: 0, hi: o.b, at: c, y0: 0, y1: UP, col: 'wall' });
+    solid(c - 0.3, c + 0.3, 0, o.b, 0, UP);
+    walls.push({ axis: 'b', lo: o.b, hi: D, at: c, y0: 0, y1: CEIL, col: 'wall' });
+    solid(c - 0.3, c + 0.3, o.b, D, 0, H);
+    if (o.a > 0.5) {
+      walls.push({ axis: 'b', lo: 0, hi: o.a, at: c, y0: UP, y1: CEIL, col: 'wall' });
+      solid(c - 0.3, c + 0.3, 0, o.a, UP, H);
+    }
+    walls.push({ axis: 'b', lo: o.a, hi: o.b, at: c, y0: UP + o.h, y1: CEIL, col: 'wall' });
+    solid(c - 0.3, c + 0.3, o.a, o.b, UP + o.h, H);
+  }
 
   /* ---- security: a room under the concourse, its lanes through the hall wall ---- */
   const sec = { u0: mid - 24, u1: mid + 1, b0: B - 8, b1: B, lanes: [] };
@@ -227,12 +297,13 @@ export function planInterior(lay) {
 
   /* ---- upstairs ---- */
   // The airline lounge has the far end to itself, glass and all.
-  const lounge = { u0: cu1 - LOUNGE_LEN, u1: cu1 - 0.3, b0: 0.3, b1: B };
+  const lounge = { u0: cu1 - LOUNGE_LEN, u1: cu1 - 0.3, b0: 0.3, b1: LB };
   // Shops: modules along the hall side of the concourse.
   const shops = [];
   const shopW = 15;
   let n = 0;
-  for (const [a, c] of spans(cu0 + 1, lounge.u0 - 1, [{ a: holes[0].u0 - 1, b: holes[0].u1 + 4 }])) {
+  // (Past the lounge too, where a corridor runs behind it to a wing.)
+  for (const [a, c] of spans(cu0 + 1, (wingB ? cu1 : lounge.u0) - 1, [{ a: holes[0].u0 - 1, b: holes[0].u1 + 4 }])) {
     const count = Math.floor((c - a) / shopW);
     if (count < 1) continue;
     const w = (c - a) / count;
@@ -241,6 +312,21 @@ export function planInterior(lay) {
       shops.push({ id: `shop-${n}`, kind, u0: a + k * w, u1: a + (k + 1) * w, b0: shopB0, b1: B });
       n++;
     }
+  }
+  // Down each wing: one every WING_SHOP_EVERY metres, the wall between them.
+  for (const w of wings) {
+    const len = w.u1 - w.u0;
+    const count = Math.max(1, Math.round(len / WING_SHOP_EVERY));
+    for (let k = 0; k < count; k++) {
+      // Counted out from the head, so the first is the same walk from it in either wing.
+      const c = w.inner + w.s * ((k + 0.5) * len) / count;
+      const kind = SHOP_KINDS[n % SHOP_KINDS.length];
+      const q = { id: `shop-${n}`, kind, u0: c - WING_SHOP_W / 2, u1: c + WING_SHOP_W / 2, b0: shopB0, b1: B, wing: w.id };
+      shops.push(q);
+      w.shops.push(q);
+      n++;
+    }
+    w.shops.sort((p, q) => p.u0 - q.u0);
   }
   for (const s of shops) {
     // Party walls, and the counter or the fittings inside.
@@ -260,20 +346,25 @@ export function planInterior(lay) {
     }
   }
   // Its wall across the concourse, with the way in off the walkway.
-  const lGap = { a: walkB0 + 0.8, b: walkB0 + 4.2 };
-  for (const [a, c] of spans(0.3, B, [lGap])) solid(lounge.u0 - 0.15, lounge.u0 + 0.15, a, c, UP, CEIL, 'a wall');
+  const lGap = wingB ? { a: LB - 7.4, b: LB - 4.0 } : { a: walkB0 + 0.8, b: walkB0 + 4.2 };
+  for (const [a, c] of spans(0.3, LB, [lGap])) solid(lounge.u0 - 0.15, lounge.u0 + 0.15, a, c, UP, CEIL, 'a wall');
+  if (wingB) {
+    // Its back wall, along the corridor to the wing.
+    walls.push({ axis: 'u', lo: lounge.u0 - 0.15, hi: cu1, at: LB, y0: UP, y1: CEIL, col: 'wall' });
+    solid(lounge.u0 - 0.15, cu1, LB - 0.15, LB + 0.15, UP, CEIL, 'a wall');
+  }
   solid(lounge.u0 - 0.15, lounge.u0 + 0.15, lGap.a, lGap.b, UP + 3, CEIL, 'a wall');
   lounge.door = lGap;
   // Reception inside the door, armchair groups down the room to the glass.
   lounge.desk = { u: lounge.u0 + 5, b: lGap.b + 2.2 };
   solid(lounge.desk.u - 1.8, lounge.desk.u + 1.8, lounge.desk.b - 0.5, lounge.desk.b + 0.5, UP, UP + 1.1, 'a desk');
   // The buffet: a counter along the back wall, clear of the door's end of the room.
-  lounge.bar = { u0: lounge.u0 + 11, u1: lounge.u1 - 3, b0: B - 1.75, b1: B - 0.95 };
+  lounge.bar = { u0: lounge.u0 + 11, u1: lounge.u1 - 3, b0: LB - 1.75, b1: LB - 0.95 };
   solid(lounge.bar.u0, lounge.bar.u1, lounge.bar.b0, lounge.bar.b1, UP, UP + 1.05, 'the buffet');
   lounge.sets = [];
   for (let a = lounge.u0 + 5; a < lounge.u1 - 2; a += 6.5) {
     // (Short of the back wall: the buffet stands along it, terminal/dress.js.)
-    for (let c = 2.4; c < B - 3.6; c += 4.2) {
+    for (let c = 2.4; c < LB - 3.6; c += 4.2) {
       if (a < lounge.u0 + 9 && c > lGap.a - 1.5 && c < lGap.b + 4) continue;
       lounge.sets.push({ u: a, b: c });
       solid(a - 1.4, a + 1.4, c - 0.85, c + 0.85, UP, UP + 0.8, 'a seat');
@@ -283,39 +374,106 @@ export function planInterior(lay) {
   // Gates: one lounge at each apron door, seats along the glass, clear of the stair wells.
   const gates = [];
   const gateW = 14;
-  for (const d of air) {
-    if (d.u > lounge.u0 - 8) continue;
+  const gateAt = (d, n) => {
     const st = standOf(d);
-    const number = st && st.number ? st.number : gates.length + 1;
+    const number = st && st.number ? st.number : n + 1;
     // Where the jet bridge's fixed link meets the wall (world/apron.js buildBridges).
     const link = linkOf(d, st);
     // `jet`: the door onto the bridge, where there is one (JET).
-    gates.push({ id: `gate-${number}`, number, stand: st, door: d, u: d.u, link, jet: jets.includes(link) ? { u: link, hw: JET.hw, h: JET.h } : null, seats: [] });
+    return { id: `gate-${number}`, number, stand: st, door: d, u: d.u, link, jet: jets.includes(link) ? { u: link, hw: JET.hw, h: JET.h } : null, seats: [] };
+  };
+  for (const d of air) {
+    if (d.u > lounge.u0 - 8) continue;
+    gates.push(gateAt(d, gates.length));
   }
   gates.sort((p, q) => p.u - q.u);
   const seatBlocks = [];
   const wells = holes.map((h) => ({ a: h.u0 - 1.2, b: h.u1 + 1.2 }));
-  gates.forEach((g, i) => {
-    const lo = Math.max(g.u - gateW, i ? (gates[i - 1].u + g.u) / 2 + 1 : cu0 + 2);
-    const hi = Math.min(g.u + gateW, i < gates.length - 1 ? (gates[i + 1].u + g.u) / 2 - 1 : lounge.u0 - 2);
-    g.desk = { u: g.link + 3.2, b: 1.0 };
-    solid(g.desk.u - 1.2, g.desk.u + 1.2, 0.55, 1.45, UP, UP + 1.1, 'a desk');
-    for (let row = 0; row < 2; row++) {
-      const b = 2.9 + row * 2.6;
-      if (b + 0.9 > walkB0) continue;
-      // The way to the bridge's door is kept clear through both rows; the desk has the front row's place beside it.
-      const clear = row ? [...wells, { a: g.link - 1.7, b: g.link + 1.7 }] : [...wells, { a: g.link - 1.7, b: g.link + 5.4 }];
-      for (const [a, c] of spans(lo, hi, clear)) {
-        const count = Math.floor((c - a + 2) / 9);
-        for (let k = 0; k < count; k++) {
-          const q = { gate: g.number, u0: a + k * 9, u1: a + k * 9 + 7, b, row };
-          seatBlocks.push(q);
-          g.seats.push(q);
+  /** Each gate of `list` (in order along u, between `from` and `to`): its desk, its rows of seats into `blocks`. */
+  const fitGates = (list, from, to, blocks) => {
+    list.forEach((g, i) => {
+      const lo = Math.max(g.u - gateW, i ? (list[i - 1].u + g.u) / 2 + 1 : from);
+      const hi = Math.min(g.u + gateW, i < list.length - 1 ? (list[i + 1].u + g.u) / 2 - 1 : to);
+      g.desk = { u: g.link + 3.2, b: 1.0 };
+      solid(g.desk.u - 1.2, g.desk.u + 1.2, 0.55, 1.45, UP, UP + 1.1, 'a desk');
+      for (let row = 0; row < 2; row++) {
+        const b = 2.9 + row * 2.6;
+        if (b + 0.9 > walkB0) continue;
+        // The way to the bridge's door is kept clear through both rows; the desk has the front row's place beside it.
+        const clear = row ? [...wells, { a: g.link - 1.7, b: g.link + 1.7 }] : [...wells, { a: g.link - 1.7, b: g.link + 5.4 }];
+        for (const [a, c] of spans(lo, hi, clear)) {
+          const count = Math.floor((c - a + 2) / 9);
+          for (let k = 0; k < count; k++) {
+            const q = { gate: g.number, u0: a + k * 9, u1: a + k * 9 + 7, b, row };
+            blocks.push(q);
+            g.seats.push(q);
+            solid(q.u0, q.u1, b - 0.75, b + 0.75, UP, UP + 0.9, 'a seat');
+          }
+        }
+      }
+    });
+  };
+  fitGates(gates, cu0 + 2, lounge.u0 - 2, seatBlocks);
+
+  /* ---- the wings ---- */
+  for (const w of wings) {
+    const top = w.ceil;
+    // Nothing is behind the shops' line but the shops: a wall along it between them, and the hall wall's line shut from end to end.
+    solid(w.u0, w.u1, B - 0.15, B + 0.3, 0, H);
+    w.back = spans(w.u0, w.u1, w.shops.map((q) => ({ a: q.u0, b: q.u1 })));
+    for (const [a, c] of w.back) solid(a, c, shopB0 - 0.15, shopB0 + 0.15, UP, H);
+    // The building's own end wall, drawn (it is solid already).
+    w.endWall = w.outer - w.s * 0.3;
+    // Gates, in order along u.
+    for (const d of wingAir) {
+      if (wingAt(d.u) !== w || d.u < w.u0 + 6 || d.u > w.u1 - 6) continue;
+      const g = gateAt(d, gates.length + w.gates.length);
+      g.wing = w.id;
+      w.gates.push(g);
+    }
+    w.gates.sort((p, q) => p.u - q.u);
+    fitGates(w.gates, w.u0 + 2, w.u1 - 2, w.seatBlocks);
+    // The stands past the building's end have no bridge and no door: their gates are at the end wall, a bus from there.
+    const far = (lay.stands || []).filter((st) => !st.bridge && st.number && (st.u - w.outer) * w.s > 0 && (st.u - w.outer) * w.s < 140)
+      .sort((p, q) => (p.u - q.u) * w.s);
+    far.slice(0, 3).forEach((st, i) => {
+      const u = w.outer - w.s * (9 + i * 9);
+      w.bus.push({ number: st.number, u, desk: { u, b: 1.0 } });
+      solid(u - 1.2, u + 1.2, 0.55, 1.45, UP, UP + 1.1, 'a desk');
+    });
+    // Somewhere to sit wherever there is no gate: a pair of rows every so often, facing the apron.
+    const used = [...w.seatBlocks.map((q) => ({ a: q.u0 - 6, b: q.u1 + 6 })), ...w.gates.map((g) => ({ a: g.link - 4, b: g.link + 7 })), ...w.bus.map((q) => ({ a: q.u - 4, b: q.u + 4 }))];
+    for (const [a, c] of spans(w.u0 + 4, w.u1 - 4, used)) {
+      const count = Math.floor((c - a + 9) / 16);
+      const pad = (c - a - (count * 16 - 9)) / 2;
+      for (let k = 0; k < count; k++) {
+        for (let row = 0; row < 2; row++) {
+          const b = 2.9 + row * 2.6;
+          if (b + 0.9 > walkB0) continue;
+          const q = { gate: null, u0: a + pad + k * 16, u1: a + pad + k * 16 + 7, b, row };
+          w.seatBlocks.push(q);
           solid(q.u0, q.u1, b - 0.75, b + 0.75, UP, UP + 0.9, 'a seat');
         }
       }
     }
-  });
+    // Toilets between the shops (a recess in the wall, its sign over the walkway), a poster either side.
+    w.back.filter(([a, c]) => c - a >= 24).forEach(([a, c], i) => {
+      const m = (a + c) / 2;
+      if (i % 2) w.toilets.push({ u: m });
+      else w.posters.push({ u: m });
+      for (const q of [-1, 1]) if (c - a > 44) w.posters.push({ u: m + q * Math.min(16, (c - a) / 2 - 6) });
+    });
+    // Columns down the walkway's edge, as in the head.
+    for (let u = w.u0 + 9; u < w.u1 - 4; u += 18) {
+      const b = walkB0 + 0.4;
+      w.columns.push({ u, b });
+      solid(u - 0.45, u + 0.45, b - 0.45, b + 0.45, UP, top, 'a column');
+    }
+    // Where its people walk.
+    w.routes.push({ y: UP + FLOOR, pts: [[w.u0 + 6, walkB0 + 2.0], [w.u1 - 6, walkB0 + 2.0]] });
+    w.routes.push({ y: UP + FLOOR, pts: [[w.u0 + 10, walkB0 + 3.6], [w.u1 - 10, walkB0 + 3.6]] });
+    gates.push(...w.gates);
+  }
 
   /* ---- the rails round the stair wells, upstairs (the stair sides stand through them) ---- */
   const rails = [];
@@ -369,6 +527,10 @@ export function planInterior(lay) {
   const P = {
     lay, T, F, D, B, H, mid, cu0, cu1, u0, u1, shopB0, walkB0,
     doors, air, land, jets, solids, walls, stairs, holes, sec, secGap, passages, shops, lounge, gates, seatBlocks, rails, columns, islands, routes,
+    wings,
+    /** All of it that is fitted out, along u: the core and its wings. */
+    fu0: wings.reduce((m, w) => Math.min(m, w.u0), cu0),
+    fu1: wings.reduce((m, w) => Math.max(m, w.u1), cu1),
     upper: { u0: cu0, u1: cu1, b0: 0, b1: B },
     /** Downstairs, the floors there are. */
     lower: [
@@ -413,4 +575,11 @@ export function floorIn(P, u, b, y) {
     }
   }
   return y > 2.6 && b <= P.B ? UP + FLOOR : FLOOR;
+}
+
+/** The wing (u, b) is in, if it is in one's fitted-out floor (upstairs, glass to the shops' backs). */
+export function wingOf(P, u, b = 1) {
+  if (b < 0 || b > P.B) return null;
+  for (const w of P.wings) if (u >= w.u0 && u <= w.u1) return w;
+  return null;
 }

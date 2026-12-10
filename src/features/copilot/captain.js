@@ -78,7 +78,7 @@ export function placeOnGround(ac, x, z, hdg, v) {
  * end. Pure numbers; `pose(out)` is where it is.
  */
 export class GroundRoute {
-  constructor(path, { v0 = 0, vmax = 7, accel = 0.7, decel = 0.9, lat = 1.1 } = {}) {
+  constructor(path, { v0 = 0, vmax = 7, accel = 0.7, decel = 0.9, lat = 1.1, yaw = Infinity } = {}) {
     this.p = path;
     this.s = 0;
     this.v = v0;
@@ -86,6 +86,9 @@ export class GroundRoute {
     this.accel = accel;
     this.decel = decel;
     this.lat = lat;
+    // How fast she may swing her nose round on the wheels (rad/s; perfFor's taxiYaw):
+    // the captain steers like a pilot, crawling round a tight corner.
+    this.yaw = yaw;
     this.i = 0;
     this.done = path.length < 0.5;
   }
@@ -103,7 +106,7 @@ export class GroundRoute {
     const look = 8 + (this.v * this.v) / (2 * this.decel);
     for (let j = this.i; j < P.n && P.s[j] < this.s + look; j++) k = Math.max(k, Math.abs(P.kappa[j]));
     let want = this.vmax;
-    if (k > 1e-4) want = Math.min(want, Math.sqrt(this.lat / k));
+    if (k > 1e-4) want = Math.min(want, Math.sqrt(this.lat / k), this.yaw / k);
     want = Math.min(want, Math.sqrt(2 * this.decel * Math.max(0, this.left - 0.3)));
     want = Math.max(want, Math.min(0.8, this.left));
     want = Math.min(want, cap);
@@ -388,7 +391,7 @@ export class Captain {
     const rw = runwayFor(field, this.trip.dir);
     const cx = rw.depConnector;
     const hp = holdPoint(field, cx, perf);
-    const r = perf.length >= 44 ? 24 : 14;
+    const r = perf.taxiR || (perf.length >= 44 ? 24 : 14);
     const pts = [{ x, z, r: 0 }];
     // A little straight ahead first, on the way she points, so the route starts as she faces.
     const fx = Math.sin(h * D2R);
@@ -434,7 +437,7 @@ export class Captain {
     const o = this.out;
     if (!this.ground) {
       ac.parkingBrake = false;
-      this.ground = new GroundRoute(this.planTaxiOut(), { vmax: this.tperf.taxi || 7 });
+      this.ground = new GroundRoute(this.planTaxiOut(), { vmax: this.tperf.taxi || 7, yaw: this.tperf.taxiYaw });
       this.C.say('taxi');
       if (ac.flapStep() < 1) this.C.ask('flapsTakeoff');
     }
@@ -528,7 +531,7 @@ export class Captain {
       // From where she is (the holding point), then the planner's line-up.
       const d = new Draft(ac.pos.x, ac.pos.z);
       for (let i = 0; i < lu.draft.n; i++) d.push(lu.draft.xs[i], lu.draft.zs[i]);
-      this.ground = new GroundRoute(d.finish(), { vmax: Math.min(6, this.tperf.taxi || 6) });
+      this.ground = new GroundRoute(d.finish(), { vmax: Math.min(6, this.tperf.taxi || 6), yaw: this.tperf.taxiYaw });
       this.C.say('lineup');
     }
     o.throttle = 0.2;
@@ -651,6 +654,22 @@ export class Captain {
     const ac = this.ac;
     const me = (ac.pos.x - F.cx) * F.dir;
     const half = F.length / 2;
+    /*
+     * How far off the centreline still counts as "on final to it": 400 m — but
+     * at an international field the arrivals come down the PARALLEL runway,
+     * 240 m away, and one of those is not about to be on hers. Measured at
+     * Haven with the traffic there: 2 take-offs in 16 rejected, and one never
+     * begun in 15 minutes, each for an arrival 240 m off on the other final.
+     */
+    let lat = 400;
+    const more = AIRPORT.runways;
+    if (Array.isArray(more)) {
+      for (const p of more) {
+        if (!p || !Number.isFinite(p.cz) || Math.abs(((p.headingDeg ?? 90) % 180) - 90) > 1) continue;
+        const sep = Math.abs(p.cz - F.cz);
+        if (sep > 60) lat = Math.min(lat, sep / 2);
+      }
+    }
     for (let k = 0; k < list.length; k++) {
       const e = list[k];
       if (!e || !e.pos) continue;
@@ -661,7 +680,7 @@ export class Captain {
       } else if (!groundOnly) {
         const agl = e.pos.y - F.elev;
         // On final to either end, low and close: about to be on it.
-        if (off < 400 && agl < 250 && Math.abs(a) < half + 3000) return true;
+        if (off < lat && agl < 250 && Math.abs(a) < half + 3000) return true;
       }
     }
     return false;
@@ -988,7 +1007,7 @@ export class Captain {
     const x = ac.pos.x;
     const z = ac.pos.z;
     const h = headingNow(ac);
-    const r = (this.tperf.length || 30) >= 44 ? 24 : 14;
+    const r = this.tperf.taxiR || ((this.tperf.length || 30) >= 44 ? 24 : 14);
     if (!field) {
       // Nowhere known to taxi: off the runway to its side, and stop.
       const side = 1;
@@ -1056,7 +1075,7 @@ export class Captain {
     if (!this.ground) {
       const plan = this.planTaxiIn();
       this.parkStand = plan.stand;
-      this.ground = new GroundRoute(plan.path, { v0: Math.min(ac.groundSpeed, 11), vmax: this.tperf.taxi || 7 });
+      this.ground = new GroundRoute(plan.path, { v0: Math.min(ac.groundSpeed, 11), vmax: this.tperf.taxi || 7, yaw: this.tperf.taxiYaw });
       this.C.say('vacate');
       this.flags.taxiInSaid = false;
     }

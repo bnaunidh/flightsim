@@ -618,6 +618,10 @@ function exitVehicle(sim) {
 export function getOut(sim) {
   const why = cannotGetOut(sim);
   if (why) return why;
+  // Out of a passenger's seat (features/passenger): that flight is over first — its card, its cabin, its crew —
+  // or all three stayed on with you standing on the apron, and the crew flew the aeroplane off without you.
+  const trip = sim.paxTrip;
+  if (trip && trip.active && typeof trip.end === 'function' && !driving(sim)) trip.end('got out');
   ensureDrawn(sim);
   return driving(sim) ? exitVehicle(sim) : exitAircraft(sim);
 }

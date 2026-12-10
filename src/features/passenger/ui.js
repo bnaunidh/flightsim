@@ -16,7 +16,8 @@
  *                       card goes: PASSENGER · SEAT 14A, what the flight is
  *                       doing, the two signs, and a button for every key:
  *                       VIEW, STAND UP / SIT DOWN, ◀ LOOK ▶, ▲ ▼ (standing),
- *                       SKIP. Drag on the picture to look round.
+ *                       SKIP, and GET OUT while the aeroplane is slow enough
+ *                       to step off (the walker's own rule, as O). Drag on the picture to look round.
  *
  * No rating, no stars, no "happy": passenger mode is its own trip, not the
  * pilot's passengers card (features/passengers/ui.js), which it never shows.
@@ -55,6 +56,12 @@ const CSS = `
 .pp-hist { margin-top: 8px; font-size: 10px; color: var(--text-dim, #9fb2cc); }
 @media (max-width: 460px) { .pax-pass { grid-template-columns: 1fr; } .pp-stub { border-left: 0; border-top: 1px dashed rgba(160,195,240,.35); flex-direction: row; justify-content: center; } .pp-route .c { font-size: 24px; } }
 @media (max-height: 520px) { .pp-code { width: 60px; height: 60px; } .pp-route .c { font-size: 22px; } }
+.pax-chip { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); z-index: 6; display: flex;
+  flex-direction: column; align-items: center; min-height: 44px; min-width: 150px; padding: 6px 16px; border-radius: 22px; background: rgba(12,20,34,.88);
+  color: var(--text, #eaf1fb); border: 1px solid var(--panel-line, rgba(140,180,230,.3)); font: 700 12px/1.25 var(--font, system-ui, sans-serif);
+  letter-spacing: .04em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto;
+  cursor: pointer; user-select: none; -webkit-user-select: none; }
+.pax-chip small { font-weight: 600; font-size: 10px; letter-spacing: 0; color: var(--text-dim, #9fb2cc); }
 .ps-card.pax-card { width: 214px; }
 .pax-doing { font-size: 11px; color: var(--text-dim, #9fb2cc); margin: -2px 0 6px; }
 .pax-signs { display: flex; gap: 5px; margin-bottom: 6px; }
@@ -70,7 +77,7 @@ html.pax-riding .hud-taxi, html.pax-riding .hud-waypoint, html.pax-riding .hud-p
 html.pax-riding .hud-damage, html.pax-riding .ap-prompt { display: none !important; }
 `;
 
-const U = { pass: null, card: null, parts: null, key: '', on: null, passOn: null, held: Object.create(null) };
+const U = { pass: null, chip: null, chipOn: null, card: null, parts: null, key: '', on: null, passOn: null, held: Object.create(null) };
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -166,7 +173,13 @@ export function showPass(host, v, on) {
     <div class="pp-stub"><small>${esc(p.seat)} · ${esc(p.kind.toUpperCase())}</small><canvas class="pp-code" width="84" height="84" aria-label="Boarding pass code"></canvas><small>${esc(p.code)} · ${esc(p.from.code)}–${esc(p.to.code)}</small></div>`;
   drawCode(el.querySelector('.pp-code'), p.grid);
   el.classList.add('is-shown');
+  dropChip();
   return el;
+}
+
+function dropChip() {
+  if (U.chip && U.chip.parentNode) U.chip.parentNode.removeChild(U.chip);
+  U.chipOn = null;
 }
 
 export function hidePass() {
@@ -175,7 +188,50 @@ export function hidePass() {
     if (U.pass.parentNode) U.pass.parentNode.removeChild(U.pass);
   }
   U.passOn = null;
+  dropChip();
 }
+
+/**
+ * The pass put away to a small chip (a button: a tap, a click, Enter) that brings it back as it was — the
+ * arrival pass once you have walked off from the gate, so it is not in the middle of the picture for the rest
+ * of the walk. `words`: [name, small]; `on()` is called on the tap, after the pass is back.
+ */
+export function collapsePass(words, on) {
+  if (typeof document === 'undefined' || !passShown()) return null;
+  const host = U.pass.parentNode;
+  U.pass.classList.remove('is-shown');
+  if (!U.chip) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'pax-chip';
+    b.addEventListener('pointerdown', (e) => e.stopPropagation());
+    b.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      b.blur();
+      const f = U.chipOn;
+      expandPass();
+      if (f) f();
+    });
+    U.chip = b;
+  }
+  U.chip.innerHTML = `${esc(words[0])}<small>${esc(words[1] || '')}</small>`;
+  U.chip.setAttribute('aria-label', `${words[0]}: ${words[1] || 'show the pass'}`);
+  U.chipOn = on || null;
+  host.appendChild(U.chip);
+  return U.chip;
+}
+
+/** The pass back from its chip. */
+export function expandPass() {
+  if (!passCollapsed()) return false;
+  dropChip();
+  U.pass.classList.add('is-shown');
+  return true;
+}
+
+export const passCollapsed = () => !!(U.chip && U.chip.parentNode && U.pass && U.pass.parentNode && !U.pass.classList.contains('is-shown'));
+export const chipEl = () => U.chip;
 
 export const passShown = () => !!(U.pass && U.pass.classList.contains('is-shown') && U.pass.parentNode);
 export const passEl_ = () => U.pass;
@@ -204,6 +260,7 @@ export function buildCard(sim, on) {
       + '<button class="ps-btn pax-walk" type="button" data-pax-act="fwd" hidden>▲ FORWARD<small></small></button>'
       + '<button class="ps-btn pax-walk" type="button" data-pax-act="back" hidden>▼ BACK<small></small></button>'
       + '<button class="ps-btn is-wide" type="button" data-pax-act="skip" hidden>SKIP<small></small></button>'
+      + '<button class="ps-btn is-wide" type="button" data-pax-act="out" hidden>GET OUT<small></small></button>'
       + '</div>'
       + '<div class="ps-note pax-note"></div>';
     const act = (e) => {
@@ -270,7 +327,7 @@ export function buildCard(sim, on) {
 
 /**
  * Write what changed. `v`: { seat, doing, belt, smoke, view: [name, small],
- * stand: [name, small], standing, skip: [name, small] | null, keys: { left, right, fwd, back }, note }.
+ * stand: [name, small], standing, skip: [name, small] | null, out: [name, small] | null, keys: { left, right, fwd, back }, note }.
  */
 export function syncCard(v) {
   const P = U.parts;
@@ -300,6 +357,8 @@ export function syncCard(v) {
   P.b.back.hidden = !v.standing;
   P.b.skip.hidden = !v.skip;
   if (v.skip) set(P.b.skip, v.skip);
+  P.b.out.hidden = !v.out;
+  if (v.out) set(P.b.out, v.out);
   P.note.textContent = v.note || '';
 }
 

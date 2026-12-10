@@ -278,7 +278,8 @@ function shell(R) {
   R.box(cu0, cu1, B + 0.15, B + 0.24, CEIL - 1.5, CEIL, WOOD);
   R.flat(cu0 + 1, cu1 - 1, B + 3.3, B + 3.6, FLOOR + 0.006, 0x4a5563, 2.4, R.fit);
   R.flat(cu0 + 1, cu1 - 1, D - 2.0, D - 1.85, FLOOR + 0.006, 0x4a5563, 2.4, R.fit);
-  R.flat(cu0 + 1, P.lounge.u0 - 1, walkB0 + 2.4, walkB0 + 2.6, UP + FLOOR + 0.006, 0x4a5563, 2.4, R.fit);
+  // (Past the lounge too, where the walkway goes on behind it to a wing.)
+  R.flat(cu0 + 1, (P.lounge.b1 < B ? cu1 : P.lounge.u0) - 1, walkB0 + 2.4, walkB0 + 2.6, UP + FLOOR + 0.006, 0x4a5563, 2.4, R.fit);
 
   /* ---- columns ---- */
   for (const c of P.columns) {
@@ -469,6 +470,14 @@ function seatRow(R, q) {
   for (const u of [u0 + 0.4, (u0 + u1) / 2, u1 - 0.4]) R.box(u - 0.05, u + 0.05, b - 0.5, b + 0.5, y, y + 0.28, 0x3a3f46);
 }
 
+/** A gate's desk: at a bridge's door, or (a bus gate) on its own. */
+function gateDesk(R, d) {
+  const y = UP + FLOOR;
+  R.box(d.u - 1.2, d.u + 1.2, 0.55, 1.45, y, y + 1.08, 0xdfe2e4);
+  R.box(d.u - 1.26, d.u + 1.26, 0.5, 1.5, y + 1.08, y + 1.13, WOOD);
+  R.box(d.u - 0.3, d.u + 0.3, 1.0, 1.06, y + 1.13, y + 1.45, 0x20252b);
+}
+
 function gate(R, g) {
   const A = R.atlas;
   const P = R.P;
@@ -476,9 +485,7 @@ function gate(R, g) {
   for (const q of g.seats) seatRow(R, q);
   // The hanging number over the seats, and again at the desk.
   R.hung(g.u, P.walkB0 - 0.2, 'b', 2.4, y + 3.2, y + 4.4, A.rect(`gate:${g.number}`));
-  R.box(g.desk.u - 1.2, g.desk.u + 1.2, 0.55, 1.45, y, y + 1.08, 0xdfe2e4);
-  R.box(g.desk.u - 1.26, g.desk.u + 1.26, 0.5, 1.5, y + 1.08, y + 1.13, WOOD);
-  R.box(g.desk.u - 0.3, g.desk.u + 0.3, 1.0, 1.06, y + 1.13, y + 1.45, 0x20252b);
+  gateDesk(R, g.desk);
   const c = g.link;
   if (g.jet) {
     /*
@@ -575,9 +582,10 @@ function lounge(R) {
   // Rugs under the armchairs, a lower warm ceiling with lamps in it.
   R.box(L.u0 + 0.3, L.u1 - 0.3, 0.5, L.b1 - 0.4, y + 4.1, y + 4.2, 0xe9dfca);
   for (let u = L.u0 + 4; u < L.u1 - 2; u += 6.5) for (let b = 3; b < L.b1 - 1; b += 4.2) R.box(u - 0.5, u + 0.5, b - 0.5, b + 0.5, y + 4.08, y + 4.1, 0xfff4d8, 1);
-  for (const [a, c] of spans(0.3, P.B, [L.door])) R.box(L.u0 - 0.12, L.u0 + 0.12, a, c, y, CEIL, 0x3a332c);
+  for (const [a, c] of spans(0.3, L.b1, [L.door])) R.box(L.u0 - 0.12, L.u0 + 0.12, a, c, y, CEIL, 0x3a332c);
   R.box(L.u0 - 0.12, L.u0 + 0.12, L.door.a, L.door.b, y + 3, CEIL, 0x3a332c);
-  const signW = Math.min(9, P.B - 1);
+  const dc = (L.door.a + L.door.b) / 2;
+  const signW = Math.min(9, P.B - 1, 2 * (L.b1 - 0.3 - dc), 2 * (dc - 0.5));
   R.panel(L.u0 - 0.12, (L.door.a + L.door.b) / 2, 'u-', signW, y + 3.5, y + 3.5 + signW * 0.125, A.rect('fascia:lounge'));
   // Warm panelling inside.
   R.box(L.u1 - 0.3, L.u1 - 0.2, L.b0, L.b1, y, CEIL, WOOD);
@@ -616,7 +624,7 @@ function boards(R) {
   const e = P.stairs[0];
   put(e.u1 + 4.5, B - 0.2 - 0.1, 'b-', 5.4, y + 1.8);
   for (const g of P.gates) {
-    if (Math.abs(g.u - e.u1) < 18) continue;
+    if (g.wing || Math.abs(g.u - e.u1) < 18) continue;
     // A small screen at each gate, hung beside its number, facing the seats.
     const u = g.u + 3;
     const b = P.walkB0 - 0.2;
@@ -636,11 +644,14 @@ export function* buildRoom(P, atlas, elev, out) {
   yield;
   hall(R);
   yield;
+  // (A wing's gates and shops are the wing's: wing.js, in meshes of its own.)
   for (const g of P.gates) {
+    if (g.wing) continue;
     gate(R, g);
     yield;
   }
   for (const s of P.shops) {
+    if (s.wing) continue;
     shop(R, s);
     yield;
   }
@@ -697,4 +708,4 @@ export function outerBands(P, ap, elev) {
   return v.mesh(ap.mats ? ap.mats.vc : null, { name: 'terminal-bands-cut' });
 }
 
-export { ENTRANCE_DOORS, ENTRANCES_U };
+export { ENTRANCE_DOORS, ENTRANCES_U, Room, seatRow, gate, gateDesk, shop };

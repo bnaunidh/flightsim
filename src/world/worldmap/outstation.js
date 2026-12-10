@@ -674,6 +674,7 @@ export function* outstationSteps(data, departureId, quality = 'medium', plan = n
   const range = SHOW_RANGE[quality] || SHOW_RANGE.medium;
   const detailAt = DETAIL_RANGE[quality] || 0;
   let glow = -1;
+  let clock = 0;
   for (const rec of towns) {
     buildTown(rec);
     timing.towns[rec.town.name] = rec.ms ? Math.round(rec.ms) : 0;
@@ -700,9 +701,12 @@ export function* outstationSteps(data, departureId, quality = 'medium', plan = n
         if (f.userData.detail) f.userData.detail.visible = f.visible && d < detailAt;
       }
       const want = isNight ? 1.15 : dusk ? 0.45 : 0;
+      clock += dt || 0;
       for (const t of towns) {
         const d = cam ? Math.hypot(cam.x - t.town.cx, cam.z - t.town.cz) : 0;
         t.group.visible = d < range && !!t.built;
+        // A city's aviation lamps (world/skyline.js): nobody lit any town's but the hub's.
+        if (t.group.visible && t.built.lampsLit) t.built.lampsLit(clock, weather);
       }
       if (want !== glow) {
         glow = want;

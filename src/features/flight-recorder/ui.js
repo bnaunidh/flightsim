@@ -5,7 +5,10 @@
  *   - THE CARD, when a recording stops (Stop, 20:00, a crash, Quit, a new
  *     flight): what it is, how long, how big — View / Save / Discard. View
  *     plays it in the instant replay's player and comes back to the card.
- *     Discard asks twice: it cannot be undone.
+ *     Discard asks twice: it cannot be undone. The card never takes a click
+ *     that was not on it: the crash card, the pause card and the menu under
+ *     it go on working (the owner, 2026-12-09: "the replay button after
+ *     crash does nothing" — it was under this card's veil).
  *   - THE LIST, Pause → More options → Flight → Recordings: each saved
  *     flight with its size, and Watch / Video / Delete (Delete asks twice).
  *     Video opens the player with its video panel (../breakup/replay-video.js).
@@ -37,10 +40,12 @@ const U = { card: null, wrap: null, timer: 0, cur: null, db: null, dbP: null, pl
 
 const CSS = `
 .rec-wrap{position:absolute;inset:0;pointer-events:none;z-index:44}
-.rec-wrap.is-modal{background:rgba(7,12,21,.5);pointer-events:auto;display:grid;place-items:center}
+.rec-wrap.is-modal{display:grid;place-items:center}
 .rec-wrap[hidden],html.is-replaying .rec-wrap{display:none}
 .rec-card{position:absolute;left:50%;top:max(12px,calc(var(--top-b,0px) + 10px));transform:translateX(-50%);width:min(400px,94vw);text-align:left;pointer-events:auto}
 .rec-wrap.is-modal .rec-card{position:static;transform:none}
+.rec-wrap.is-above .rec-card{top:12px}
+.rec-wrap.is-modal .rec-card,.rec-wrap.is-above .rec-card{background:#0d1626;border:1px solid var(--glass-line,rgba(255,255,255,.16));box-shadow:0 18px 44px rgba(0,0,0,.6)}
 .rec-card p{margin:0 0 12px;color:var(--text-dim)}
 .rec-card .pause-actions{display:grid;grid-template-columns:repeat(3,1fr)}
 .rec-card button,.rec-row button{min-height:48px}
@@ -265,6 +270,8 @@ const WHY = {
 function closeCard() {
   if (U.wrap) U.wrap.remove();
   if (U.timer) clearInterval(U.timer);
+  if (U.outside) document.removeEventListener('pointerdown', U.outside, true);
+  U.outside = null;
   U.timer = 0;
   U.wrap = null;
   U.card = null;
@@ -275,11 +282,19 @@ function closeCard() {
 
 /**
  * Where the card stands, and whether it shows. In flight: a small card at the
- * top, the game going on round it. Over a crash card, the pause card or the
- * menu: in the middle, over a veil, to be answered first (it stood on the
- * crash card's title on an iPad). Not while a replay plays or the rescue is
- * watched; and after a crash, not until the crash card is up (the wreck's own
- * shot comes first).
+ * top, the game going on round it. Over a crash card: above it when there is
+ * room (the crash card stands at the foot of the screen), so nothing of it is
+ * covered. Over the pause card, the menu, or a crash card that fills the
+ * screen: in the middle. It is never a veil: a click that is not on the card
+ * goes to what is under it (the wrap takes no pointer events), so "Watch the
+ * replay", "Reset on the runway", "Resume" and "More options" all work with
+ * the card up. Not while a replay plays or the rescue is watched; and after a
+ * crash, not until the crash card is up (the wreck's own shot comes first).
+ *
+ * A SAVED card has nothing left to ask. Saved in flight, it goes when a menu
+ * comes up over it (it stood on the pause card, in the way of the very "More
+ * options" it had just pointed at); saved over a menu, it goes with the next
+ * tap that is not on it.
  */
 function syncCard() {
   const C = U.cur;
@@ -287,13 +302,35 @@ function syncCard() {
   if (!C || !w) return;
   const sim = C.sim;
   const st = sim && sim.state;
+  if (C.saved && C.savedIn === 'flying' && st !== 'flying' && !U.held) {
+    closeCard();
+    return;
+  }
   const watching = st === 'debrief' && sim.menus && !sim.menus.current;
-  const early = C.why === 'crash' && st === 'flying';
+  // Reset or restarted inside the wait for the crash card: there is no crash card coming, the card shows now.
+  const early = C.why === 'crash' && st === 'flying' && !!(sim.aircraft && sim.aircraft.crashed);
   const hide = !!(U.held || watching || early);
   if (w.hidden !== hide) w.hidden = hide;
-  const modal = st !== 'flying';
+  const over = st !== 'flying';
+  const above = over && !hide && roomAbove(sim);
+  const modal = over && !above;
+  if (w.classList.contains('is-above') !== above) w.classList.toggle('is-above', above);
   if (w.classList.contains('is-modal') !== modal) w.classList.toggle('is-modal', modal);
   if (C.viewable !== canView(sim)) paintCard();
+}
+
+/** Over a crash card: is there room for this card above it? (It stands at the foot of the screen; on a phone it fills it.) */
+function roomAbove(sim) {
+  try {
+    if (!sim || sim.state !== 'debrief' || !sim.menus || sim.menus.current !== 'debrief' || !U.card) return false;
+    const under = sim.menus.screens && sim.menus.screens.debrief && sim.menus.screens.debrief.querySelector('.pause-card');
+    if (!under || !under.getBoundingClientRect) return false;
+    const top = under.getBoundingClientRect().top;
+    const h = U.card.getBoundingClientRect().height;
+    return h > 0 && top >= 12 + h + 8;
+  } catch (e) {
+    return false;
+  }
 }
 
 /**
@@ -344,10 +381,33 @@ export function offer(sim, rec, why = 'user') {
     else if (act === 'discard') discardCurrent();
     else if (act === 'close') closeCard();
   });
+  // Mouse flying holds the pointer captured (no cursor, every click the canvas's): the card needs it back.
+  freePointer();
+  // A tap that is not on a saved card closes it (and lands where it was aimed: the wrap takes no clicks).
+  U.outside = (e) => {
+    const C = U.cur;
+    if (!C || !C.saved || !U.card || U.card.contains(e.target) || U.wrap.hidden) return;
+    if (C.sim && C.sim.state !== 'flying') closeCard();
+  };
+  document.addEventListener('pointerdown', U.outside, true);
   paintCard();
   syncCard();
   U.timer = setInterval(syncCard, 250);
   return card;
+}
+
+/** Let go of a captured pointer (flight/input.js lockPointer): a card with buttons is up. */
+function freePointer() {
+  try {
+    if (typeof document !== 'undefined' && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
+  } catch (e) {
+    /* nothing was captured */
+  }
+}
+
+/** A new recording has started: a card that only says "Saved" has had its say. */
+export function closeSaved() {
+  if (U.cur && U.cur.saved && !U.held) closeCard();
 }
 
 function paintCard() {
@@ -377,6 +437,7 @@ async function saveCurrent() {
   C.saving = true;
   try {
     C.saved = await saveRec(C.rec);
+    C.savedIn = C.sim && C.sim.state === 'flying' ? 'flying' : 'menu';
     C.error = '';
     U.stats.saves++;
   } catch (e) {
@@ -385,7 +446,10 @@ async function saveCurrent() {
   }
   C.saving = false;
   U.confirm = null;
-  if (U.cur === C) paintCard();
+  if (U.cur === C) {
+    paintCard();
+    syncCard();
+  }
   paintList(C.sim);
 }
 
@@ -479,7 +543,7 @@ async function onListClick(sim, e) {
 /** For the tests and the console. */
 export function debug() {
   return {
-    card: U.card ? { shown: U.card.isConnected && !U.wrap.hidden && !document.documentElement.classList.contains('is-replaying'), modal: U.wrap.classList.contains('is-modal'), head: (U.card.querySelector('h2') || {}).textContent, text: U.card.textContent.replace(/\s+/g, ' ').trim(), why: U.cur && U.cur.why, saved: U.cur && U.cur.saved ? U.cur.saved.id : null } : null,
+    card: U.card ? { shown: U.card.isConnected && !U.wrap.hidden && !document.documentElement.classList.contains('is-replaying'), modal: U.wrap.classList.contains('is-modal'), above: U.wrap.classList.contains('is-above'), head: (U.card.querySelector('h2') || {}).textContent, text: U.card.textContent.replace(/\s+/g, ' ').trim(), why: U.cur && U.cur.why, saved: U.cur && U.cur.saved ? U.cur.saved.id : null } : null,
     list: U.list.map((r) => ({ id: r.id, dur: r.dur, bytes: r.bytes, typeId: r.typeId, n: r.n })),
     playing: U.playing,
     stats: { ...U.stats },

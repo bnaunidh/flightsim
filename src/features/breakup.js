@@ -3649,8 +3649,18 @@ function wrapUpdate(sim) {
       S.warned = true;
       S.slow.left = 0;
       S.slow.ease = 0;
-      if (S.replay && S.replay.model) S.replay.model.visible = S.replay.modelVisible;
-      S.replay = null;
+      // A replay that broke is CLOSED, not dropped: dropped, the game stayed held with no HUD behind a
+      // player that would not go away (html.is-replaying, which hides the recorder's card too).
+      if (S.replay) {
+        try {
+          endReplay(this, true);
+        } catch (e) {
+          /* the least of it, below */
+        }
+        if (S.replay && S.replay.model) S.replay.model.visible = S.replay.modelVisible;
+        S.replay = null;
+        showLabel(false);
+      }
       return inner.call(this, dt, ...rest);
     }
   };

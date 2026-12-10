@@ -1921,8 +1921,9 @@ export class Menus {
               <option value="off">Off</option>
             </select>
           </label>
-          <p class="hint">A tree with a star by the terminal and steady lights on the terminal roof and the control
-          tower. The lights never blink.</p>
+          <label class="check check-perf"><input type="checkbox" data-set="festivePlanes"><span>…and on the aircraft</span></label>
+          <p class="hint">Trees, wreaths and steady lights at every airport; a snowflake and a greeting on the aircraft,
+          a wreath on the parked ones. The lights never blink.</p>
           <div class="fps-box">Frames per second: <b data-fps>—</b></div>
         </div>
 
@@ -3278,6 +3279,9 @@ export class Menus {
 
   show(name) {
     if (this.layer) this.layer.classList.remove('is-wreck');
+    // Mouse flying holds the pointer captured (flight/input.js): a screen of buttons needs the cursor back.
+    // The crash card came up with no cursor, and every click on it went to the canvas.
+    if (typeof document !== 'undefined' && document.pointerLockElement && document.exitPointerLock) document.exitPointerLock();
     const prev = this.current;
     this.layer.hidden = false;
     for (const key in this.screens) this.screens[key].hidden = key !== name;

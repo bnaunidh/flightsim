@@ -193,6 +193,8 @@ export async function check(sim, r, say = () => {}) {
   // The solid bits of the room stop you.
   walk((shop.u0 + shop.u1) / 2, P.walkB0 + 2.5, 'back on the walkway');
   const L = P.lounge;
+  // (Where a wing goes on past the lounge, its door is off the gate lounge, not the walkway: plan.js.)
+  walk(L.u0 - 2, P.walkB0 + 2.5, 'the walkway at the lounge');
   walk(L.u0 - 2, (L.door.a + L.door.b) / 2, 'the lounge door');
   walk(L.u0 + 2.4, (L.door.a + L.door.b) / 2, 'inside the lounge');
   const walked = foot.walker.walked;

@@ -205,6 +205,50 @@ export function skinPatch(h, quad, side, off, nu, nv, uvOf) {
   return g;
 }
 
+/**
+ * A pair of gear pods as one geometry, in the model's frame: [x, y, half-width, half-depth, z from, to]
+ * is the blister's middle on each side -- flat-bottomed across (a superellipse), drawn up and in to a
+ * point at each end. `uvAt(z, y, left)` -> [u, v] in the skin's paint. The C-5's four bogies live in
+ * these (fleet/extra/giants.js for the game's own hull, aircraft/real-gear.js under the downloaded one).
+ */
+export function gearPods([cx, cy, rx, ry, z0, z1], uvAt) {
+  const [N, M] = [22, 16];
+  const [p, uv, idx] = [[], [], []];
+  const sup = (c) => Math.sign(c) * Math.pow(Math.abs(c), 2 / 3);
+  for (const side of [-1, 1]) {
+    const base = p.length / 3;
+    for (let i = 0; i <= N; i++) {
+      const t = (i / N) * 2 - 1;
+      const k = Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t), 2.6)), 1 / 2.6);
+      const z = (z0 + z1) / 2 + (t * (z1 - z0)) / 2;
+      // The ends tuck up and in, into the hull.
+      const [ox, oy] = [cx - (1 - k) * 0.5, cy + (1 - k) * 0.38];
+      for (let j = 0; j < M; j++) {
+        const a = (j / M) * Math.PI * 2;
+        const x = side * (ox + rx * k * sup(Math.cos(a)));
+        const y = oy + ry * k * sup(Math.sin(a));
+        p.push(x, y, z);
+        const q = uvAt(z, y, side < 0);
+        uv.push(q[0], q[1]);
+      }
+    }
+    for (let i = 0; i < N; i++) {
+      for (let j = 0; j < M; j++) {
+        const [a, b] = [base + i * M + j, base + i * M + ((j + 1) % M)];
+        const [c, d] = [a + M, b + M];
+        if (side > 0) idx.push(a, b, c, b, d, c);
+        else idx.push(a, c, b, b, c, d);
+      }
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
 /** Wind every triangle so its face agrees with its vertex normals. */
 export function orientOutward(g) {
   const p = g.attributes.position.array;

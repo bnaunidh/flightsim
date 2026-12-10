@@ -132,7 +132,7 @@ const keyish = /<kbd>|\b(?:Shift|Ctrl)\b|\bQ and E\b|\bW A S D\b|\bwith [A-Z]\b|
 {
   const src = read('src/game/missions-heli.js');
   ok('First Light\'s hover is spec lesson: true', /seconds: 5, drain: 0\.7, lesson: true/.test(src));
-  ok('…and with it the hover lines talk about the hover, not a cable or a winch', /lesson \? 'That is a hover — hold it right there\.' : 'Cable running/.test(src) && /lesson \? 'Lost it\./.test(src) && /const w = lesson \? '' : ' for the winch';/.test(src) && /Too low\$\{w\}/.test(src));
+  ok('…and with it the hover lines talk about the hover, not a cable or a winch', /lesson \? 'That is a hover — hold it right there\.' : (this\.landed \? '[^']*' : )?'Cable running/.test(src) && /lesson \? 'Lost it\./.test(src) && /const w = lesson \? '' : ' for the winch';/.test(src) && /Too low\$\{w\}/.test(src));
   const onfoot = read('src/features/onfoot.js');
   ok('no "get out" door in the helicopter\'s lesson (nor Flight School)', /def\.lesson && sim\.runner\.status === 'running'/.test(onfoot) && /&& !lesson;/.test(onfoot));
 }

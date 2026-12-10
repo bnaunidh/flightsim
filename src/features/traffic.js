@@ -119,6 +119,13 @@
  * (../mpworld.js). Dev mode has buttons to add one now, land one now, clear
  * them all, follow one with the camera, and name tags over each (off outside
  * Dev mode unless switched on there).
+ * On the World Map — Preview as well (2026-12-08; it was left out, and a
+ * passenger there was the only aeroplane at the airport): at the field you
+ * start from, the loaded airport, exactly as on an island; and when you fly or
+ * are flown to another of its fields the traffic moves there, on to that
+ * field's own pavement and free stands (rehomeTraffic, ./traffic/world-field.js
+ * — one field at a time, and never where you could see anybody come or go).
+ * The aircraft that fly between the fields are features/world-traffic.js's.
  *
  * YOUR RUNWAY (./traffic/priority.js). On top of the four rules, the tower
  * gives you priority: while you are on a runway, climbing away off it, on
@@ -142,8 +149,8 @@ import * as Prog from '../game/progression.js';
 import { createAircraftModel, groundOffsetFor } from '../aircraft/model-adapter.js';
 import { specFor, performanceFor } from '../aircraft/types.js';
 import { AIRLINE_LIVERIES, airlinesFor, schemeFor, radioBrand, oneOf } from '../aircraft/liveries.js';
-import { heightAt, isOnRunway, isOnRunway2, AIRPORT, MAP } from '../world/terrain.js';
-import { buildField, runwayFor, groundY, alongR2, holdPoint } from './traffic/field.js';
+import { heightAt, MAP } from '../world/terrain.js';
+import { buildField, runwayFor, groundY, alongR2, holdPoint, setHome, home, homeAirport, onRunway as isOnRunway, onRunway2 as isOnRunway2 } from './traffic/field.js';
 import * as PL from './traffic/planner.js';
 import { blankPlayer, reachTime, pathSlack, choose, towardPlayer, onRunwayK, reachOf, timeAlong } from './traffic/rules.js';
 import { rng, DEG, wrapPi, Path, Draft } from './traffic/path.js';
@@ -305,6 +312,8 @@ const T = {
   otherPilots: null,
   /** A multiplayer guest: the host's traffic is everybody's, so none of its own starts (setTrafficRole). */
   guest: false,
+  /** The World Map: may the traffic move to the field you fly to (rehomeTraffic)? Set at each flight start. */
+  roam: false,
 };
 
 // Reused every frame — nothing in the per-frame path allocates.
@@ -322,7 +331,66 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 /* ------------------------------------------------------------------ */
 
 function fieldKeyNow() {
-  return `${MAP && MAP.id}`;
+  const h = home();
+  return h ? `${MAP && MAP.id}@${h.id}` : `${MAP && MAP.id}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* The World Map: the traffic lives at the field you are at            */
+/* ------------------------------------------------------------------ */
+
+/** Is this the World Map — Preview (features/world-preview.js)? */
+function worldActive(sim) {
+  return !!(sim && sim.worldPreview && typeof sim.worldPreview.active === 'function' && sim.worldPreview.active());
+}
+
+/** ./traffic/world-field.js: fetched the first time a flight starts on the World Map, never on another map. */
+let WF = null;
+let WF_ASKED = false;
+function worldFieldModule() {
+  if (WF_ASKED) return;
+  WF_ASKED = true;
+  import('./traffic/world-field.js').then((m) => {
+    WF = m;
+  }).catch((e) => {
+    WF_ASKED = false;
+    console.warn('[traffic] the World Map field watch did not load; the traffic stays at the field you started from', e);
+  });
+}
+
+const homeId = () => (home() ? home().id : null);
+
+/**
+ * Move the traffic to another of the World Map's fields (`h`: ./traffic/
+ * world-field.js homeFor; null: back to the loaded airport). Everybody at the
+ * old field goes and the new one is filled as at a flight start — the caller
+ * (world-field.js watch) has made sure nobody is near enough to see either.
+ * Returns how many aeroplanes are at the new field, -1 if the traffic cannot
+ * live there (nothing has changed then), -2 if it may not move now.
+ */
+export function rehomeTraffic(sim, h) {
+  if (!sim || !T.roam || T.guest || T.otherPilots || !worldActive(sim)) return -2;
+  if (sim.mode === 'free' && !switchOn(sim)) return -2;
+  const old = home();
+  if ((old ? old.id : null) === (h ? h.id : null)) return T.list.length;
+  const t0 = performance.now();
+  setHome(h);
+  const trial = buildField();
+  if (!trial.ok) {
+    setHome(old);
+    buildField(); // the made ground is the old field's again
+    return -1;
+  }
+  clearAll(sim, true);
+  refreshField();
+  T.on = true;
+  T.why = 'running';
+  const n = populate(sim);
+  if (!n) T.on = false;
+  publish(sim);
+  noteTime(performance.now() - t0, true, 'moving field');
+  T.stats.moveMs = performance.now() - t0;
+  return n;
 }
 
 function refreshField() {
@@ -330,7 +398,7 @@ function refreshField() {
   T.field = buildField();
   T.fieldKey = fieldKeyNow();
   // Every runway on this map, for whose claim is on which (./traffic/priority.js).
-  T.prio.rws = PR.runwayList(AIRPORT);
+  T.prio.rws = PR.runwayList(homeAirport());
   T.prio.par = PR.parallelOf(T.prio.rws);
   if (!T.field.ok) T.why = T.field.why;
   noteTime(performance.now() - t0, true, 'field');
@@ -1232,7 +1300,7 @@ function playerModels(sim, ac, p, agl) {
   }
   if (!ctx.pm2.on && ctx.runway2 && !low) {
     // On final to 18/36: at its threshold when their speed gets them there.
-    const r = AIRPORT.runway2;
+    const r = homeAirport().runway2;
     const hd = (r.headingDeg ?? 180) * DEG;
     const rx = Math.sin(hd);
     const rz = -Math.cos(hd);
@@ -1254,7 +1322,7 @@ function playerModels(sim, ac, p, agl) {
  * climbing away along it?
  */
 function runway2Use(ac, p, agl) {
-  const r = AIRPORT && AIRPORT.runway2;
+  const r = homeAirport() && homeAirport().runway2;
   if (!r) return false;
   if (isOnRunway2(p.x, p.z, 25) && (ac.onGround || agl < 15)) return true;
   if (ac.onGround || ac.crashed || agl > 320) return false;
@@ -1953,7 +2021,7 @@ function planArrival(c) {
   c.exitAlt = null;
   if (app.ok && alongRunway2(app.exit)) {
     const rw = c.geo.rw;
-    const r2 = AIRPORT.runway2;
+    const r2 = homeAirport().runway2;
     // Round short of the crossing and back, or (a Meridian on 09 at Kestrel
     // cannot stop short of it) on through it and round beyond.
     const near = r2.cx - rw.dir * (r2.halfWidth + r2Margin(c.perf) + c.perf.noseLen);
@@ -2816,8 +2884,11 @@ function pose(sim, c, dt) {
     }
     // (Raised over the ground beside the path by no more than it has stepped
     // aside, so the last few centimetres of a fading offset in the flare do
-    // not lift it off its glideslope.)
-    const need = S.y >= floor ? floor : Math.max(S.y, Math.min(g + 1, S.y + Math.hypot(c.off.x, c.off.z)));
+    // not lift it off its glideslope. Only for those few metres: stepped 365 m
+    // aside over a Fjord hillside 368 m above its go-around path, a chased
+    // Courier was held to 365 m up - and flew 0.9 m into the hill.)
+    const hOff = Math.hypot(c.off.x, c.off.z);
+    const need = S.y >= floor ? floor : Math.max(S.y, hOff > 5 ? g + 1 : Math.min(g + 1, S.y + hOff));
     if (c.y < need) {
       // Up high the 40 m is climbed back, not popped; ground + 20 m is kept at once.
       let up = need - c.y;
@@ -3946,7 +4017,7 @@ function towerWatch(sim) {
   }
   let who = null;
   if (pm) {
-    const hw = k === 1 ? f.halfWidth : AIRPORT.runway2 ? AIRPORT.runway2.halfWidth : 15;
+    const hw = k === 1 ? f.halfWidth : homeAirport().runway2 ? homeAirport().runway2.halfWidth : 15;
     let best = Infinity;
     for (const o of T.list) {
       if (!o.onGround || !onRunwayK(k, o.x, o.z, o.perf.span / 2)) continue;
@@ -4298,8 +4369,14 @@ function devOn(sim) {
 function wantedFor(sim, mode, opts) {
   if (opts && opts.traffic === true) return true;
   if (T.guest) return false;
-  // The World Map's sky is its own (features/world-traffic.js).
-  if (sim.worldPreview && typeof sim.worldPreview.active === 'function' && sim.worldPreview.active()) return false;
+  /*
+   * The World Map too (it was left out: "the World Map's sky is its own").
+   * Its sky still is — features/world-traffic.js flies the aircraft between
+   * the fields — but the field you start from is a whole airport, and with
+   * nobody on its stands a passenger was the only aeroplane there. The
+   * airport traffic runs at it as on an island, and follows you to the field
+   * you fly to (rehomeTraffic).
+   */
   if (mode === 'free') {
     if (opts && opts.traffic === false) return false;
     return switchOn(sim);
@@ -4467,6 +4544,8 @@ export function startNextParked(sim) {
 export function clearTraffic(sim) {
   clearAll(sim, true);
   T.on = false;
+  // Cleared for the rest of this flight: not back at the next field either.
+  T.roam = false;
   T.pending = null;
   T.why = 'cleared';
 }
@@ -4517,6 +4596,8 @@ export function applyTrafficSwitch(sim, { guest = false } = {}) {
   }
   if (T.on || guest || sim.mode !== 'free' || sim.state === 'menu') return T.list.length;
   T.sim = sim;
+  T.roam = worldActive(sim);
+  if (T.roam) worldFieldModule();
   start(sim, null);
   prebuildModels(sim);
   publish(sim);
@@ -4580,6 +4661,9 @@ export function trafficState() {
     on: T.on,
     why: T.why,
     dir: T.dir,
+    // The World Map: the field the traffic has moved to (null: the loaded airport), and whether it may move.
+    home: homeId(),
+    roam: !!T.roam,
     field: T.field
       ? {
           ok: T.field.ok,
@@ -4802,6 +4886,8 @@ registerExtension({
     // The old group — and every model in it — has just been disposed by the
     // world teardown. Drop our references and rebuild what we need.
     T.sim = sim;
+    // Another map: the World Map field the traffic had moved to is not on it.
+    if (home() && home().mapId !== (MAP && MAP.id)) setHome(null);
     const mapChanged = T.fieldKey !== fieldKeyNow();
     if (T.lateGroup) {
       // Made by worldGroup() before we had one of our own; the teardown did
@@ -4845,12 +4931,23 @@ registerExtension({
     T.devNow = devOn(sim);
     clearAll(sim, true);
     T.on = false;
+    // A new flight starts at the loaded airport, wherever the last one's traffic had moved to.
+    if (home()) {
+      setHome(null);
+      refreshField();
+    }
+    const wanted = wantedFor(sim, mode, opts);
+    T.roam = wanted && worldActive(sim);
+    if (T.roam) {
+      worldFieldModule();
+      if (WF) WF.reset();
+    }
     // A Dev button pressed on the menu adds that one aeroplane when the
     // flight starts. It used to switch the whole traffic on as well, in the
     // tutorial and the missions too; now it is only the one that was asked for.
     const want = T.pending;
     T.pending = null;
-    if (wantedFor(sim, mode, opts)) start(sim, opts);
+    if (wanted) start(sim, opts);
     else T.why = `off in ${mode}`;
     if (want && mode !== 'drive') {
       const r = spawnTraffic(sim, want);
@@ -4872,6 +4969,7 @@ registerExtension({
     }
     clearAll(sim, true);
     T.on = false;
+    T.roam = false;
     T.why = 'stopped';
   },
 
@@ -4895,6 +4993,7 @@ registerExtension({
     T.sim = sim;
     T.time += dt;
     T.builtThisFrame = false;
+    if (T.roam && WF) WF.watch(sim, dt, homeId, (h) => rehomeTraffic(sim, h));
     if (!T.list.length) {
       // Everyone diverted in a disaster: when it is over, they come back (disasterStep).
       if (T.disasterSeen && T.on) {

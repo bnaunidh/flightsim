@@ -27,7 +27,7 @@ import { onFoot } from '../onfoot.js';
 import { addInteractSource, removeInteractSource } from '../interact.js';
 import { isKey, keyName } from '../../flight/input.js';
 import { getAircraft } from '../../aircraft/types.js';
-import { toWorld, fromWorld, UP } from './plan.js';
+import { toWorld, fromWorld, wingOf, UP } from './plan.js';
 import { DOOR } from '../life/doors.js';
 import { extLayer } from '../../game/extensions.js';
 
@@ -91,6 +91,20 @@ export class Activities {
         }
       }
     });
+    // A wing's seats are its own (wing.js people()), keyed by the wing.
+    for (const wg of P.wings || []) {
+      wg.seatBlocks.forEach((q, k) => {
+        const n = Math.round((q.u1 - q.u0) / 0.62);
+        const w = (q.u1 - q.u0) / n;
+        for (let i = 0; i < n; i++) {
+          for (const s of [-1, 1]) {
+            if (taken.has(`${wg.id}:${k}:${i}:${s}`)) continue;
+            const u = q.u0 + (i + 0.5) * w;
+            out.push({ u, b: q.b + s * 0.42, au: u, ab: q.b + s * 1.15, face: this.head(u, q.b, 0, s), up: true, gate: q.gate, wing: wg.id });
+          }
+        }
+      });
+    }
     (P.lounge.sets || []).forEach((q, k) => {
       for (const s of [-1, 1]) {
         if (taken.has(`L${k}:${s}`)) continue;
@@ -133,7 +147,8 @@ export class Activities {
     const q = fromWorld(P, w.x, w.z);
     const Y = w.y - this.e;
     const upstairs = Y > UP * 0.6;
-    const inCore = q.u > P.cu0 + 0.5 && q.u < P.cu1 - 0.5;
+    // In the fitted-out part: the core, or upstairs down a wing.
+    const inCore = (q.u > P.cu0 + 0.5 && q.u < P.cu1 - 0.5) || (upstairs && !!wingOf(P, q.u, q.b));
 
     // The doors: kerb and apron, from either side.
     if (!upstairs && q.u > P.u0 && q.u < P.u1) {

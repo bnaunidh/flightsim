@@ -268,11 +268,13 @@ export function passengerAirlines() {
 }
 
 export class Atlas {
-  /** `small`: Low's half-size sheet. */
-  constructor(small = false) {
+  /** `small`: Low's half-size sheet. `tall`: a quarter more of it, for a hub with wings (more gates, more signs). */
+  constructor(small = false, tall = false) {
     this.k = small ? 0.5 : 1;
     this.W = 2048 * this.k;
-    this.H = 1024 * this.k;
+    this.H = (tall ? 1280 : 1024) * this.k;
+    // Between cells. (It was 8 on the half-size sheet too, and the last row hung 12 px off its foot.)
+    this.pad = small ? 4 : 8;
     this.c = canvas(this.W, this.H);
     this.g = this.c.getContext('2d');
     this.g.fillStyle = '#ffffff';
@@ -292,10 +294,16 @@ export class Atlas {
     const k = this.k;
     const w = Math.round(w0 * k);
     const h = Math.round(h0 * k);
-    if (this.x + w + 8 > this.W) {
+    if (this.x + w + this.pad > this.W) {
       this.x = 12;
-      this.y += this.row + 8;
+      this.y += this.row + this.pad;
       this.row = 0;
+    }
+    // Off the foot of the sheet: say so, and it is the blank cell (a dark panel) rather than a smear of the last row.
+    if (this.y + h > this.H) {
+      this.full = (this.full || 0) + 1;
+      if (this.full === 1) console.warn(`[walk-in] the paint sheet is full at "${name}"`);
+      return this.rects.blank;
     }
     const g = this.g;
     g.save();
@@ -307,7 +315,7 @@ export class Atlas {
     draw(g, w0, h0);
     g.restore();
     this.rects[name] = [(this.x + 1) / this.W, 1 - (this.y + h - 1) / this.H, (this.x + w - 1) / this.W, 1 - (this.y + 1) / this.H];
-    this.x += w + 8;
+    this.x += w + this.pad;
     this.row = Math.max(this.row, h);
     return this.rects[name];
   }
@@ -340,12 +348,21 @@ export class Atlas {
     for (const [n, text, arrow] of [
       ['departures', 'Departures', 1], ['security', 'Security and gates', 1], ['checkin', 'Check-in', 0],
       ['arrivals', 'Arrivals and exit', 1], ['gates', 'To the gates', 1], ['apron', 'Apron', 1], ['upgates', 'Gates', 1],
-      ['exit', 'Way out', 1],
+      ['exit', 'Way out', 1], ['toilets', 'Toilets', 0], ['bus', 'Bus to aircraft', 0], ['mainhall', 'Main hall and exit', 1],
     ]) {
       this.cell(`sign:${n}`, 256, 64, (g, w, h) => sign(g, w, h, text, !!arrow));
     }
     yield;
-    for (const g0 of P.gates) {
+    // Which gates are down each wing, for the sign over the way into it.
+    for (const wg of P.wings || []) {
+      const ns = [...wg.gates, ...wg.bus].map((q) => q.number).filter((n) => Number.isFinite(n));
+      if (!ns.length) continue;
+      const lo = Math.min(...ns);
+      const hi = Math.max(...ns);
+      this.cell(`sign:${wg.id}`, 256, 64, (g, w, h) => sign(g, w, h, lo === hi ? `Gate ${lo}` : `Gates ${lo}-${hi}`, true));
+    }
+    yield;
+    for (const g0 of [...P.gates, ...(P.wings || []).flatMap((wg) => wg.bus)]) {
       this.cell(`gate:${g0.number}`, 128, 64, (g, w, h) => {
         g.fillStyle = '#ffd23f';
         g.fillRect(0, 0, w, h);

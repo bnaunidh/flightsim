@@ -33,7 +33,7 @@ import {
 } from './airliners.js';
 import { axleY, enginesOf, dressWithout, specOf, dorsalFairing, removeNamed } from './jets.js';
 import { meshOf, piecewise, registration, DECAL } from './airliner-kit.js';
-import { skinPatch } from '../../aircraft/models/airliner-parts.js';
+import { skinPatch, gearPods } from '../../aircraft/models/airliner-parts.js';
 import { aircraftDecalTexture } from '../aircraft-textures.js';
 
 const mix = (a, b, t) => a + (b - a) * t;
@@ -532,6 +532,10 @@ const c5 = {
       [-8.6, 0.3, 0.1, 4.15], [-6.8, 1.7, 0.7, 4.2], [-3.0, 2.2, 0.95, 4.25],
       [3.5, 2.2, 0.95, 4.25], [6.8, 1.6, 0.6, 4.2], [8.4, 0.3, 0.1, 4.15],
     ], along, M.skin);
+    // The gear pods proper: the belly fairing is one shallow ellipse across the hull, and the bogies hung
+    // most of a metre under it on bare struts (the owner, on foot under it: "weird wheels"). A blister a
+    // side over the four bogies, the tyres' tops up inside it.
+    meshOf(ctx, 'Gear pod fairings', gearPods([GC5.main.x, -2.8, 1.25, 0.85, GC5.main.z - 12.5, GC5.main.z + 5.5], (z) => [along(z), 0.03]), M.skin, ctx.parts.fuselage);
     quadNose(ctx, { inner: 0.36, outer: 1.02, r: GC5.nose.r, width: 0.4, oleo: 0.18, mats: M });
     // Aft bogies on the core's legs (rear axle on the contact point), forward ones on legs of their own.
     for (const id of ['leftGear', 'rightGear']) podRow(ctx, id, { axles: 3, pitch: 1.15, track: 1.1, r: GC5.main.r, width: 0.42, oleo: 0.2, mats: M });

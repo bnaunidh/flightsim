@@ -4,8 +4,11 @@
  *
  * Fetched only the first time the World Map — Preview is built
  * (features/world-preview.js imports it then); on every other map nothing
- * here loads, and the Dev-mode airport traffic (features/traffic.js) is
- * exactly as it was.
+ * here loads. The airport traffic (features/traffic.js) is separate: it lives
+ * at the one field you are at — parked, taxiing, in its circuit, never more
+ * than 15 km out — and these keep their take-offs and landings away from any
+ * field within 8 km of you (traffic-plan.js NO_RUNWAY_M), so the two never
+ * share a runway you can see.
  *
  *   IN THE SKY   the nearest few within the tier's range get the real model
  *                of their type in their airline's paint (the fleet models:

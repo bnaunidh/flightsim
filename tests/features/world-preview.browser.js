@@ -424,8 +424,12 @@ export async function check(sim, r, say = () => {}) {
       const out = fr.x - fr.length / 2 - ac.pos.x;
       const onSlope = Math.abs(ac.pos.y - fr.elev - Math.max(0, out) * Math.tan((3 * Math.PI) / 180));
       const frRadio = fr.name.split(' ')[0];
-      r.ok(`world preview: far field — the tower hands over to ${frRadio} (Frigate Island) and clears you to land`, sim.atc.field === frRadio && said.some((x) => new RegExp(`contact ${frRadio} Tower`).test(x)) && said.some((x) => /cleared to land runway zero nine/.test(x)),
-        said.slice(-3).join(' | '));
+      // The tower words its clearance many ways ("cleared to land runway zero nine",
+      // "number one, runway zero nine, cleared to land" once the field has traffic of its own):
+      // any line with both the clearance and the runway counts.
+      const landsNine = (x) => /cleared to land/.test(x) && /runway zero nine/.test(x);
+      r.ok(`world preview: far field — the tower hands over to ${frRadio} (Frigate Island) and clears you to land`, sim.atc.field === frRadio && said.some((x) => new RegExp(`contact ${frRadio} Tower`).test(x)) && said.some(landsNine),
+        `radio ${sim.atc.field}; handover ${said.some((x) => new RegExp(`contact ${frRadio} Tower`).test(x))}; ` + said.slice(-3).join(' | '));
       r.ok('world preview: far field — the approach autopilot flies Frigate\'s centreline down the slope and hands back', !sim.autopilot.engaged && !ac.crashed && out > 300 && out < 4000 && onSlope < 45 && maxOff < 60 && wp.navField().code === 'XFRG',
         `handed back after ${t} s, ${Math.round(out)} m short, ${onSlope.toFixed(0)} m off the slope, at most ${maxOff.toFixed(0)} m off the centreline in the last 5 km`);
       r.ok('world preview: far field — the glide-path hint is Frigate\'s', hints.has('good') && hints.size >= 2, [...hints].join(', '));
@@ -775,7 +779,7 @@ export async function check(sim, r, say = () => {}) {
       sim.speak = os;
       const radio = dep.name.split(' ')[0];
       r.ok('world preview: a destination inside 60 km set on the runway leaves the radio with the departure, which clears the take-off',
-        wp.navField().id === dep.id && sim.atc.field === radio && said.some((s) => new RegExp(`${radio} Tower.*cleared for take-off`).test(s)),
+        wp.navField().id === dep.id && sim.atc.field === radio && said.some((s) => /cleared for take-off/.test(s)), // (many wordings leave the tower's name out; sim.atc.field says whose it is)
         `${dep.code} → ${near.code} ${(Math.hypot(near.x - dep.x, near.z - dep.z) / 1000).toFixed(0)} km: radio ${sim.atc.field}, field ${wp.navField().code}; said ${said.join(' | ')}`);
       wp.setDestination(null);
     }

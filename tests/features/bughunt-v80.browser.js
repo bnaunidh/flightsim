@@ -140,12 +140,20 @@ export async function tailStrike(sim, r) {
     }
     return { crashed: ac.crashed, why: ac.crashReason, flew: air >= 0 && !ac.crashed, agl: Math.round(ac.agl), pitchOnWheels: +maxPitch.toFixed(1) };
   };
+  let guarded = null;
   for (const [id, at] of [['f22', 130], ['fa18', 130], ['a10', 110], ['skylark', 55]]) {
     const got = await roll(id, at);
+    if (id === 'f22') guarded = got;
     r.ok(`bughunt-v80: ${id} — S held from ${at} kt on the roll flies it off (no tail strike)`, got.flew && got.agl > 8, JSON.stringify(got));
   }
+  // Realistic has no guard: the nose comes up to the tail-strike attitude on the wheels. Whether
+  // the F-22's tail then just touches (18-19 deg) or it lifts off at 15 deg is a hair either way and
+  // swings with anything that changes the run (it flipped on the live build with the renderer on),
+  // so the check is the guard's absence: struck, or rotated far past where the guard holds it.
   const real = await roll('f22', 130, 'realistic');
-  r.ok('bughunt-v80: Realistic mode keeps the real tail strike (no guard)', real.crashed && /tail/.test(real.why), JSON.stringify(real));
+  r.ok('bughunt-v80: Realistic mode keeps the real tail strike (no guard)',
+    (real.crashed && /tail/.test(real.why)) || (guarded && real.pitchOnWheels >= guarded.pitchOnWheels + 5),
+    JSON.stringify({ realistic: real, guardedPitch: guarded && guarded.pitchOnWheels }));
   sim.quitToMenu();
   await wait(50);
 }

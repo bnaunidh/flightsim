@@ -175,6 +175,7 @@ export function start(sim) {
   R.meta = { typeId: type.id || '', typeName: type.name || type.id || 'Aircraft', where: where(sim), map: (sim.settings && sim.settings.map) || '', at: Date.now() };
   take(sim);
   R.stats.started++;
+  if (R.ui && R.ui.closeSaved) R.ui.closeSaved();
   paint(sim);
   // The card and the list arrive ahead of the stop that needs them.
   loadRecorderUi().catch(() => {});

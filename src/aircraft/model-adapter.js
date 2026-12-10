@@ -152,8 +152,13 @@ function paintFor(livery, type) {
  * Build an aeroplane. Same signature as the original factory, on purpose.
  */
 export function createAircraftModel(opts = {}) {
-  return deepen(buildModel(opts), opts.type || getAircraft(DEFAULT_AIRCRAFT_ID));
+  const t = opts.type || getAircraft(DEFAULT_AIRCRAFT_ID);
+  const m = deepen(buildModel(opts), t);
+  if (modelMade.fn) modelMade.fn(m, t, opts);
+  return m;
 }
+/** Told of every model built (features/festive/planes.js: the holiday livery). */
+export const modelMade = { fn: null };
 
 // PLANE DEPTH (plane-depth.js, on demand): Medium up, never on a weak device.
 let pd;
