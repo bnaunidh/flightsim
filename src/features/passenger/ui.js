@@ -16,8 +16,8 @@
  *                       card goes: PASSENGER · SEAT 14A, what the flight is
  *                       doing, the two signs, and a button for every key:
  *                       VIEW, STAND UP / SIT DOWN, ◀ LOOK ▶, ▲ ▼ (standing),
- *                       SKIP, and GET OUT while the aeroplane is slow enough
- *                       to step off (the walker's own rule, as O). Drag on the picture to look round.
+ *                       SKIP, and GET OUT at the gate (boarding, arrived: the
+ *                       walker's own rule, as O). Drag on the picture to look round.
  *
  * No rating, no stars, no "happy": passenger mode is its own trip, not the
  * pilot's passengers card (features/passengers/ui.js), which it never shows.

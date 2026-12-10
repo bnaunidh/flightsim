@@ -26,9 +26,9 @@
  *      passenger's left on the screen or in the world.
  *   4. OFF AT THE GATE: once you have been stood at the bridge you are not
  *      pulled back to it when you walk away.
- *   5. GET OUT BY TOUCH: the passenger card's GET OUT button, there while the
- *      aeroplane is slow enough to step off (the walker's rule, as O) and
- *      gone when it is not; a tap takes O's own way out.
+ *   5. GET OUT BY TOUCH: the passenger card's GET OUT button, there at the
+ *      gate (boarding, arrived) and gone from pushback to the gate — even
+ *      taxiing under the pilot's 15 knots — and O agrees; a tap takes O's way out.
  *   6. THE ARRIVAL PASS: up while getting off is still moving you (the jet
  *      bridge looked for, the step up into it); folded to a chip once you
  *      walk off, change view or get back in; a tap on the chip brings it
@@ -170,6 +170,21 @@ export async function check(sim, r, say) {
       else delete ac.groundSpeed;
     }
     r.ok('passenger-leave: GET OUT is not on the card while the aeroplane is too fast to step off (the walker\'s own rule)', !!offered && !offered.fast && !!offered.why, JSON.stringify(offered));
+    // The owner: GET OUT showed while the crew taxied. Under 15 knots is the PILOT's rule; a passenger gets off at the gate.
+    let taxiing = null;
+    if (M.state().active) {
+      Object.defineProperty(ac, 'groundSpeed', { configurable: true, get: () => 3, set: () => {} });
+      M.__passenger.S.syncT = 0;
+      sim.step(0.3, 1 / 30);
+      taxiing = { phase: M.__passenger.S.phase, shown: !!outBtn() && !outBtn().hidden, why: OF.cannotGetOut(sim) };
+      sim.tap('KeyO');
+      sim.step(0.3, 1 / 30);
+      taxiing.onFoot = OF.active;
+      taxiing.stillAboard = M.state().active;
+      if (real) Object.defineProperty(ac, 'groundSpeed', real);
+      else delete ac.groundSpeed;
+    }
+    r.ok('passenger-leave: taxiing slowly (3 m/s, under the pilot\'s 15 knots) the doors are shut: no GET OUT on the card, and O keeps you in your seat', !!taxiing && /^(pushback|taxi)$/.test(taxiing.phase) && !taxiing.shown && /doors/.test(taxiing.why || '') && !taxiing.onFoot && taxiing.stillAboard, JSON.stringify(taxiing));
     await fly();
     await HOOK.flyAsPassenger(sim, { from: 'test' });
     for (let i = 0; i < 6; i++) sim.step(0.25, 1 / 30);

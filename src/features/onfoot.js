@@ -446,6 +446,10 @@ export function cannotGetOut(sim) {
   if (!ac.onGround) return 'You cannot get out in the air!';
   if (ac.ditched) return 'Stay with the raft: rescue is coming';
   if (ac.onWater) return 'Not on the water: taxi to the shore first';
+  // A passenger (features/passenger) gets off at the gate: the doors shut at pushback and open on arrival.
+  // The owner: the GET OUT button showed while the crew taxied, as the 15-knot rule below is the pilot's.
+  const trip = sim.paxTrip;
+  if (trip && trip.active && trip.phase && trip.phase !== 'boarding' && trip.phase !== 'arrived') return 'The doors are shut: you get off at the gate';
   /*
    * Walking pace or less, and it is parked for you. A jet at idle on the
    * runway creeps: measured two seconds after the start, a Meridian at 0.91

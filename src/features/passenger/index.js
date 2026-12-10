@@ -1380,7 +1380,7 @@ function cardTick(sim, dt) {
     stand: S.standing ? ['SIT DOWN', t ? 'back to your seat' : `${kn('paxStand')} · back to your seat`] : ['STAND UP', t ? 'walk the aisle' : `${kn('paxStand')} · walk the aisle`],
     standing: S.standing,
     skip,
-    // The way off, when the walker's own rule would let you step down (stopped, or under 15 knots): O, as a button.
+    // The way off, when the walker's own rule would let you step down (at the gate, onfoot.cannotGetOut): O, as a button.
     out: !S.hopping && !onFoot.cannotGetOut(sim) ? ['GET OUT', t ? 'leave the flight here' : `${kn('getOut')} · leave the flight here`] : null,
     keys: { left: t ? 'hold' : kn('paxLookLeft'), right: t ? 'hold' : kn('paxLookRight'), fwd: t ? 'hold' : kn('paxForward'), back: t ? 'hold' : kn('paxBack') },
     note: S.view === 'outside' ? 'Outside view' : t ? 'Drag on the picture to look round' : 'Drag the mouse to look round',
