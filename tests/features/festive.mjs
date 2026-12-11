@@ -48,5 +48,46 @@ ok('Settings → Graphics has the Holiday decorations picker (works by touch: a 
 const sw = readFileSync(new URL('../../sw.js', import.meta.url), 'utf8');
 ok('...and the "on the aircraft" box (works by touch: a 44 px checkbox row)', /<label class="check check-perf"><input type="checkbox" data-set="festivePlanes">/.test(menus));
 ok('both files are in the offline cache', /src\/features\/festive\.js/.test(sw) && /src\/features\/festive\/planes\.js/.test(sw));
+// The World Map's parked airliners (field-look.js standsOf): every drawn one has a wreath on its nose, a turboprop too (the GM saw bare turboprops, 2026-12-10).
+{
+  if (typeof globalThis.window === 'undefined') globalThis.window = { addEventListener() {}, devicePixelRatio: 1 };
+  const FS = await import(SRC + 'features/festive.js');
+  const PV = await import(SRC + 'world/worldmap/preview.js');
+  const OUT = await import(SRC + 'world/worldmap/outstation.js');
+  const PE = await import(SRC + 'world/worldmap/personas.js');
+  const FL = await import(SRC + 'world/worldmap/field-look.js');
+  let jets = 0;
+  let turbos = 0;
+  const bad = [];
+  for (const a of PV.AIRPORTS) {
+    const stands = FL.standsOf(a);
+    const drawn = stands.filter((q) => q.on && !q.light);
+    const d = FS.fieldSite(a, OUT.fieldPlan(a), PE.styleOf(a), false, () => 0, stands);
+    const noses = d.wreaths.filter((w) => w.nose);
+    if (noses.length !== drawn.length) bad.push(`${a.id}: ${noses.length} noses wreathed, ${drawn.length} drawn`);
+    for (const q of drawn) {
+      const w = noses.find((x) => x.x === q.x);
+      if (!w) { bad.push(`${a.id} stand ${q.n}: none`); continue; }
+      if (q.turbo) turbos++; else jets++;
+      if (!q.nose) { bad.push(`${a.id} stand ${q.n}: no nose recorded`); continue; }
+      const { r, y, tipZ, len, tip } = q.nose;
+      // On the cone: its radius at the ring's z, against the ring's inner edge (0.8 R); between the tip and the hull; on the axis.
+      const along = w.z - (q.z + tipZ);
+      const coneR = r * tip + (r - r * tip) * (along / len);
+      if (!(along >= 0 && along < len * 0.5)) bad.push(`${a.id} stand ${q.n}: ring ${along.toFixed(2)} m behind the tip of a ${len.toFixed(2)} m cone`);
+      if (Math.abs(coneR - w.r * 0.8) > 0.03 && along > 0.001) bad.push(`${a.id} stand ${q.n}: ring edge ${(w.r * 0.8).toFixed(3)} vs cone ${coneR.toFixed(3)}`);
+      if (w.y !== y || w.r > 0.75 || w.nz !== -1) bad.push(`${a.id} stand ${q.n}: not on the axis`);
+      // Clear of a turboprop's props (on the wings, S * 0.19 off the axis, 0.135 L aft of the tip's frame centre, 1.8 m discs).
+      if (q.turbo) {
+        const px = q.S * 0.19;
+        const pz = q.z - q.L * 0.135;
+        if (Math.abs(w.x - q.x) + w.r > px - 1.8 || w.z > pz - 3) bad.push(`${a.id} stand ${q.n}: in the prop disc`);
+      }
+    }
+  }
+  ok('World Map: every drawn parked airliner has a wreath on its nose, resting on the cone, turboprops included and clear of their props', bad.length === 0 && turbos > 0 && jets > 0, bad.slice(0, 4).join(' | ') || `${jets} jets, ${turbos} turboprops`);
+  const fl = readFileSync(new URL('../../src/world/worldmap/field-look.js', import.meta.url), 'utf8');
+  ok('the nose cone has one set of numbers: parkedJet, parkedTurboprop and the wreath all read noseOf', (fl.match(/noseOf\(/g) || []).length >= 4 && !/s\.turbo\) continue/.test(src));
+}
 console.log(`\nfestive: ${n - fails}/${n} passed`);
 process.exit(fails ? 1 : 0);

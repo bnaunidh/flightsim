@@ -519,13 +519,13 @@ export function fieldSite(a, plan, st, low, ground = () => 0, stands = null) {
     plant([[cx, term.z0 - 18], [cx, term.z0 - 26], [cx - W * 0.3, term.z0 - 18], [cx + W * 0.3, term.z0 - 18], [cx, term.z0 - 36]], a.kind === 'ga' ? 7 : TREE.height);
   }
   for (const s of stands || []) {
-    if (!s.on || s.light || s.turbo) continue;
-    // field-look.js parkedJet: nose to -z, a cone from the hull's radius r to 0.18 r over 0.15 L, its axis 0.16 r low.
-    const r = s.L * 0.055;
+    if (!s.on || s.light || !s.nose) continue;
+    // field-look.js noseOf: nose to -z, a cone from the hull's radius r to tip*r over len. A turboprop's props are on its wings: its nose is as clear as a jet's.
+    const { r, y, tipZ, len, tip } = s.nose;
     const R = Math.max(0.3, Math.min(r * 0.3, 0.75));
     // Slid back along the cone until the ring's inside touches it.
-    const t = Math.max(0, ((R * 0.8 - r * 0.18) * s.L * 0.15) / (r * 0.82));
-    d.wreaths.push({ x: s.x, y: r + 1.6 - r * 0.16, z: s.z - s.L * 0.5 + t, nx: 0, nz: -1, r: R, nose: true });
+    const t = Math.max(0, ((R * 0.8 - r * tip) * len) / (r * (1 - tip)));
+    d.wreaths.push({ x: s.x, y, z: s.z + tipZ + t, nx: 0, nz: -1, r: R, nose: true, turbo: !!s.turbo });
   }
   if (twr) {
     const w = twr.x1 - twr.x0;

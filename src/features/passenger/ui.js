@@ -56,7 +56,8 @@ const CSS = `
 .pp-hist { margin-top: 8px; font-size: 10px; color: var(--text-dim, #9fb2cc); }
 @media (max-width: 460px) { .pax-pass { grid-template-columns: 1fr; } .pp-stub { border-left: 0; border-top: 1px dashed rgba(160,195,240,.35); flex-direction: row; justify-content: center; } .pp-route .c { font-size: 24px; } }
 @media (max-height: 520px) { .pp-code { width: 60px; height: 60px; } .pp-route .c { font-size: 22px; } }
-.pax-chip { position: absolute; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 62px); transform: translateX(-50%); z-index: 6; display: flex;
+/* Top of the screen, above the HUD's own strip (airspeed, altitude, vertical speed and heading start about 75 px down: the chip at 62 px sat on them once you were back in the aeroplane). */
+.pax-chip { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 6; display: flex;
   flex-direction: column; align-items: center; min-height: 44px; min-width: 150px; padding: 6px 16px; border-radius: 22px; background: rgba(12,20,34,.88);
   color: var(--text, #eaf1fb); border: 1px solid var(--panel-line, rgba(140,180,230,.3)); font: 700 12px/1.25 var(--font, system-ui, sans-serif);
   letter-spacing: .04em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto;

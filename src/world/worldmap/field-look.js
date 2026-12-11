@@ -950,6 +950,24 @@ function plate(b, pts, axis, at, thick, col, edge = col) {
 }
 
 /**
+ * A parked airliner's nose cone, in the aeroplane's own frame (nose to -z, the
+ * middle of the stand at 0): the hull's radius `r`, the height of the cone's
+ * axis `y`, the tip's z (`tipZ`), its length and the tip's share of `r`.
+ * parkedJet and parkedTurboprop draw it, and the holiday wreath on the nose
+ * (features/festive.js fieldSite) rests on it: one set of numbers, so the ring
+ * cannot drift off the drawing. A turboprop's props are on its wings, so its
+ * nose is as clear as a jet's.
+ */
+export function noseOf(turbo, L) {
+  if (turbo) {
+    const r = L * 0.045;
+    return { r, y: r + 1.1 - r * 0.15, tipZ: -L * 0.48, len: L * 0.13, tip: 0.2 };
+  }
+  const r = L * 0.055;
+  return { r, y: r + 1.6 - r * 0.16, tipZ: -L * 0.5, len: L * 0.15, tip: 0.18 };
+}
+
+/**
  * An airliner into the batch, parked with its nose to -z at (x, z): a round
  * fuselage drawn in to a nose and a tail cone, swept tapered wings with the
  * engines under them, a swept fin in the tail's colour, the cabin windows.
@@ -966,9 +984,10 @@ export function parkedJet(b, x, z, L, S, tail, heavy = false) {
   b.add(g, ID, body);
   g.dispose();
   // The nose: drawn in and down to the radome.
-  const n = new THREE.CylinderGeometry(r * 0.18, r, L * 0.15, 10, 1);
+  const nz = noseOf(false, L);
+  const n = new THREE.CylinderGeometry(r * nz.tip, r, nz.len, 10, 1);
   n.rotateX(-Math.PI / 2);
-  n.translate(x, y - r * 0.16, z - L * 0.425);
+  n.translate(x, nz.y, z + nz.tipZ + nz.len / 2);
   b.add(n, ID, body);
   n.dispose();
   // The tail cone: narrowing aft, its top line kept level.
@@ -1025,9 +1044,10 @@ function parkedTurboprop(b, x, z, L, S, tail) {
   g.translate(x, y, z - L * 0.02);
   b.add(g, ID, body);
   g.dispose();
-  const n = new THREE.CylinderGeometry(r * 0.2, r, L * 0.13, 10, 1);
+  const nz = noseOf(true, L);
+  const n = new THREE.CylinderGeometry(r * nz.tip, r, nz.len, 10, 1);
   n.rotateX(-Math.PI / 2);
-  n.translate(x, y - r * 0.15, z - L * 0.415);
+  n.translate(x, nz.y, z + nz.tipZ + nz.len / 2);
   b.add(n, ID, body);
   n.dispose();
   const t = new THREE.CylinderGeometry(r * 0.25, r, L * 0.22, 10, 1);
@@ -1079,7 +1099,7 @@ function parkedLight(b, x, z, col) {
  * The stands on a field's apron, west to east, in the field's frame: where an
  * aircraft's middle is (nose to -z, to the terminal), how big the stand is and
  * whether one is on it. Pure numbers (the tests read it too).
- *   { n, x, z, L, S, heavy, turbo, light, on, bridge }
+ *   { n, x, z, L, S, heavy, turbo, light, on, bridge, nose (noseOf) }
  */
 export function standsOf(a, st = styleOf(a)) {
   const lay = a.layout || {};
@@ -1114,7 +1134,7 @@ export function standsOf(a, st = styleOf(a)) {
     if (cx + S / 2 > ap.x1 - 4 || L + 8 > depth) break;
     // A bridge only where there is terminal behind the stand: the ones past its end are remote stands, boarded by the stairs.
     const atTerminal = !!t && cx - 6 > t.x0 + 4 && cx - 6 < t.x1 - 4;
-    out.push({ n: i + 1, x: cx, z: ap.z0 + 6 + L / 2, L, S, heavy, turbo, on: seed(i) > 0.22, bridge: bridges && atTerminal, pitch });
+    out.push({ n: i + 1, x: cx, z: ap.z0 + 6 + L / 2, L, S, heavy, turbo, on: seed(i) > 0.22, bridge: bridges && atTerminal, pitch, nose: noseOf(turbo, L) });
     x += pitch;
     i++;
   }
