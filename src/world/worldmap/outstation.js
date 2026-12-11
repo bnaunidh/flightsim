@@ -40,7 +40,7 @@ import { papiFor } from '../navfield.js';
 import { airportLayout, landsideRing } from '../airport-layout.js';
 import { rectsMinus } from '../airport.js';
 import { styleOf } from './personas.js';
-import { planDowntown } from './town-grid.js';
+import { planDowntown, townStreets } from './town-grid.js';
 import * as LOOK from './field-look.js';
 import { Detail, Glazing, DETAIL_RANGE, dressTerminal, setFieldGlow } from './field-detail.js';
 import * as SITE from './field-site.js';
@@ -655,8 +655,9 @@ export function* outstationSteps(data, departureId, quality = 'medium', plan = n
     try {
       // Downtown, on the town's own street plan: the rest of the town is worldmap/town-stream.js's.
       const F = plan && plan.ctx.towns.find((q) => q.name === t.name);
-      const laid = F ? { cfg, spots: planDowntown(plan.T, plan.ctx, F, { want: count, towers: cfg.towers || 0, towerMaxH: cfg.towerMaxH }) } : planTown(cfg, density);
-      rec.built = addTown(rec.group, laid.spots, { ...(laid.cfg || {}), quality, meshName: `town-${t.airport || t.name}` });
+      const laid = F ? { cfg, spots: planDowntown(plan.T, plan.ctx, F, { want: count, towers: cfg.towers || 0, towerMaxH: cfg.towerMaxH }), streets: townStreets(F) } : planTown(cfg, density);
+      // (`streets`: where the holiday tree must not stand, features/festive.js.)
+      rec.built = addTown(rec.group, laid.spots, { ...(laid.cfg || {}), quality, streets: laid.streets || [], meshName: `town-${t.airport || t.name}` });
       for (const m of rec.built.nightMats || []) m.emissiveIntensity = Math.max(0, glow);
     } catch (err) {
       console.warn(`[world-preview] the town of ${t.name} could not be built`, err);

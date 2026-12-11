@@ -88,6 +88,9 @@ const S = {
   /** key -> { root, x, y, z, stats, parent } */
   sites: new Map(),
   homeTried: false,
+  /** The towns (addTown's `fest`) still to be dressed: { key, fest, parent } */
+  townQueue: [],
+  townSeen: new WeakSet(),
   out: null,
   outQueue: [],
   outMod: null,
@@ -214,6 +217,17 @@ export class Merge {
     }
     if (g !== geo) g.dispose();
     geo.dispose();
+  }
+  /** Another Merge's triangles (a template), placed by a matrix: no new geometry (a town's wreaths). */
+  addTemplate(T, matrix) {
+    const nm = new THREE.Matrix3().getNormalMatrix(matrix);
+    for (let i = 0; i < T.pos.length; i += 3) {
+      _v.set(T.pos[i], T.pos[i + 1], T.pos[i + 2]).applyMatrix4(matrix);
+      this.pos.push(_v.x, _v.y, _v.z);
+      _v.set(T.nor[i], T.nor[i + 1], T.nor[i + 2]).applyMatrix3(nm).normalize();
+      this.nor.push(_v.x, _v.y, _v.z);
+      this.col.push(T.col[i], T.col[i + 1], T.col[i + 2]);
+    }
   }
   mesh(material) {
     if (!this.pos.length) return null;
@@ -535,6 +549,218 @@ export function fieldSite(a, plan, st, low, ground = () => 0, stands = null) {
 }
 
 /* ------------------------------------------------------------------ */
+/* The towns: on their own houses (world/scenery.js addTown's `fest`)  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * The owner, 2026-12-10: "add christmas decor to the towns too". What a real
+ * town does, on the buildings as they are drawn (addTown records, for every
+ * house and block, its front eave and its door):
+ *   - lights along the front eave of about half the houses (up the barge
+ *     boards where the front is a gable), warm white on most, coloured on
+ *     some, as neighbours do; along the roof edge of most blocks;
+ *   - a wreath on most front doors, and on the blocks' glass doors;
+ *   - the town's own tree, tall, in the clear ground nearest its middle.
+ * STEADY like the rest: nothing blinks. One mesh for the tree and one for the
+ * wreaths (drawn near), one Points draw for the bulbs, per town.
+ */
+export const TOWN = Object.freeze({ lights: 0.5, lightsLow: 0.3, blocks: 0.7, wreaths: 0.65, gap: 0.5, treeH: 15, see: 4500, wreathSee: 1500, maxBulbs: 9000 });
+/** Warm white, and a neighbour's coloured set. */
+const TOWN_SETS = [[0xfff1d6], [0xfff1d6], [0xfff1d6], [0xff4a3d, 0x3fd06a, 0xffc94a, 0x5a8cff], [0xffd9a0], [0xd8ecff]];
+
+/** A building's share, from its place (the same house is lit every load). */
+const pick = (i, salt) => {
+  const v = Math.sin(i * 12.9898 + salt * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** The clear ground nearest a town's middle for its tree: off every building and street, nearly level. */
+export function townTreeSpot(fest, ground = groundHeightAt) {
+  const foot = fest.foot || [];
+  if (!foot.length) return null;
+  let cx = 0;
+  let cz = 0;
+  let w = 0;
+  // The blocks are the town's middle where it has any.
+  for (const f of foot) {
+    const k = f.block ? 3 : 1;
+    cx += f.x * k;
+    cz += f.z * k;
+    w += k;
+  }
+  cx /= w;
+  cz /= w;
+  // What is in the way, in 24 m cells: a candidate looks only in its own (the search was 25 ms in a big grid town).
+  const CELL = 24;
+  const cells = new Map();
+  const into = (x0, z0, x1, z1, item) => {
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) {
+      for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+        const k = i * 100003 + j;
+        let c = cells.get(k);
+        if (!c) cells.set(k, (c = []));
+        c.push(item);
+      }
+    }
+  };
+  for (const f of foot) into(f.x - f.hx - 6, f.z - f.hz - 6, f.x + f.hx + 6, f.z + f.hz + 6, { f });
+  for (const st of fest.streets || []) {
+    const P = st.pts || [];
+    const m = (st.hw || 4) + 4;
+    for (let i = 1; i < P.length; i++) {
+      const ax = P[i - 1][0], az = P[i - 1][1], bx = P[i][0], bz = P[i][1];
+      into(Math.min(ax, bx) - m, Math.min(az, bz) - m, Math.max(ax, bx) + m, Math.max(az, bz) + m, { ax, az, bx, bz, m });
+    }
+  }
+  const clear = (x, z) => {
+    const c = cells.get(Math.floor(x / CELL) * 100003 + Math.floor(z / CELL));
+    if (!c) return true;
+    for (const it of c) {
+      if (it.f) {
+        if (Math.abs(x - it.f.x) < it.f.hx + 6 && Math.abs(z - it.f.z) < it.f.hz + 6) return false;
+        continue;
+      }
+      const dx = it.bx - it.ax, dz = it.bz - it.az;
+      const t = Math.max(0, Math.min(1, ((x - it.ax) * dx + (z - it.az) * dz) / (dx * dx + dz * dz || 1)));
+      if (Math.hypot(x - it.ax - dx * t, z - it.az - dz * t) < it.m) return false;
+    }
+    return true;
+  };
+  for (let r = 0; r <= 240; r += 8) {
+    const n = r ? Math.max(8, Math.round((r * Math.PI * 2) / 10)) : 1;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const x = cx + Math.cos(a) * r;
+      const z = cz + Math.sin(a) * r;
+      if (!clear(x, z)) continue;
+      const y = ground(x, z);
+      if (!Number.isFinite(y) || y < 1) continue;
+      let lo = y;
+      let hi = y;
+      for (const [ox, oz] of [[4, 0], [-4, 0], [0, 4], [0, -4]]) {
+        const g = ground(x + ox, z + oz);
+        lo = Math.min(lo, g);
+        hi = Math.max(hi, g);
+      }
+      if (hi - lo > 1.6) continue;
+      return { x, y: lo, z };
+    }
+  }
+  return null;
+}
+
+/** A small wreath on a door: a ring and a red bow, no bulbs (it is seen close to). Made once, a metre across, and stamped. */
+let _wreathTpl = null;
+function doorWreath(G, w) {
+  if (!_wreathTpl) {
+    _wreathTpl = new Merge();
+    wreathParts(_wreathTpl, { x: 0, y: 0, z: 0, nx: 0, nz: 1, r: 1 });
+  }
+  _m.compose(_v.set(w.x, w.y, w.z), _q.setFromEuler(_e.set(0, Math.atan2(w.nx, w.nz), 0, 'YXZ')), _s.set(w.r, w.r, w.r));
+  G.addTemplate(_wreathTpl, _m.clone());
+}
+
+function wreathParts(G, w) {
+  const yaw = Math.atan2(w.nx, w.nz);
+  const R = w.r;
+  const tube = R * 0.22;
+  G.add(new THREE.TorusGeometry(R, tube, 4, 10), w.x, w.y, w.z, GREEN, 0, yaw, 0);
+  const ox = w.nx * tube;
+  const oz = w.nz * tube;
+  const tx = Math.cos(yaw);
+  const tz = -Math.sin(yaw);
+  for (const s of [-1, 1]) G.add(new THREE.ConeGeometry(R * 0.24, R * 0.5, 4), w.x + ox + tx * s * R * 0.27, w.y - R, w.z + oz + tz * s * R * 0.27, RED, 0, yaw, s * Math.PI / 2);
+  G.add(new THREE.BoxGeometry(R * 0.22, R * 0.22, R * 0.22), w.x + ox, w.y - R, w.z + oz, RED, 0, yaw, 0);
+}
+
+let _townBulbs = null;
+function townBulbMaterial() {
+  if (_townBulbs) return _townBulbs;
+  const r = S.sim && S.sim.renderer;
+  // Two pixels at the least: from the air a lit street is a glitter of points, not a row of lanterns.
+  _townBulbs = bulbMaterial(0.32, { value: 2 * Math.min(1.5, (r && r.getPixelRatio && r.getPixelRatio()) || 1) });
+  return _townBulbs;
+}
+
+/**
+ * One town's decorations from addTown's `fest` -> { root, x, y, z, trees, bulbs, wreaths, lit, tree } or null.
+ * `quality` thins the lights at Low. Everything in the town's own frame, round its tree (or its middle).
+ */
+export function buildTown(fest, { quality = 'high', ground = groundHeightAt, seed = 1 } = {}) {
+  if (!fest || !((fest.lines && fest.lines.length) || (fest.foot && fest.foot.length))) return null;
+  const spot = townTreeSpot(fest, ground);
+  // A downtown of towers alone has no fronts to light: its tree in the plaza is its decoration.
+  if (!spot && !fest.lines.length) return null;
+  const f0 = fest.foot[0] || { x: 0, z: 0, y: 0 };
+  const O = spot ? { x: spot.x, y: spot.y, z: spot.z } : { x: f0.x, y: f0.y || 0, z: f0.z };
+  const rnd = lcg(1225 + seed);
+  const G = new Merge();
+  const W = new Merge();
+  const B = { pos: [], col: [], bs: [] };
+  const share = quality === 'low' ? TOWN.lightsLow : TOWN.lights;
+  let lit = 0;
+  const litLines = [];
+  for (const L of fest.lines) {
+    const want = L.kind === 'block' ? TOWN.blocks : share;
+    if (pick(L.i, 7) >= want || B.pos.length / 3 >= TOWN.maxBulbs) continue;
+    lit++;
+    litLines.push(L);
+    const set = TOWN_SETS[Math.floor(pick(L.i, 13) * TOWN_SETS.length)];
+    let k = 0;
+    for (let j = 1; j < L.pts.length; j++) {
+      const a = L.pts[j - 1];
+      const b = L.pts[j];
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+      const n = Math.max(1, Math.round(len / TOWN.gap));
+      for (let q = j === 1 ? 0 : 1; q <= n; q++) {
+        const t = q / n;
+        bulb(B, a[0] + (b[0] - a[0]) * t - O.x, a[1] + (b[1] - a[1]) * t - O.y, a[2] + (b[2] - a[2]) * t - O.z, rnd, set[k++ % set.length], 1);
+      }
+    }
+  }
+  let wreaths = 0;
+  const hung = [];
+  if (quality !== 'low') {
+    for (const d of fest.doors) {
+      if (pick(d.i, 29) >= TOWN.wreaths) continue;
+      doorWreath(W, { ...d, x: d.x - O.x, y: d.y - O.y, z: d.z - O.z });
+      hung.push(d);
+      wreaths++;
+    }
+  }
+  if (spot) tree(G, B, 0, 0, 0, TOWN.treeH, rnd);
+  const root = new THREE.Group();
+  root.name = 'Holiday town decorations';
+  root.userData.festive = true;
+  root.position.set(O.x, O.y, O.z);
+  // For the tests: which fronts are lit and which doors wear a wreath (world coordinates).
+  root.userData.lit = litLines;
+  root.userData.hung = hung;
+  const M = materials();
+  const green = G.mesh(M.green);
+  if (green) {
+    green.name = 'Holiday town tree';
+    green.castShadow = true;
+    green.userData.trees = [{ x: O.x, y: O.y, z: O.z, h: TOWN.treeH }];
+    root.add(green);
+  }
+  const wm = W.mesh(M.green);
+  if (wm) {
+    wm.name = 'Holiday town wreaths';
+    root.add(wm);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(B.pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(B.col, 3));
+  geo.setAttribute('bs', new THREE.Float32BufferAttribute(B.bs, 1));
+  geo.computeBoundingSphere();
+  const pts = new THREE.Points(geo, townBulbMaterial());
+  pts.name = 'Holiday town lights';
+  root.add(pts);
+  return { root, x: O.x, y: O.y, z: O.z, trees: spot ? 1 : 0, bulbs: B.pos.length / 3, wreaths, lit, tree: spot, wreathMesh: wm };
+}
+
+/* ------------------------------------------------------------------ */
 /* Up and down                                                         */
 /* ------------------------------------------------------------------ */
 
@@ -562,8 +788,43 @@ function put(key, parent, built, d, local) {
   if (!built) return;
   if (local) built.root.position.set(0, 0, 0);
   parent.add(built.root);
-  S.sites.set(key, { root: built.root, parent, x: d.origin.x, y: d.origin.y, z: d.origin.z, stats: { trees: built.trees, bulbs: built.bulbs, wreaths: built.wreaths } });
+  S.sites.set(key, { root: built.root, parent, x: d.origin.x, y: d.origin.y, z: d.origin.z, see: SEE_M, stats: { trees: built.trees, bulbs: built.bulbs, wreaths: built.wreaths } });
   tally();
+}
+
+/** A town's decorations: in world coordinates under `parent` (shown and hidden with the town's own group). */
+function putTown(key, parent, built, fest) {
+  if (!built) return;
+  parent.add(built.root);
+  S.sites.set(key, { root: built.root, parent, x: built.x, y: built.y, z: built.z, see: TOWN.see, near: built.wreathMesh, town: true, fest, lit: built.lit, stats: { trees: built.trees, bulbs: built.bulbs, wreaths: built.wreaths } });
+  tally();
+}
+
+/** Every town built so far that is not dressed yet: the home map's, and the World Map's downtowns. */
+function watchTowns(sim) {
+  const home = sim && sim.scenery && sim.scenery.town;
+  if (home && home.fest && !S.townSeen.has(home.fest) && S.group) {
+    S.townSeen.add(home.fest);
+    S.townQueue.push({ key: 'town:home', fest: home.fest, parent: S.group });
+  }
+  const out = S.out;
+  for (const rec of (out && out.towns) || []) {
+    const f = rec && rec.built && rec.built.fest;
+    if (!f || S.townSeen.has(f) || !rec.group) continue;
+    S.townSeen.add(f);
+    S.townQueue.push({ key: `wtown:${rec.town && rec.town.name}`, fest: f, parent: rec.group });
+  }
+}
+
+function buildNextTown(sim) {
+  const job = S.townQueue.shift();
+  if (!job) return;
+  const quality = (sim && (sim.qualityBuilt || (sim.settings && sim.settings.quality))) || 'high';
+  try {
+    putTown(job.key, job.parent, buildTown(job.fest, { quality, seed: S.sites.size }), job.fest);
+  } catch (e) {
+    console.warn('[festive] a town could not be dressed', e);
+  }
 }
 
 function takeDown() {
@@ -575,6 +836,8 @@ function takeDown() {
   S.homeTried = false;
   S.out = null;
   S.outQueue = [];
+  S.townQueue = [];
+  S.townSeen = new WeakSet();
   tally();
 }
 
@@ -591,7 +854,10 @@ function watchOutstations(sim) {
   const out = wp && typeof wp.outstations === 'function' ? wp.outstations() : null;
   if (!out || !out.fields || out === S.out) return;
   S.out = out;
-  for (const k of [...S.sites.keys()]) if (k !== 'home') S.sites.delete(k);
+  for (const k of [...S.sites.keys()]) if (/^(field|wtown):/.test(k)) S.sites.delete(k);
+  S.townQueue = S.townQueue.filter((j) => !/^wtown:/.test(j.key));
+  S.townSeen = new WeakSet();
+  for (const s of S.sites.values()) if (s.town) S.townSeen.add(s.fest);
   S.outQueue = out.fields.slice();
   if (!S.outMod) {
     S.outMod = Promise.all([import('../world/worldmap/outstation.js'), import('../world/worldmap/personas.js'), import('../world/worldmap/field-look.js')]).then(
@@ -638,6 +904,7 @@ function refresh(sim) {
   if (on) {
     buildHome(sim);
     watchOutstations(sim);
+    watchTowns(sim);
   }
   if (S.planesWanted && !S.planes) loadPlanes(sim);
   else if (S.planes && S.planes.setOn) S.planes.setOn(sim, S.planesWanted, S.group);
@@ -652,7 +919,10 @@ registerExtension({
     S.homeTried = false;
     S.out = null;
     S.outQueue = [];
+    S.townQueue = [];
+    S.townSeen = new WeakSet();
     S.mats = null;
+    _townBulbs = null;
     S.stats = { trees: 0, bulbs: 0, wreaths: 0, sites: 0 };
     if (S.planes && S.planes.worldBuilt) S.planes.worldBuilt(sim, group);
     refresh(sim);
@@ -672,12 +942,21 @@ registerExtension({
     if (S.planes && S.planes.update) S.planes.update(sim, dt);
     if (!S.on) return;
     if (S.outQueue.length) buildNextOutstation();
+    else if (S.townQueue.length) buildNextTown(sim);
     S.clock += dt || 0;
     if (S.clock < 0.5) return;
     S.clock = 0;
     watchOutstations(sim);
+    watchTowns(sim);
     const cam = sim.camera && sim.camera.position;
-    if (cam) for (const s of S.sites.values()) s.root.visible = Math.hypot(cam.x - s.x, cam.z - s.z) < SEE_M;
+    if (cam) {
+      for (const s of S.sites.values()) {
+        const d = Math.hypot(cam.x - s.x, cam.z - s.z);
+        s.root.visible = d < (s.see || SEE_M);
+        // A door's wreath is a hand across: drawn only near the town.
+        if (s.near) s.near.visible = d < TOWN.wreathSee;
+      }
+    }
   },
   devActions: [
     {
@@ -707,7 +986,9 @@ export function festiveDebug() {
     flush() {
       let n = 0;
       while (S.outQueue.length && S.outMod && !S.outMod.then && n++ < 64) buildNextOutstation();
-      return S.outQueue.length;
+      watchTowns(S.sim);
+      while (S.townQueue.length && n++ < 128) buildNextTown(S.sim);
+      return S.outQueue.length + S.townQueue.length;
     },
     whenReady: () => Promise.all([S.outMod, S.planes].filter((p) => p && p.then)),
     /** Pretend it is another day ('auto' out of season), or null for the device's clock. */

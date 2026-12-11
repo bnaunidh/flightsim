@@ -24,7 +24,13 @@ ok('up on Jan 1 to Jan 6, down on Jan 7', inSeason(d(1, 1)) && inSeason(d(1, 6))
 ok('"On" and "Off" beat the calendar', decorationsOn('on', d(7, 1)) && !decorationsOn('off', d(12, 25)));
 ok('?festive=1 puts them up for a test', decorationsOn('off', d(7, 1), true));
 ok('flash-safe: nothing in it animates the lights', !/requestAnimationFrame|Math\.sin\([^)]*time|opacity\s*=|\.size\s*=/.test(src.slice(src.indexOf('registerExtension'))));
-ok('one Points draw for every bulb of a field', (src.match(/new THREE\.Points\(/g) || []).length === 1);
+ok('one Points draw for every bulb of a field, and one for every bulb of a town', (src.match(/new THREE\.Points\(/g) || []).length === 2 && /function buildSite[\s\S]*?new THREE\.Points\([\s\S]*?function buildTown[\s\S]*?new THREE\.Points\(/.test(src));
+// The owner, 2026-12-10: "add christmas decor to the towns too".
+const scen = readFileSync(new URL('../../src/world/scenery.js', import.meta.url), 'utf8');
+ok('the towns: addTown records each house\'s front eave and door, and each block\'s roof edge and door', /fest\.lines\.push\(\{ pts: line, i: bi, kind: 'house' \}\)/.test(scen) && /kind: 'block' \}\)/.test(scen) && (scen.match(/fest\.doors\.push/g) || []).length === 2 && /\n    fest,\n/.test(scen));
+ok('the towns: not on a real house standing in for a drawn one', /if \(!b\.real\) \{[\s\S]{0,1400}fest\.lines\.push/.test(scen));
+ok('the towns: the home town and the World Map\'s downtowns are both dressed, a town a frame', /sim\.scenery && sim\.scenery\.town/.test(src) && /out && out\.towns/.test(src) && /else if \(S\.townQueue\.length\) buildNextTown/.test(src));
+ok('the towns: taken down with everything else', /function takeDown\(\)[\s\S]{0,400}S\.townQueue = \[\]/.test(src));
 ok('a bulb has one size and one floor in pixels, day and night', /export const BULB = Object\.freeze\(\{ size: [\d.]+, minPx: [\d.]+ \}\)/.test(src) && /clamp\( gl_PointSize, festiveMinPx/.test(src));
 ok('a field is taken down (and its geometry freed) when the decorations go off', /function takeDown\(\)[\s\S]{0,200}removeFromParent\(\)[\s\S]{0,120}dispose\(\)/.test(src));
 ok("the World Map's other fields are decorated from their own plans", /export function fieldSite\(/.test(src) && /fieldPlan/.test(src) && /wp\.outstations/.test(src));

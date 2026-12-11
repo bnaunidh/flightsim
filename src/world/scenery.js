@@ -841,6 +841,8 @@ export function addTown(group, spots, opts = {}) {
   let walls = wallsMain;
   let trims = trimsMain;
   const facts = { doors: 0, doorGap: Infinity, bays: 0, buriedBays: 0, stretch: 1, hipped: 0, gabled: 0, openBays: 0, blankBays: 0, hoodClear: Infinity, sizes: [] };
+  /** Where the holiday decorations hang (features/festive.js reads it only while they are up): fronts, doors, footprints. */
+  const fest = { lines: [], doors: [], foot: [], streets: Array.isArray(opts.streets) ? opts.streets : null };
   const cellUV = (c, r, m = 0) => [(c + m) / 4, 1 - (r + 1 - m) / 4, (c + 1 - m) / 4, 1 - (r + m) / 4];
   const PLAIN = cellUV(0, 2, 0.15);
   const STONE = cellUV(1, 2, 0.1);
@@ -1067,6 +1069,28 @@ export function addTown(group, spots, opts = {}) {
       facts.doorGap = Math.min(facts.doorGap, floor0 - gDoor);
       // The hood's top (floor0 + 2.68) under the lowest edge of the roof.
       facts.hoodClear = Math.min(facts.hoodClear, T - (pitch / (span / 2)) * oe - (floor0 + 2.68));
+      /*
+       * The holidays (features/festive.js), on the house as it is drawn, not a real one standing in for it:
+       * a string of lights a hand under the front eave's fascia (up the barge boards where the front is a
+       * gable), and a wreath on the door's face under its hood.
+       */
+      if (!b.real) {
+        const sg = front.n[1];
+        const yEave = T - slope * oe - 0.07;
+        let line;
+        if (!along) {
+          const Lr = hip ? len / 2 + oe : len / 2 + 0.45;
+          line = [R(sg * (E + 0.07), -Lr, yEave), R(sg * (E + 0.07), Lr, yEave)];
+        } else if (hip) {
+          line = [R(-E, sg * (len / 2 + oe + 0.07), yEave), R(E, sg * (len / 2 + oe + 0.07), yEave)];
+        } else {
+          const zr = sg * (len / 2 + 0.45 + 0.06);
+          line = [R(-E, zr, T - slope * oe + th + 0.07), R(0, zr, T + pitch + th + 0.07), R(E, zr, T - slope * oe + th + 0.07)];
+        }
+        const dw = pd(0.2);
+        fest.lines.push({ pts: line, i: bi, kind: 'house' });
+        fest.doors.push({ x: dw[0], y: floor0 + 1.55, z: dw[2], nx: nW[0], nz: nW[2], r: 0.3, i: bi });
+      }
     } else {
       /* A block: walls in metres, a door at the front, a roof slab and a plant room. */
       const tex = blockWalls[b.v];
@@ -1113,9 +1137,16 @@ export function addTown(group, spots, opts = {}) {
       const ox = (b.q - 0.5) * b.w * 0.4;
       trims.box(b.w * 0.3, 2.8, b.d * 0.34, s.x + cr * ox, T + 2.2, s.z - sr * ox, 0x8d9296, s.rot);
       facts.doors++;
+      // The holidays (features/festive.js): lights along the roof slab's street edge, a wreath on the glazed door.
+      const sg = front.n[1];
+      const zs = sg * (b.d / 2 + 0.56);
+      fest.lines.push({ pts: [P(-(b.w / 2 + 0.5), zs, T + 0.78), P(b.w / 2 + 0.5, zs, T + 0.78)], i: bi, kind: 'block' });
+      const dw = at(front, doorAt, 0, 0.22);
+      fest.doors.push({ x: dw[0], y: floor0 + 1.75, z: dw[2], nx: nW[0], nz: nW[2], r: 0.45, i: bi });
     }
 
     const [hx, hz] = turnedHalf(b.w, b.d, s.rot);
+    fest.foot.push({ x: s.x, z: s.z, hx, hz, y: s.y, block: b.kind === 'block' });
     // To the top of the roof as drawn: the ridge (slabs 0.18 m thick) and
     // half a metre, or a block's roof slab. It was half the span plus half a
     // metre whatever the pitch, which was the steepest roof there was.
@@ -1192,6 +1223,9 @@ export function addTown(group, spots, opts = {}) {
         b.base = Math.min(b.base, heightAt(s.x + cr * lx + sr * lz, s.z - sr * lx + cr * lz) - 0.3);
       }
     }
+    // A tower's ground is spoken for too (the town's holiday tree stands in the clear: features/festive.js).
+    const [thx, thz] = turnedHalf(b.w, b.d, s.rot);
+    fest.foot.push({ x: s.x, z: s.z, hx: thx, hz: thz, y: s.y, block: true });
   }
   /*
    * The towers themselves: one mesh of glass and one of everything else for the whole downtown
@@ -1225,6 +1259,7 @@ export function addTown(group, spots, opts = {}) {
     nightMats,
     rooftops,
     facts,
+    fest,
     real: realOwn ? { own: realOwn, spots: realSpots } : null,
   };
 }
@@ -3778,7 +3813,7 @@ export class Scenery {
 
     // The town, in whatever flat land this map has near the field.
     const plan = planTown(cfg.town, density);
-    this.town = addTown(this.group, plan.spots, { ...(plan.cfg || {}), avoid: padsOf(MAP), quality, realHouses: !realModelsOn() ? 0 : qualityRank() >= 2 ? 0.35 : qualityRank() >= 1 ? 0.2 : 0 });
+    this.town = addTown(this.group, plan.spots, { ...(plan.cfg || {}), avoid: padsOf(MAP), streets: plan.streets || [], quality, realHouses: !realModelsOn() ? 0 : qualityRank() >= 2 ? 0.35 : qualityRank() >= 1 ? 0.2 : 0 });
     wearRealHouses(this.group, this.town);
     this.streets = addStreets(this.group, plan.streets || []);
     this.town.streets = (plan.streets || []).length;
