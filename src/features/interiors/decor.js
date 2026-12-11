@@ -5,11 +5,15 @@
  * December 1st to January 6th; the interiors themselves are year-round):
  *
  *   GARLAND   along the bins at the front of each cabin — down each side
- *             bin's face and each centre bin's — a rope of green hung
- *             straight on hooks, a red bow and one small warm bulb at each.
+ *             bin's face and each centre bin's — a full rope of green (a
+ *             thick strand and a lighter one under it) with a gold ribbon
+ *             laid along it, hung straight on hooks; at each hook a red bow
+ *             with a red bauble hung from it, and one small warm bulb.
  *   A TREE    a small one where the plan has a place for it (a `tree` piece:
  *             the 747's first-class table, the A380's bar and its upper-deck
- *             lounge): tiers, baubles, a star.
+ *             lounge): seven tiers on a trunk, baubles and bulbs round every
+ *             tier, a five-pointed star, a red felt skirt with a white edge,
+ *             three wrapped presents on it — and, on the bar, a card.
  *   THE CARD  "Season's greetings" on the first and business screens
  *             (drawGreeting: build.js draws it on the screens' one canvas)
  *             and along the foot of your own seat-back map.
@@ -18,7 +22,9 @@
  * twinkles, chases or changes at all (Reduce flashing, WCAG 2.3.1). There is
  * no update(): it is built once and shown or hidden. And nothing strobes as
  * you WALK past it either: the rope is one green, and its bows and bulbs are
- * a hook (0.8 m) apart, under two a second at a walk — measured on the real
+ * a hook (0.8 m) apart, under two a second at a walk, and everything at a hook
+ * hangs at the hook's own place along the cabin and is one red (one thing
+ * going by, not a row of them) — measured on the real
  * pixels by tests/features/xmas-interiors.browser.js, decorations up against
  * decorations down.
  * CHEAP: two meshes (the greenery on the cabin's own lit material, the bulbs
@@ -40,66 +46,145 @@ const GOLD = 0xd9a93a;
 const _m = new THREE.Matrix4();
 
 /**
- * One run of garland along z from `z0` for `len` metres at (x, y): a straight rope of one green on the bin's face,
- * a bow and one small warm bulb at each hook. Straight and even on purpose: a swag, or tufts along it, is an edge
- * that goes up and down past every pixel beside it as you walk the aisle — measured, that flickered.
+ * One run of garland along z from `z0` for `len` metres at (x, y), on the bin's face (`side`: which way the aisle is):
+ * a full straight rope — a thick strand, a lighter one under it, a gold ribbon along it — and at each hook a bow
+ * with a bauble, and a small warm bulb. Straight and even on purpose: a swag, or tufts along it, is an edge that goes
+ * up and down past every pixel beside it as you walk the aisle — measured, that flickered. So everything at a hook
+ * hangs at the hook's own z.
  */
-function garland(M, G, x, y, z0, len, rnd, low, stats) {
+function garland(M, G, x, y, z0, len, side, low, stats) {
   const seg = low ? 0.4 : 0.2;
   const n = Math.max(1, Math.round(len / seg));
-  for (let i = 0; i < n; i++) M.box(GARLAND.thick, GARLAND.thick, len / n + 0.004, x, y, z0 + (i + 0.5) * (len / n), ROPE[i % 3]);
+  const th = GARLAND.thick;
+  for (let i = 0; i < n; i++) {
+    const zc = z0 + (i + 0.5) * (len / n);
+    // (Low: the first build's rope, its three close greens. Otherwise ONE green from end to end: round, its facets
+    // catch the light differently, and three greens along it measured as a dotted line going by.)
+    M.box(th, th, len / n + 0.004, x, y, zc, low ? ROPE[i % 3] : GREEN);
+    if (low) continue;
+    // The same strand turned an eighth: the rope is round, not square.
+    _m.makeRotationZ(Math.PI / 4).setPosition(x, y, zc);
+    M.add(new THREE.BoxGeometry(th * 0.96, th * 0.96, len / n + 0.004), _m, GREEN);
+  }
+  if (!low) {
+    M.box(th * 0.7, th * 0.7, len, x + side * 0.004, y - th * 0.62, z0 + len / 2, GREEN_LIGHT);
+    M.box(0.012, 0.012, len, x - side * (th * 0.5 + 0.004), y + th * 0.2, z0 + len / 2, GOLD);
+  }
+  const ax = x - side * (th * 0.5 + 0.012);
   for (let z = z0; z <= z0 + len + 1e-6; z += GARLAND.hook) {
-    // The bow at each hook: two loops, the knot, two tails; and the bulb under it.
-    for (const s of [-1, 1]) M.box(0.02, 0.04, 0.05, x, y + 0.008, z + s * 0.032, RED);
-    M.box(0.028, 0.028, 0.025, x, y + 0.008, z, 0x8c1420);
-    if (!low) for (const s of [-1, 1]) M.box(0.014, 0.07, 0.018, x, y - 0.04, z + s * 0.014, RED);
-    G.box(0.02, 0.02, 0.02, x, y - 0.035, z, 0xfff1d6);
+    // At each hook, ONE thing of ONE red going by: the bow (two loops, the knot, the tails, no gap between them along the
+    // cabin) and a bauble of the same red hung from its tails. Two hooks pass a second at a walk; a hook that is several
+    // things of different brightness (a darker knot, a gold bauble beside the red one, a second bulb) is several changes
+    // at each, and over the flash gate's line: measured, the first cut of this added 1.05% of the screen, the limit 0.50%.
+    for (const s of [-1, 1]) M.box(0.02, 0.045, 0.055, ax, y + 0.008, z + s * 0.03, RED);
+    M.box(0.028, 0.03, 0.026, ax - side * 0.004, y + 0.008, z, RED);
+    if (!low) {
+      M.box(0.014, 0.075, 0.044, ax, y - 0.042, z, RED);
+      _m.makeTranslation(ax, y - 0.092, z);
+      M.add(new THREE.SphereGeometry(0.022, 6, 4), _m, RED);
+      stats.baubles++;
+    }
     stats.bows++;
+    // And one small warm bulb, tucked under the rope where the first build had it.
+    G.box(0.02, 0.02, 0.02, x, y - 0.035 - (low ? 0 : th * 0.5), z, 0xfff1d6);
     stats.bulbs++;
   }
-  void rnd;
   stats.garlands++;
 }
 
-/** A small tree, `h` tall, standing at (x, y, z): a pot, a trunk, tiers, baubles, bulbs and a star. */
-function tree(M, G, x, y, z, h, rnd, low, stats) {
-  const tiers = low ? 3 : 5;
-  const pot = Math.min(0.12, h * 0.14);
-  _m.makeTranslation(x, y + pot / 2, z);
-  M.add(new THREE.CylinderGeometry(pot * 0.9, pot * 0.7, pot, low ? 8 : 12), _m, 0x8c1420);
-  _m.makeTranslation(x, y + pot + h * 0.06, z);
-  M.add(new THREE.CylinderGeometry(h * 0.025, h * 0.03, h * 0.12, 6), _m, 0x4a3324);
-  const base = y + pot + h * 0.1;
-  const body = h - pot - h * 0.1;
+/** A five-pointed star (two faces) of radius r, facing along z, turned `ry` about the vertical. */
+function star(G, x, y, z, r, ry, col) {
+  const c = new THREE.Color(col);
+  const cs = Math.cos(ry);
+  const sn = Math.sin(ry);
+  const pts = [];
+  for (let i = 0; i < 10; i++) {
+    const ang = Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.42 : r;
+    pts.push([Math.cos(ang) * rr, Math.sin(ang) * rr]);
+  }
+  for (const face of [1, -1]) {
+    for (let i = 0; i < 10; i++) {
+      const a = pts[i];
+      const b = pts[(i + 1) % 10];
+      for (const q of face > 0 ? [[0, 0], a, b] : [[0, 0], b, a]) {
+        G.p.push(x + q[0] * cs, y + q[1], z - q[0] * sn);
+        G.n.push(sn * face, 0, cs * face);
+        G.c.push(c.r, c.g, c.b);
+      }
+    }
+  }
+}
+
+/**
+ * A small tree, `h` tall, standing at (x, y, z): a red felt skirt with a white edge, a trunk, tiers of green,
+ * baubles and bulbs round every tier, a star; three wrapped presents on the skirt (and a card, with `card`).
+ */
+function tree(M, G, x, y, z, h, rnd, low, stats, card) {
+  const tiers = low ? 3 : 7;
+  const R = h * 0.3;
+  // The skirt.
+  _m.makeTranslation(x, y + h * 0.02, z);
+  M.add(new THREE.CylinderGeometry(h * 0.05, R * 0.98, h * 0.04, low ? 8 : 18), _m, 0x9c1620);
+  if (!low) {
+    _m.makeTranslation(x, y + 0.004, z);
+    M.add(new THREE.CylinderGeometry(R, R, 0.008, 18), _m, 0xf1ece0);
+  }
+  _m.makeTranslation(x, y + h * 0.09, z);
+  M.add(new THREE.CylinderGeometry(h * 0.022, h * 0.03, h * 0.14, 6), _m, 0x4a3324);
+  const base = y + h * 0.13;
+  const body = h * 0.8;
+  const BAUBLE = [RED, GOLD, 0xd9dde2, RED, GOLD];
   for (let i = 0; i < tiers; i++) {
-    const t = i / tiers;
-    const r = h * 0.3 * (1 - t * 0.78);
-    const th = (body / tiers) * 1.5;
+    const f = i / tiers;
+    const r = R * 0.94 * (1 - f * 0.82);
+    const th = (body / tiers) * 1.9;
     const ty = base + (body * i) / tiers + th / 2;
     _m.makeTranslation(x, ty, z);
     M.add(new THREE.ConeGeometry(r, th, low ? 8 : 14), _m, i % 2 ? GREEN_LIGHT : GREEN);
     // Baubles and bulbs round the tier's skirt.
-    const n = low ? 3 : Math.max(4, Math.round(r * 26));
+    const n = low ? 3 : Math.max(4, Math.round(r * 30));
     for (let j = 0; j < n; j++) {
-      const a = (j / n) * Math.PI * 2 + i * 0.7;
-      const br = r * 0.82;
-      const by = ty - th * 0.36;
+      const ang = (j / n) * Math.PI * 2 + i * 0.7;
+      const br = r * 0.8;
+      const by = ty - th * 0.38;
       if (j % 2) {
-        _m.makeTranslation(x + Math.cos(a) * br, by, z + Math.sin(a) * br);
-        M.add(new THREE.SphereGeometry(h * 0.026, low ? 5 : 8, low ? 4 : 6), _m, j % 4 === 1 ? RED : GOLD);
+        _m.makeTranslation(x + Math.cos(ang) * br, by, z + Math.sin(ang) * br);
+        M.add(new THREE.SphereGeometry(h * 0.024, low ? 5 : 8, low ? 4 : 6), _m, BAUBLE[(i + j) % BAUBLE.length]);
         stats.baubles++;
       } else {
-        G.box(h * 0.022, h * 0.022, h * 0.022, x + Math.cos(a) * br, by + 0.01, z + Math.sin(a) * br, BULBS[Math.floor(rnd() * BULBS.length)]);
+        G.box(h * 0.02, h * 0.02, h * 0.02, x + Math.cos(ang) * br, by + 0.01, z + Math.sin(ang) * br, BULBS[Math.floor(rnd() * BULBS.length)]);
         stats.bulbs++;
       }
     }
   }
-  // The star: steady.
-  const sy = base + body + h * 0.07;
-  G.box(h * 0.075, h * 0.075, h * 0.02, x, sy, z, 0xffe27a);
-  _m.makeRotationZ(Math.PI / 4).setPosition(x, sy, z);
-  G.add(new THREE.BoxGeometry(h * 0.075, h * 0.075, h * 0.02), _m, 0xffe27a);
+  // The star: steady. Two, crossed, so it is a star from the aisle and from the side.
+  const sy = base + body + h * 0.085;
+  star(G, x, sy, z, h * 0.07, 0, 0xffe27a);
+  star(G, x, sy, z, h * 0.07, Math.PI / 2, 0xffe27a);
   stats.trees++;
+  if (low) return;
+  // Three presents on the skirt, each tied with a ribbon.
+  const GIFT = [[RED, GOLD], [0x1e5a34, 0xf1ece0], [GOLD, RED]];
+  for (let k = 0; k < 3; k++) {
+    const ang = [0.5, 2.6, -1.5][k];
+    const s = h * (0.075 + k * 0.012);
+    const gx = x + Math.cos(ang) * R * 0.72;
+    const gz = z + Math.sin(ang) * R * 0.5;
+    const gy = y + h * 0.03 + s / 2;
+    M.box(s * 1.2, s, s, gx, gy, gz, GIFT[k][0]);
+    M.box(s * 1.22, s * 1.02, s * 0.2, gx, gy, gz, GIFT[k][1]);
+    M.box(s * 0.24, s * 1.02, s * 1.02, gx, gy, gz, GIFT[k][1]);
+  }
+  if (card) {
+    // A card standing open beside it.
+    const cx = x + R * 1.25;
+    for (const s of [-1, 1]) {
+      _m.makeRotationX(s * 0.3).setPosition(cx, y + 0.055, z + s * 0.014);
+      M.add(new THREE.BoxGeometry(0.08, 0.11, 0.003), _m, s > 0 ? 0xf1ece0 : 0x8c1420);
+    }
+    M.box(0.03, 0.03, 0.002, cx, y + 0.06, z - 0.034, GOLD);
+  }
 }
 
 /** Where the cabins on a deck start: the deck's front and every bulkhead between two cabins. */
@@ -125,8 +210,8 @@ export function treeSpots(plan) {
     if (p.kind === 'bar') {
       const dz = p.face === 'z+' ? 1 : -1;
       const zf = dz > 0 ? p.z1 : p.z0;
-      out.push({ deck: p.deck, x: (p.x0 + p.x1) / 2 - (p.x1 - p.x0) * 0.25, y: d.y + 1.06, z: zf - dz * 0.19, h });
-    } else out.push({ deck: p.deck, x: (p.x0 + p.x1) / 2, y: d.y + 0.81, z: (p.z0 + p.z1) / 2, h });
+      out.push({ deck: p.deck, x: (p.x0 + p.x1) / 2 - (p.x1 - p.x0) * 0.25, y: d.y + 1.06, z: zf - dz * 0.21, h, kind: p.kind });
+    } else out.push({ deck: p.deck, x: (p.x0 + p.x1) / 2, y: d.y + 0.81, z: (p.z0 + p.z1) / 2, h, kind: p.kind });
   }
   return out;
 }
@@ -145,14 +230,14 @@ export function buildDecor(I) {
     for (const f of cabinFronts(plan, id)) {
       stats.fronts++;
       // Down each side bin's lip.
-      for (const s of [-1, 1]) garland(M, G, s * (cabin.binIn - 0.06), cabin.binLow + 0.27, f.z0, f.len, rnd, low, stats);
+      for (const s of [-1, 1]) garland(M, G, s * (cabin.binIn - 0.06), cabin.binLow + 0.27, f.z0, f.len, s, low, stats);
       // And each face of the centre bins, where a stairwell has not taken them.
       if (centre && !cuts.some((c) => c.z1 > f.z0 && c.z0 < f.z0 + f.len)) {
-        for (const s of [-1, 1]) garland(M, G, s * (centre.x + 0.06), centre.low + 0.27, f.z0, f.len, rnd, low, stats);
+        for (const s of [-1, 1]) garland(M, G, s * (centre.x + 0.06), centre.low + 0.27, f.z0, f.len, -s, low, stats);
       }
     }
   }
-  for (const t of treeSpots(plan)) tree(M, G, t.x, t.y, t.z, t.h, rnd, low, stats);
+  for (const t of treeSpots(plan)) tree(M, G, t.x, t.y, t.z, t.h, rnd, low, stats, t.kind === 'bar');
   const root = new THREE.Group();
   root.name = 'interior: holiday decorations';
   const geos = [M.geometry(), G.geometry()];
@@ -177,7 +262,7 @@ export function buildDecor(I) {
   };
 }
 
-/** The screens' card while the decorations are up: "Season's greetings", a tree and a star. Drawn once; nothing moves. */
+/** The screens' card while the decorations are up: "Season's greetings", a tree with its baubles and a star, holly in the corner. Drawn once; nothing moves. */
 export function drawGreeting(g, x, y, w, h) {
   g.fillStyle = '#123f27';
   g.fillRect(x, y, w, h);
@@ -187,26 +272,67 @@ export function drawGreeting(g, x, y, w, h) {
   g.fillStyle = '#d9a93a';
   g.fillRect(x, y + 14, w, 3);
   g.fillRect(x, y + h - 17, w, 3);
-  // The tree, left.
+  // A fine gold frame inside the bands.
+  g.fillRect(x + 10, y + 26, w - 20, 1);
+  g.fillRect(x + 10, y + h - 27, w - 20, 1);
+  g.fillRect(x + 10, y + 26, 1, h - 52);
+  g.fillRect(x + w - 11, y + 26, 1, h - 52);
+  // The tree, left: four tiers, baubles, a trunk, a star.
   const tx = x + w * 0.16;
   const ty = y + h * 0.5;
-  g.fillStyle = '#2c8a4a';
-  if (typeof g.beginPath === 'function' && typeof g.moveTo === 'function') {
-    for (let i = 0; i < 3; i++) {
-      const top = ty - 78 + i * 38;
-      const half = 30 + i * 16;
+  const path = typeof g.beginPath === 'function' && typeof g.moveTo === 'function';
+  if (path) {
+    for (let i = 0; i < 4; i++) {
+      const top = ty - 82 + i * 30;
+      const half = 24 + i * 13;
+      g.fillStyle = i % 2 ? '#2c8a4a' : '#267a41';
       g.beginPath();
       g.moveTo(tx, top);
-      g.lineTo(tx + half, top + 56);
-      g.lineTo(tx - half, top + 56);
+      g.lineTo(tx + half, top + 50);
+      g.lineTo(tx - half, top + 50);
       g.closePath();
       g.fill();
     }
+    if (typeof g.arc === 'function') {
+      const B = [[-12, -30, '#d9a93a'], [10, -8, '#c8202c'], [-22, 12, '#c8202c'], [20, 26, '#d9a93a'], [-4, 30, '#f1ece0'], [-36, 44, '#d9a93a'], [34, 48, '#c8202c'], [4, 52, '#d9a93a']];
+      for (const [bx, by, col] of B) {
+        g.fillStyle = col;
+        g.beginPath();
+        g.arc(tx + bx, ty + by, 4.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      // Holly in the far corner: two leaves and three berries.
+      const hx = x + w - 44;
+      const hy = y + 50;
+      g.fillStyle = '#2c8a4a';
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        if (typeof g.ellipse === 'function') g.ellipse(hx + s * 13, hy + 4, 15, 6, s * 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#c8202c';
+      for (const [bx, by] of [[-4, -2], [4, -2], [0, 5]]) {
+        g.beginPath();
+        g.arc(hx + bx, hy + by, 3.6, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    // The star.
+    g.fillStyle = '#ffe27a';
+    g.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const ang = -Math.PI / 2 + (i * Math.PI) / 5;
+      const rr = i % 2 ? 5 : 12;
+      const px = tx + Math.cos(ang) * rr;
+      const py = ty - 88 + Math.sin(ang) * rr;
+      if (i) g.lineTo(px, py);
+      else g.moveTo(px, py);
+    }
+    g.closePath();
+    g.fill();
   }
   g.fillStyle = '#5a3a22';
-  g.fillRect(tx - 8, ty + 54, 16, 22);
-  g.fillStyle = '#ffe27a';
-  g.fillRect(tx - 9, ty - 92, 18, 18);
+  g.fillRect(tx - 7, ty + 58, 14, 18);
   if (typeof g.fillText !== 'function') return;
   g.textAlign = 'center';
   g.textBaseline = 'middle';

@@ -142,6 +142,16 @@ export const CREDITS_HTML = `
   </div>
 
   <div class="credit-block">
+    <h3>Cabin materials in the 747 and the A380</h3>
+    <table class="credit-table">
+      <thead><tr><th>In the game</th><th>Texture and creator</th><th>Licence</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>Walnut, leather, brushed steel, wall fabric, marble and carpet pile</td><td>&ldquo;Wood 049&rdquo;, &ldquo;Leather 035 D&rdquo;, &ldquo;Metal 009&rdquo;, &ldquo;Fabric 082 A&rdquo;, &ldquo;Marble 016&rdquo; and &ldquo;Carpet 012&rdquo; by ambientCG (Lennart Demes)</td><td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></td><td><a href="https://ambientcg.com" target="_blank" rel="noopener">ambientcg.com</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="credit-block">
     <h3>Sound</h3>
     <table class="credit-table">
       <thead><tr><th>Asset</th><th>Creator</th><th>Licence</th><th>How it is made</th></tr></thead>

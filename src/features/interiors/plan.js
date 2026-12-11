@@ -104,11 +104,17 @@ function makeDeck(o) {
   cab.rows = rows;
   cab.seats = Math.max(1, ok.filter(Boolean).length * o.abreast);
   const W = o.wallW;
+  // The overhead bins (passenger/cabin.js: their underside and their face). Where they hang lower than your eyes — the
+  // 747's hump — nobody walks in under them: the first build let you stand with your head inside one, looking out
+  // through the roof (behind the hump's galley). The walkable width stops a walker's radius short of their faces.
+  const binLow = o.ceil - (o.wide ? 0.78 : 0.7);
+  const binIn = Math.max(0.4, W - (o.wide ? 0.72 : 0.62));
+  const underBins = binLow < WALKER.eye + 0.12;
   return {
     id: o.id, y: o.y, ceil: o.y + o.ceil, W, zf, zr, cab, cols, rows, pitch: o.pitch, rowZ, ok,
     aisles: cols.aisles.length ? cols.aisles.slice() : [0],
-    /** Where a walker's centre may be: a hand inside the wall's curve. */
-    walkW: r3(W - 0.3),
+    /** Where a walker's centre may be: a hand inside the wall's curve (and never under a bin that is lower than the eye). */
+    walkW: r3(underBins ? Math.min(W - 0.3, binIn - WALKER.r) : W - 0.3),
     /** Furniture against the wall stops here. */
     sideX: r3(W - 0.08),
     cls: o.cls || 'economy',

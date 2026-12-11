@@ -26,8 +26,14 @@
  *   6. THE BUILD, without a browser: it is the generic cabin underneath, no
  *      heavier than it, Low is the same layout; the decorations follow the
  *      game's holiday setting and have no clock (steady lights).
+ *   7. THE POLISH PASS (2026-12-11). The textures are eight small files
+ *      under the 2.5 MB line, fetched only by materials.js (never in the
+ *      first load, never on Low) and credited; the furniture is merged per
+ *      material into channels with texture coordinates; the light is baked
+ *      into vertex colours on High and Low alike; nothing in the materials or
+ *      the furniture has a clock; the new parts are counted.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, statSync, readdirSync } from 'node:fs';
 
 global.document = {
   createElement: () => ({ getContext: () => new Proxy({}, { get: () => () => ({ addColorStop() {}, data: new Uint8ClampedArray(4) }) }), width: 0, height: 0, style: {} }),
@@ -111,6 +117,8 @@ for (const [P, n] of [[A, 'A380'], [B, '747']]) {
   ok(`${n}: nothing solid in an aisle beside the seats`, inAisle.length === 0, inAisle.slice(0, 4).join(', '));
   ok(`${n}: the model is clipped round the whole interior (one box over both decks and the flight deck)`, P.clip.y1 >= P.decks.upper.ceil && P.clip.y0 < P.decks.main.y && P.clip.zf <= P.cockpit.z0 + 0.05 && P.clip.zr >= P.decks.main.zr - 0.05);
 }
+
+ok('747: the hump\'s bins hang lower than the eye, so its walkable width stops short of them (nobody stands with their head in a bin); the wide decks\' bins are overhead and their width is the wall\'s', B.decks.upper.walkW < B.decks.upper.W - 0.62 - PL.WALKER.r + 1e-9 && B.decks.upper.walkW > 0.9 && Math.abs(B.decks.main.walkW - (B.decks.main.W - 0.3)) < 1e-3 && Math.abs(A.decks.upper.walkW - (A.decks.upper.W - 0.3)) < 1e-3 && Math.abs(A.decks.main.walkW - (A.decks.main.W - 0.3)) < 1e-3, `747 upper ${B.decks.upper.walkW} of ${B.decks.upper.W.toFixed(2)}`);
 
 /* ---- 3. the walk ---- */
 for (const [P, n] of [[A, 'A380'], [B, '747']]) {
@@ -227,7 +235,7 @@ ok('the decorations have no clock: nothing in decor.js reads time or animates (s
 const bd = src('src/features/interiors/build.js');
 ok('the decorations follow the game\'s own holiday setting (festive.js), not a date of their own', /festiveOn\(\)/.test(bd) && !/new Date|getMonth/.test(bd + dc) && /export function festiveOn/.test(src('src/features/festive.js')));
 const sw = src('sw.js');
-ok('every interiors file is precached (sw.js)', ['gate', 'plan', 'build', 'decor', 'hook', 'walk'].every((f) => sw.includes(`'src/features/interiors/${f}.js'`)));
+ok('every interiors file is precached (sw.js)', ['gate', 'plan', 'build', 'decor', 'hook', 'walk', 'furniture', 'materials'].every((f) => sw.includes(`'src/features/interiors/${f}.js'`)));
 // The interior builds without a browser (a stub canvas), High and Low, and is the generic cabin underneath.
 const BLD = await load('src/features/interiors/build.js');
 const CAB = await load('src/features/passenger/cabin.js');
@@ -246,9 +254,80 @@ for (const [idn, n] of [['a380', 'A380'], ['b747', '747']]) {
   ok(`${n}: decorations up: garland down both side bins at every cabin front, a tree, bulbs, bows`, d.decor && d.decorStats.garlands >= d.decorStats.fronts * 2 && d.decorStats.trees >= 1 && d.decorStats.bulbs >= d.decorStats.garlands * 3 && d.decorStats.bows > 20, JSON.stringify(d.decorStats));
   hi.setDecor(false);
   ok(`${n}: decorations down: hidden, the interior untouched`, !hi.stats().interior.decor && hi.stats().draws >= a.draws);
+  // The polish pass: channels, baked light, the parts.
+  const meshes = (I) => { const out = []; I.root.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
+  const hm = meshes(hi);
+  const chans = hm.filter((o) => /^interior: furniture \(/.test(o.name));
+  ok(`${n}: merged per material: one mesh a channel (panel, wood, leather, metal, stone) beside the plain one, each with texture coordinates`, chans.length === 5 && chans.every((o) => o.geometry.attributes.uv && o.geometry.attributes.uv.count === o.geometry.attributes.position.count && o.geometry.attributes.color) && hm.filter((o) => o.name === 'interior: furniture').length === 1 && hm.filter((o) => o.name === 'interior: lights').length === 1, chans.map((o) => o.name.replace('interior: furniture ', '')).join(' '));
+  ok(`${n}: three floors over the generic carpet: first, business and the galleys' vinyl`, hm.filter((o) => /^interior: floor \(/.test(o.name)).length === 3 && JSON.stringify(a.interior.floors) === JSON.stringify(['carpetFirst', 'carpetBusiness', 'vinyl']));
+  const range = (I) => {
+    const C = I.shell.geometry.attributes.color;
+    let lo0 = Infinity;
+    let hi0 = -Infinity;
+    for (let i = 0; i < C.count; i++) {
+      const l = C.getY(i);
+      if (l < lo0) lo0 = l;
+      if (l > hi0) hi0 = l;
+    }
+    return hi0 - lo0;
+  };
+  const flat = (() => {
+    const C = new CAB.PaxCabin({ id: idn }, AL.doorsFor(idn), { rowFrac: 0.5, col: 0 }, 5, {});
+    const cs = new Set();
+    const A2 = C.shell.geometry.attributes.color;
+    for (let i = 0; i < A2.count; i++) cs.add(`${A2.getX(i).toFixed(3)},${A2.getY(i).toFixed(3)},${A2.getZ(i).toFixed(3)}`);
+    C.dispose();
+    return cs.size;
+  })();
+  const shades = (I) => {
+    const cs = new Set();
+    const A2 = I.shell.geometry.attributes.color;
+    for (let i = 0; i < A2.count; i++) cs.add(`${A2.getX(i).toFixed(3)},${A2.getY(i).toFixed(3)},${A2.getZ(i).toFixed(3)}`);
+    return cs.size;
+  };
+  ok(`${n}: the light is baked into the shell's vertex colours, on High and on Low (the generic cabin's shell is ${flat} flat colours)`, range(hi) > 0.25 && range(lo) > 0.25 && shades(hi) > flat * 2 && shades(lo) > flat * 2 && range(hi.upper) > 0.25, `${shades(hi)} shades on High, ${shades(lo)} on Low`);
+  ok(`${n}: without a browser (as on Low) no texture is asked for and every material is its own colours: the fallback is the same meshes`, a.interior.textures.wanted === 0 && a.interior.textures.maps.length === 0 && b.interior.textures.wanted === 0 && b.interior.textures.low === true && hm.every((o) => !/^interior: (furniture|floor)/.test(o.name) || !o.material.map));
+  const md = a.interior.made;
+  const P = hi.plan;
+  const nS = P.pieces.filter((q) => q.kind === 'suite').length;
+  const nP = P.pieces.filter((q) => q.kind === 'pod').length;
+  ok(`${n}: the parts are there: a sliding door, a lamp and a closet a suite; a nook and a reading light a pod, angled or staggered; bottles; carts, ovens; VACANT plates; handrails, tread lights, a balustrade; wash lights and ceiling panels`,
+    md.slidingDoors === nS && md.lamps === nS && md.closets === nS && md.nooks === nP && md.readingLights === nP && md.angledPods >= 6 && md.bottles >= 10 && md.carts >= 20 && md.ovens >= 10 && md.plates >= 6 && md.handrails === P.stairs.length * 2 && md.treadLights === P.stairs.reduce((s2, q) => s2 + q.steps, 0) && md.balusters >= 6 && md.washLights === 4 && md.ceilingPanels >= 60, JSON.stringify(md));
+  const lmd = b.interior.made;
+  ok(`${n}: Low quality has none of the trim (no balustrade posts, bottles, wash lights or ceiling panels) and the same screens and signs`, lmd.balusters === 0 && lmd.bottles === 0 && lmd.washLights === 0 && lmd.ceilingPanels === 0 && b.interior.labels === a.interior.labels);
   hi.dispose();
   lo.dispose();
 }
+
+/* ---- 7. the polish pass: the textures ---- */
+const MT = await load('src/features/interiors/materials.js');
+const texDir = new URL('assets/textures/interiors/', root);
+const files = readdirSync(texDir).filter((f) => !f.startsWith('.'));
+const bytes = files.reduce((s2, f) => s2 + statSync(new URL(f, texDir)).size, 0);
+const wanted = Object.values(MT.TEXTURES).map((t) => t.file).sort();
+ok('the interiors\' textures: exactly the eight files materials.js names, all JPG', JSON.stringify(files.slice().sort()) === JSON.stringify(wanted) && files.every((f) => /\.jpg$/.test(f)), files.join(', '));
+ok('they are under the 2.5 MB line', bytes > 50000 && bytes <= 2.5e6, `${bytes} B`);
+const optional = sw.slice(sw.indexOf('const OPTIONAL = ['), sw.indexOf('];', sw.indexOf('const OPTIONAL = [')));
+ok('and kept for offline play, as optional files (sw.js): an install that misses one still works', files.every((f) => optional.includes(`'assets/textures/interiors/${f}'`)));
+const everything = (dir, out = []) => {
+  for (const f of readdirSync(dir, { withFileTypes: true })) {
+    const p = `${dir}/${f.name}`;
+    if (f.isDirectory()) everything(p, out);
+    else if (f.name.endsWith('.js')) out.push(p);
+  }
+  return out;
+};
+const users = everything(fileURLToPath(new URL('src', root))).filter((f) => /assets\/textures\/interiors/.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f));
+ok('only materials.js fetches them (so never in the first load: it is reached by import() alone)', JSON.stringify(users) === JSON.stringify(['src/features/interiors/materials.js']), users.join(', '));
+const mt = src('src/features/interiors/materials.js');
+ok('and never on Low quality or without a browser: the loader is made only for a High cabin in a page', /this\.loader = !this\.low && canLoad\(\) \? new THREE\.TextureLoader\(\) : null/.test(mt) && /if \(T && this\.loader\) this\.fetch\(/.test(mt));
+ok('a texture that does not arrive leaves the material its own colours (the failure is counted, nothing is thrown)', /this\.failed\+\+/.test(mt) && !/throw /.test(mt));
+const lic = src('assets/textures/LICENSES.md');
+const cred = src('src/ui/credits.js');
+ok('they are credited: assets/textures/LICENSES.md names every file and its CC0 source, and the Credits screen names ambientCG', files.every((f) => lic.includes(f)) && /CC0 1\.0/.test(lic) && /ambientcg\.com/.test(lic) && /ambientCG/.test(cred) && /ambientcg\.com/.test(cred));
+const noClock = (t) => !/performance\.now|Date\.now|requestAnimationFrame|setInterval|setTimeout|update\s*\(|new Date|clock/i.test(t.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, ''));
+ok('nothing in the materials or the furniture has a clock: no light, emissive or texture is animated (steady)', noClock(mt) && noClock(src('src/features/interiors/furniture.js')));
+ok('no real-time shadow is added: the interior\'s meshes neither cast nor take one', !/castShadow = true|receiveShadow = true/.test(mt + src('src/features/interiors/furniture.js') + bd));
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

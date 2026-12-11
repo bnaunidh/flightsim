@@ -31,6 +31,17 @@
  *      flight deck, the aeroplane parked; the on-foot keys and the thumb
  *      stick walk you through the door into the cabin; O sits you down again,
  *      the controls, the camera and the model's clipping back as they were.
+ *   8. THE POLISH PASS (2026-12-11), inside 2-5: the eight textures arrive
+ *      (under 2.5 MB), every furniture channel and both decks' shells wear
+ *      one, and nothing of them is fetched before an interior is built; Low
+ *      quality fetches none and is the same meshes in their own vertex
+ *      colours; the light is baked (the shell's colours vary), and NOTHING is
+ *      animated: no material, light or texture of the interior changes from
+ *      one frame to the next. The new parts are there (sliding doors, lamps,
+ *      closets, angled and staggered pods, nooks, reading lights, bottles,
+ *      carts, ovens, VACANT plates, handrails, tread lights, a balustrade,
+ *      wash lights, ceiling panels), and the eye is clear of every one of
+ *      them: rays from where you can stand beside each piece.
  *   7. FRAME TIME (only when asked: window.__xmasCfg = { only: 'frame' }):
  *      flying, the generic cabin, the interior from a seat and on the upper
  *      deck. And the draw calls.
@@ -108,7 +119,8 @@ export async function check(sim, r, say) {
     if (want('hidden')) {
       log('hidden without the flag');
       ok('this run has the flag (?xmasinteriors=1): the interiors are out for the tests', flagged && GATE.interiorsOpen(), location.search);
-      const before = fetched(/features\/interiors\/(build|decor|walk)\.js/);
+      const INTERIOR_FILES = /features\/interiors\/(build|decor|walk|furniture|materials)\.js|assets\/textures\/interiors\//;
+      const before = fetched(INTERIOR_FILES);
       history.replaceState(null, '', location.pathname + '?mute=1');
       const shut = !GATE.interiorsOpen(new Date(2026, 11, 10)) && !GATE.hasInterior('a380', new Date(2026, 11, 10));
       const realDate = GATE.interiorsOpen();
@@ -118,7 +130,7 @@ export async function check(sim, r, say) {
         const { M, seated } = await board('a380');
         const c = M.state().cabin;
         ok('hidden: a passenger in an A380 rides the generic wide cabin exactly as before (no interior)', seated && !!c && !c.interior && c.family === 'wide' && c.abreast === 10 && c.rows >= 45 && c.galley, c ? `${c.rows} rows × ${c.abreast}, ${c.draws} draws, interior ${!!c.interior}` : 'no cabin');
-        ok('hidden: nothing of the interior has been fetched', !before && !fetched(/features\/interiors\/(build|decor|walk)\.js/));
+        ok('hidden: nothing of the interior has been fetched: not its code, not its textures', !before && !fetched(INTERIOR_FILES));
         ok('hidden: no WALK THE CABIN for the pilot', !IH.cabinWalkOffered(sim) && IH.cabinWalkWhy(sim) === 'no interior');
         M.end(sim, 'left');
       } else ok('hidden: (the interiors are out for good today: the shut side is the node test\'s)', true);
@@ -161,6 +173,63 @@ export async function check(sim, r, say) {
       ok(`${n}: merged per material: the furniture is one mesh, its lights one, the screens and signs one; people in the pods`, !!fur && fur.geometry.attributes.position.count > 30000 && named(/^interior: lights$/).length === 1 && !!lab && I.labels >= 40 && I.podPeople >= 10, `${fur ? Math.round(fur.geometry.attributes.position.count / 3) : 0} furniture tris, ${I.labels} screens and signs, ${I.podPeople} in suites and pods`);
       ok(`${n}: modest draw calls for the whole interior`, st.cabin.draws <= 60, `${st.cabin.draws} draws, ${Math.round(st.cabin.tris / 1000)}k tris`);
 
+      /* ---- the polish pass: materials, baked light, the new parts ---- */
+      log(`${n}: materials`);
+      const tx = await c.texturesReady();
+      // Their size: each file as it is served (the page's resource timings are full long before an interior is built).
+      const texBytes = new Map();
+      for (const t of Object.values(c.mats.tex)) {
+        const src = t.image && t.image.src;
+        if (!src || !/assets\/textures\/interiors\//.test(src)) continue;
+        texBytes.set(src, (await (await fetch(src)).arrayBuffer()).byteLength);
+      }
+      const texTotal = [...texBytes.values()].reduce((a, b) => a + b, 0);
+      ok(`${n}: the eight textures arrive (wood, leather, steel, wall fabric, marble, two carpets, the galley's vinyl), under 2.5 MB in all`, tx.wanted === 8 && tx.loaded === 8 && tx.failed === 0 && texBytes.size === 8 && texTotal > 50000 && texTotal <= 2.5e6, `${tx.loaded} of ${tx.wanted} loaded, ${tx.failed} failed; ${texBytes.size} files, ${texTotal} B`);
+      const chan = named(/^interior: furniture \(/);
+      const floorsM = named(/^interior: floor \(/);
+      const shells = [c.shell, c.upper.shell];
+      const mapped = (o) => !!o.material.map && !!o.material.map.image && !!o.geometry.attributes.uv && o.geometry.attributes.uv.count === o.geometry.attributes.position.count;
+      ok(`${n}: merged per material and textured: five furniture channels, three floors and both decks' shells each wear their texture`, chan.length === 5 && chan.every(mapped) && floorsM.length === 3 && floorsM.every(mapped) && shells.every(mapped) && shells[0].material === shells[1].material, `${chan.map((o) => o.name.replace('interior: furniture ', '')).join(' ')}; ${floorsM.map((o) => o.name.replace('interior: floor ', '')).join(' ')}`);
+      // The detail maps leave the furniture its own colours: the material doubles the map (which averages one half).
+      ok(`${n}: the furniture's textures are detail maps over its vertex colours (doubled, the map round one half), so the fallback is the same mesh`, chan.every((o) => Math.abs(o.material.color.r - 2) < 1e-6 && o.material.vertexColors && !!o.geometry.attributes.color) && fur.material.map == null);
+      // Baked light: the shell's vertex colours are not one flat colour any more, and nothing casts or takes a real-time shadow.
+      const lumRange = (g) => {
+        const C = g.attributes.color;
+        let lo = Infinity;
+        let hi = -Infinity;
+        for (let i = 0; i < C.count; i += 7) {
+          const l = 0.2126 * C.getX(i) + 0.7152 * C.getY(i) + 0.0722 * C.getZ(i);
+          if (l < lo) lo = l;
+          if (l > hi) hi = l;
+        }
+        return [lo, hi];
+      };
+      const lr = lumRange(c.shell.geometry);
+      ok(`${n}: the light is baked into the vertex colours (the wall darker at the floor, brighter under the bins), with no real-time shadow`, lr[1] - lr[0] > 0.25 && meshes.every((o) => !o.castShadow && !o.receiveShadow), `shell luminance ${lr[0].toFixed(2)} … ${lr[1].toFixed(2)}`);
+      const md = I.made || {};
+      const suites = plan.pieces.filter((q) => q.kind === 'suite').length;
+      const pods = plan.pieces.filter((q) => q.kind === 'pod').length;
+      const stairsUp = plan.stairs.filter((q) => !q.corridor).length;
+      ok(`${n}: first class: every suite has its sliding door, armchair, lamp and closet; the bar its bottles and glasses`, md.slidingDoors === suites && md.lamps === suites && md.closets === suites && md.bottles >= 10 && md.glasses >= 8, `${md.slidingDoors} doors, ${md.lamps} lamps, ${md.closets} closets, ${md.bottles} bottles, ${md.glasses} glasses`);
+      ok(`${n}: business: every pod has a storage nook and a reading light, the seats angled (herringbone) or staggered`, md.nooks === pods && md.readingLights === pods && md.angledPods >= 6 && md.angledPods + md.staggeredPods >= pods * 0.4 && md.armchairs === suites + pods, `${pods} pods: ${md.angledPods} angled, ${md.staggeredPods} staggered`);
+      ok(`${n}: galleys and lavatories: carts, ovens and coffee makers; a VACANT / OCCUPIED plate on every lavatory door`, md.carts >= 20 && md.ovens >= 10 && md.coffeeMakers >= 4 && md.plates >= I.counts.lavs - 2 && I.labels >= 40 + md.plates, `${md.carts} carts, ${md.ovens} ovens, ${md.coffeeMakers} coffee makers, ${md.plates} plates`);
+      ok(`${n}: stairs: two handrails each, a light under every tread, a balustrade round the well; wash lights and ceiling light panels on both decks`, md.handrails === plan.stairs.length * 2 && md.treadLights === plan.stairs.reduce((a, q) => a + q.steps, 0) && md.balusters >= stairsUp * 6 && md.washLights === 4 && md.ceilingPanels >= 60 && md.seams >= 30, `${md.handrails} handrails, ${md.treadLights} tread lights, ${md.balusters} balusters, ${md.ceilingPanels} ceiling panels`);
+      // STEADY: no material, light or texture of the interior changes from one frame to the next (no animated emissive).
+      const interiorSig = () => {
+        const out = [];
+        c.root.traverse((o) => {
+          if (!o.isMesh || !/^(interior|passenger: cabin (shell|lights))/.test(o.name)) return;
+          const m = o.material;
+          const g = o.geometry.attributes;
+          out.push([o.name, m.version, m.color ? m.color.getHex() : 0, m.emissive ? m.emissive.getHex() : 0, m.opacity, m.map ? m.map.version : -1, g.position.version, g.color ? g.color.version : -1, o.visible].join('/'));
+        });
+        return out.join(',');
+      };
+      const sigA = interiorSig();
+      sim.step(2, 1 / 30);
+      const sigB = interiorSig();
+      ok(`${n}: steady lights: nothing of the interior is animated — no material, emissive, colour or texture changes over two seconds`, sigA === sigB && sigA.split(',').length >= 12, `${sigA.split(',').length} meshes`);
+
       /* ---- the walk ---- */
       log(`${n}: the walk`);
       c.root.updateMatrixWorld(true);
@@ -169,9 +238,11 @@ export async function check(sim, r, say) {
       ray.far = 80;
       const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(c.root.matrixWorld);
       const dirW = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(c.root.matrixWorld);
-      const cast = (eye, d) => {
+      // `only`: the first thing met among the meshes whose name matches (the furniture's own surfaces).
+      const cast = (eye, d, only = null) => {
         ray.set(world(eye.x, eye.y, eye.z), dirW(d[0], d[1], d[2]));
         const hits = ray.intersectObject(c.root, true);
+        if (only) return hits.find((h) => only.test(h.object.name)) || null;
         return hits.length ? hits[0] : null;
       };
       const DIRS = [];
@@ -193,15 +264,15 @@ export async function check(sim, r, say) {
       let sinceSample = 99;
       let blocked = 0;
       const eye = new THREE.Vector3();
-      const sample = () => {
+      const sample = (only = null) => {
         samples++;
         c.walkEye(eye);
         if (c.blocked(eye.x, eye.y, eye.z)) blocked++;
         for (const d of DIRS) {
           rays++;
-          const h = cast(eye, d);
+          const h = cast(eye, d, only);
           if (!h) {
-            misses++;
+            if (!only) misses++;
             continue;
           }
           if (h.distance < near) {
@@ -240,13 +311,40 @@ export async function check(sim, r, say) {
           }
         }
       }
+      const missesTour = misses;
+      const raysTour = rays;
+      // And beside the furniture: where you can stand nearest each suite, the bar, the pods, the galleys, the lavatories,
+      // the sofas and the tables (pushed as hard against each as the walker goes), the same rays.
+      const tourSamples = samples;
+      let beside = 0;
+      const kinds = {};
+      for (const q of plan.pieces) {
+        if (!['suite', 'pod', 'bar', 'galley', 'lav', 'sofa', 'table'].includes(q.kind)) continue;
+        kinds[q.kind] = (kinds[q.kind] || 0) + 1;
+        if (q.kind === 'pod' && kinds.pod % 5 !== 1) continue;
+        const dk = plan.decks[q.deck];
+        const qx = (q.x0 + q.x1) / 2;
+        const qz = (q.z0 + q.z1) / 2;
+        const ax = dk.aisles.reduce((b, v) => (Math.abs(v - qx) < Math.abs(b - qx) ? v : b), dk.aisles[0]);
+        for (const from of [{ x: ax, z: qz }, { x: qx, z: q.z1 + 0.45 }, { x: qx, z: q.z0 - 0.45 }]) {
+          if (PL.floorAt(plan, from.x, from.z, dk.y) == null) continue;
+          c.standAt({ x: from.x, z: from.z, y: dk.y });
+          // (Only where somebody can stand: a spot inside the next piece along is not one.)
+          if (PL.solidAt(plan, c.walker.x, c.walker.z, c.walker.y, PL.WALKER.r - 0.005) || PL.floorAt(plan, c.walker.x, c.walker.z, c.walker.y) == null) continue;
+          for (let k = 0; k < 12; k++) c.walk((qx - c.walker.x) * 0.1, (qz - c.walker.z) * 0.1);
+          // The furniture's own surfaces (the generic cabin's shell and the people in it are the tour's rays' business).
+          sample(/^interior: /);
+          beside++;
+        }
+        if (beside % 10 === 0) await wait(0);
+      }
       const order = type === 'a380' ? ['cockpit', 'stair:cockpit', 'main', 'stair:front', 'upper', 'stair:rear', 'main'] : ['cockpit', 'upper', 'stair:main', 'main', 'stair:main', 'upper', 'cockpit'];
       let oi = 0;
       for (const p of places) if (p === order[oi]) oi++;
       ok(`${n}: a walker goes flight deck → cabin → stair → the other deck → and back, without being stopped`, !stuck && oi === order.length && places[places.length - 1] === 'cockpit', stuck || places.join(' → '));
       ok(`${n}: up and down the stairs for real: the walker's feet reach both decks' floors`, Math.abs(minY - main.y) < 1e-6 && Math.abs(maxY - upper.y) < 1e-6, `${minY.toFixed(2)} … ${maxY.toFixed(2)} m`);
-      ok(`${n}: no clipping (rays from the eye every 1.5 m of the tour): never in or against a surface`, samples > 40 && near >= 0.12 && blocked === 0, `${samples} places, ${rays} rays; nearest surface ${near.toFixed(2)} m at ${nearAt}; ${blocked} inside a solid`);
-      ok(`${n}: and what is round the eye is the cabin: level rays meet it inside the fuselage, the only holes the windows and the windscreen`, outside === 0 && misses / rays < 0.12, `${misses} of ${rays} rays met nothing; ${outside} met something outside the fuselage`);
+      ok(`${n}: no clipping (rays from the eye every 1.5 m of the tour, and pushed up against every piece of furniture): never in or against a surface`, tourSamples > 40 && beside > 25 && near >= 0.12 && blocked === 0, `${tourSamples} places on the tour, ${beside} beside the furniture, ${rays} rays; nearest surface ${near.toFixed(2)} m at ${nearAt}; ${blocked} inside a solid`);
+      ok(`${n}: and what is round the eye is the cabin: level rays meet it inside the fuselage, the only holes the windows and the windscreen`, outside === 0 && missesTour / raysTour < 0.12, `${missesTour} of ${raysTour} rays met nothing; ${outside} met something outside the fuselage`);
       // Pushed hard at things: the eye stays this side of them.
       const push = (from, dx, dz, steps = 60) => {
         c.standAt(from);
@@ -264,6 +362,22 @@ export async function check(sim, r, say) {
       const p4 = push({ x: s2.E + 0.3, z: (s2.z0 + s2.z1) / 2, y: upper.y }, -1, 0);
       ok(`${n}: pushed at the side wall, a seat block, the rear wall and a stairwell's rail: stopped by each, the eye clear of it`, p1.x <= main.walkW + 1e-6 && p1.d > 0.15 && Math.abs(p2.x - a) < 0.3 && p3.z < main.zr && p3.d > 0.15 && p4.x >= s2.E && Math.abs(p4.y - upper.y) < 1e-6,
         `wall x ${p1.x.toFixed(2)} (${p1.d.toFixed(2)} m to ${p1.what}); seats x ${p2.x.toFixed(2)}; rear z ${p3.z.toFixed(2)} (${p3.d.toFixed(2)} m); rail x ${p4.x.toFixed(2)} y ${p4.y.toFixed(2)}`);
+      if (type === 'b747') {
+        // The hump's bins hang lower than your eyes: pushed outboard where there is open floor (by door U1, and behind the
+        // galley), you stop short of them — the eye is never inside a bin, and there is a ceiling over it.
+        const out = [];
+        for (const zz of [AL.doorsFor(type).find((q) => q.deck === 'upper').z, upper.zr - 1.0]) {
+          for (const sgn of [-1, 1]) {
+            const pb = push({ x: sgn * (s2.E + 0.25), z: zz, y: upper.y }, sgn, 0, 40);
+            c.walkEye(eye);
+            const side = cast(eye, [sgn, 0, 0]);
+            const up = cast(eye, [0, 1, 0]);
+            out.push({ x: pb.x, side: side ? side.distance : -1, up: up ? up.distance : -1 });
+          }
+        }
+        ok('747: nobody walks in under the hump\'s low bins: pushed outboard, the eye stops clear of a bin\'s face with the ceiling over it', out.every((q) => Math.abs(q.x) <= upper.walkW + 1e-6 && q.side >= 0.12 && q.up >= 0.12) && upper.walkW < c.upper.binIn - 0.15 && c.upper.binLow - upper.y < PL.WALKER.eye,
+          out.map((q) => `x ${q.x.toFixed(2)}: ${q.side.toFixed(2)} m to the bin, ${q.up.toFixed(2)} m to the ceiling`).join('; '));
+      }
       c.sit();
       // STAND UP and the card's ▲: the passenger's own way of walking it.
       M.__passenger.press(sim, 'stand', true);
@@ -335,6 +449,16 @@ export async function check(sim, r, say) {
         // of the picture, the shell, the bins, the windows and the decorations in it.
         const bhs = plan.pieces.filter((q) => q.kind === 'bulkhead' && q.deck === 'main' && !q.front).map((q) => q.z).sort((x, y) => x - y);
         const BARE = [...new Set(meshes.map((o) => o.name).filter((nm) => /^(passenger: (seats|people|crew|your screen)|interior: (furniture|lights|screens))/.test(nm)))];
+        // And the world outside out of it too. With the furniture hidden the stairwell and the flight deck's doorway are
+        // holes onto the apron, and the aeroplane is taxiing: what goes by out there is not the same in the walk with the
+        // decorations up as in the one with them down, two seconds later (measured: that alone was +0.6 to +0.8% of the
+        // screen whichever decoration was taken away — more than the decorations' own line of +0.5%, now that the bare
+        // shell is 1% of the screen and not 13%). Everything in the scene that is not the aeroplane and holds no light.
+        let top = c.root;
+        while (top.parent && top.parent !== sim.scene) top = top.parent;
+        const hasLight = (o) => { let f = false; o.traverse((q) => { if (q.isLight) f = true; }); return f; };
+        window.__xmasOutside = sim.scene.children.filter((o) => o !== top && !hasLight(o) && o.visible);
+        BARE.push('js:window.__xmasOutside');
         const walkIt = async (from, yaw) => {
           c.standAt({ x: a, z: from, y: main.y });
           S.yaw = yaw;
@@ -355,7 +479,8 @@ export async function check(sim, r, say) {
         sim.step(1.2, 1 / 30);
         ok(`${n}: measured on the real pixels, decorations up: standing by the tree, under ${pct(FL.FLICKER_MAX)} of the screen flickers and no WCAG flashing`, still.percArea <= FL.FLICKER_MAX && still.wcagWindow <= FL.WCAG_WINDOW_MAX, `${pct(still.percArea)} of the screen, worst window ${pct(still.wcagWindow)}`);
         const noMore = (on, off) => on.percArea <= off.percArea + FL.FLICKER_MAX && on.wcagWindow <= off.wcagWindow + FL.WCAG_WINDOW_MAX;
-        ok(`${n}: walking under the garland and past the tree, the decorations add no flicker: up measures no more than down (+${pct(FL.FLICKER_MAX)} of the screen, +${pct(FL.WCAG_WINDOW_MAX)} of a window)`, BARE.length >= 8 && noMore(onAft, offAft) && noMore(onFwd, offFwd) && onAft.z > bhs[bhs.length - 1] + 2 && onFwd.z < bhs[0] + 1,
+        delete window.__xmasOutside;
+        ok(`${n}: walking under the garland and past the tree, the decorations add no flicker: up measures no more than down (+${pct(FL.FLICKER_MAX)} of the screen, +${pct(FL.WCAG_WINDOW_MAX)} of a window)`, BARE.length >= 9 && noMore(onAft, offAft) && noMore(onFwd, offFwd) && onAft.z > bhs[bhs.length - 1] + 2 && onFwd.z < bhs[0] + 1,
           `the economy cabin's front, walking aft: up ${pct(onAft.percArea)} / window ${pct(onAft.wcagWindow)}, down ${pct(offAft.percArea)} / ${pct(offAft.wcagWindow)}; the business cabin's front into first: up ${pct(onFwd.percArea)} / ${pct(onFwd.wcagWindow)}, down ${pct(offFwd.percArea)} / ${pct(offFwd.wcagWindow)}`);
       }
       M.end(sim, 'left');
@@ -381,6 +506,20 @@ export async function check(sim, r, say) {
         const a = hi && hi.stats();
         const b = lo && lo.stats();
         ok(`${n}: Low quality builds, simpler: fewer triangles, plain seats`, !!b && b.low === true && b.tris < a.tris * 0.75 && b.draws <= a.draws, err || `Low ${Math.round(b.tris / 1000)}k tris / ${b.draws} draws, High ${Math.round(a.tris / 1000)}k / ${a.draws}`);
+        if (hi && lo) {
+          // Low quality: no texture is asked for; it is the same channels in their own vertex colours, the light still baked in.
+          const th = await hi.texturesReady();
+          const tl = await lo.texturesReady();
+          const ms = (I2) => { const out = []; I2.root.traverse((o) => { if (o.isMesh && /^(interior: (furniture|floor)|passenger: cabin shell)/.test(o.name)) out.push(o); }); return out; };
+          const lm = ms(lo);
+          const hm = ms(hi);
+          const C0 = lo.shell.geometry.attributes.color;
+          let lo0 = Infinity;
+          let hi0 = -Infinity;
+          for (let i = 0; i < C0.count; i += 7) { const l = C0.getY(i); if (l < lo0) lo0 = l; if (l > hi0) hi0 = l; }
+          ok(`${n}: Low quality falls back to vertex colours: no texture fetched, no map on any of its meshes, the baked light still there; High has all eight`, tl.wanted === 0 && tl.loaded === 0 && lm.length >= 8 && lm.every((o) => !o.material.map) && hi0 - lo0 > 0.25 && th.loaded === 8 && th.failed === 0 && hm.filter((o) => !!o.material.map).length >= 10,
+            `Low: ${lm.length} meshes, ${lm.filter((o) => !!o.material.map).length} with a map, shell colours ${lo0.toFixed(2)} … ${hi0.toFixed(2)}; High: ${th.loaded} textures, ${hm.filter((o) => !!o.material.map).length} meshes with a map`);
+        }
         ok(`${n}: Low quality has the same layout: the same decks, classes, stairs, galleys, lavatories and doors`, !!b && JSON.stringify(b.interior.decks) === JSON.stringify(a.interior.decks) && JSON.stringify(b.interior.classes) === JSON.stringify(a.interior.classes) && JSON.stringify(b.interior.stairs) === JSON.stringify(a.interior.stairs) && JSON.stringify(b.interior.counts) === JSON.stringify(a.interior.counts) && b.interior.doors === a.interior.doors && b.interior.labels === a.interior.labels);
         if (lo) {
           lo.standAt({ x: lo.plan.tour[0].x, z: lo.plan.tour[0].z, y: lo.plan.spots.cockpit.y });

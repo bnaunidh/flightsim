@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.4.2';
+const CACHE_VERSION = 'island-flight-v83.4.3';
 
 const PRECACHE = [
   './',
@@ -643,8 +643,10 @@ const PRECACHE = [
   'src/features/interact.js',
   'src/features/interiors/build.js',
   'src/features/interiors/decor.js',
+  'src/features/interiors/furniture.js',
   'src/features/interiors/gate.js',
   'src/features/interiors/hook.js',
+  'src/features/interiors/materials.js',
   'src/features/interiors/plan.js',
   'src/features/interiors/walk.js',
   'src/features/rides.js',
@@ -943,6 +945,16 @@ const OPTIONAL = [
   'assets/loading/meridian.jpg',
   'assets/loading/mountainpass.jpg',
   'assets/loading/stormcoast.jpg',
+  // The 747's and the A380's cabin textures (src/features/interiors/materials.js): eight JPEGs, about 250 KB in all.
+  // An interior whose texture is missing is the same meshes in their own colours, so these are not required.
+  'assets/textures/interiors/carpet-business.jpg',
+  'assets/textures/interiors/carpet-first.jpg',
+  'assets/textures/interiors/leather.jpg',
+  'assets/textures/interiors/metal.jpg',
+  'assets/textures/interiors/panel.jpg',
+  'assets/textures/interiors/stone.jpg',
+  'assets/textures/interiors/vinyl.jpg',
+  'assets/textures/interiors/wood.jpg',
 ];
 
 /**
