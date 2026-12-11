@@ -273,7 +273,7 @@ export async function check(sim, r, say) {
     G.restore();
     r.ok('passenger-leave: arrived: walking away from the bridge you are not pulled back to it', atDock >= 0 && atDock < 7.5 && pulled >= 0 && pulled < 3, `stood ${atDock.toFixed(1)} m from the bridge; 30 m off, then pulled ${pulled.toFixed(1)} m`);
     let c = chip();
-    r.ok('passenger-leave: walked off: the arrival pass folds to a chip, a thumb\'s size, out of the middle of the picture', !M.state().passShown && M.state().passChip && !!c && c.getBoundingClientRect().height >= 40 && c.getBoundingClientRect().bottom < window.innerHeight / 2, c ? `${c.textContent} · ${c.getBoundingClientRect().height | 0}px, bottom at ${c.getBoundingClientRect().bottom | 0} of ${window.innerHeight}` : `no chip (shown ${M.state().passShown})`);
+    r.ok('passenger-leave: walked off: the arrival pass folds to a chip, a thumb\'s size, out of the middle of the picture (the top on touch, the bottom edge on a keyboard)', !M.state().passShown && M.state().passChip && !!c && c.getBoundingClientRect().height >= 40 && (c.getBoundingClientRect().bottom < window.innerHeight / 2 || c.getBoundingClientRect().top > window.innerHeight * 0.75), c ? `${c.textContent} · ${c.getBoundingClientRect().height | 0}px, bottom at ${c.getBoundingClientRect().bottom | 0} of ${window.innerHeight}` : `no chip (shown ${M.state().passShown})`);
     if (c) {
       c.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
       c.click();

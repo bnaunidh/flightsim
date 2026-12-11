@@ -970,6 +970,11 @@ registerExtension({
   ],
 });
 
+/** Are the decorations up now? (Cheap: features/interiors asks every half second.) */
+export function festiveOn() {
+  return !!S.on;
+}
+
 /** For the tests and the console. */
 export function festiveDebug() {
   const home = S.sites.get('home');

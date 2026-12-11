@@ -56,6 +56,9 @@ import { Captain, islandRoute, worldRoute, groundField, routeTop } from '../copi
 import { hasSeats, paxWhy } from './hook.js';
 import * as P from './plan.js';
 import { PaxCabin, paxCabin, rowsOf } from './cabin.js';
+// The real two-deck interiors of the 747 and the A380 (features/interiors): asked for only when they are out (the gate),
+// fetched only for those two types.
+import { hasInterior } from '../interiors/gate.js';
 import * as UI from './ui.js';
 
 const FT = 3.28084;
@@ -66,9 +69,31 @@ const BOARD_S = 22;
 /** Seconds of an island map's cruise before the crossing to the other map. */
 const HOP_AFTER = 40;
 const HIST_KEY = 'ifs.passengerTrips';
+/**
+ * Metres a second on your feet in a real interior: the generic cabin's own aisle walk. No faster on purpose — rows of
+ * seats going by are a flicker by the game's own measure (tests/flicker-probe.js), and it grows with the pace.
+ */
+const WALK_MS = 1.1;
 /** A World Map passenger flight is at least this long (metres): a climb, a cruise and a descent, not a hop over the bay. */
 export const WORLD_LEG_MIN = 40000;
 const legMin = () => (worldMapOn() ? WORLD_LEG_MIN : 0);
+
+/** The STAND UP button's words: a real interior is the whole aeroplane to walk, not one aisle. */
+const WALK_WORDS = (c) => (c && c.interior ? 'walk the cabin' : 'walk the aisle');
+const PLACE_WORDS = { main: 'Main deck', upper: 'Upper deck', cockpit: 'Flight deck', stair: 'On the stairs' };
+
+/** features/interiors/build.js, once a 747 or an A380 with its interior out has been boarded; else null. */
+let INTERIORS = null;
+async function loadInterior(type) {
+  if (INTERIORS || !type || !hasInterior(type.id)) return INTERIORS;
+  try {
+    INTERIORS = await import('../interiors/build.js');
+  } catch (e) {
+    console.warn('[passenger] the interior did not load; the generic cabin instead', e);
+    INTERIORS = null;
+  }
+  return INTERIORS;
+}
 
 const S = {
   active: false,
@@ -522,6 +547,7 @@ export async function start(sim, opts = {}) {
       /* a remote stand keeps its dash */
     }
   }
+  await loadInterior(type);
   S.pass = pass;
   S.descendingLine = false;
   S.seatMoved = 0;
@@ -1111,6 +1137,7 @@ function toggleStand(sim) {
   if (S.view === 'outside') S.view = 'seat';
   if (S.standing) {
     S.standing = false;
+    if (S.cabin && S.cabin.interior) S.cabin.sit();
     S.yaw = seatYaw(S.cabin);
     S.pitch = -6;
     return false;
@@ -1120,6 +1147,8 @@ function toggleStand(sim) {
     return false;
   }
   S.standing = true;
+  // A real interior: on your feet in the aisle, free to walk the whole aeroplane (its own floors, stairs and walls).
+  if (S.cabin && S.cabin.interior) S.cabin.standAtSeat();
   S.aisleZ = S.cabin ? S.cabin.seatZ : 0;
   S.yaw = 0;
   S.pitch = -4;
@@ -1199,7 +1228,16 @@ function ensureCabin(sim) {
   const doors = md && Array.isArray(md.list) && md.list.length ? md.list : doorsFor(sim.aircraftType.id) || [];
   try {
     const low = ((sim.qualityBuilt || (sim.settings && sim.settings.quality)) === 'low');
-    S.cabin = new PaxCabin(sim.aircraftType, doors, S.pass, P.hashOf(S.pass.code) % 100000, { low });
+    const seed = P.hashOf(S.pass.code) % 100000;
+    if (INTERIORS && hasInterior(sim.aircraftType.id)) {
+      try {
+        S.cabin = new INTERIORS.Interior(sim.aircraftType, doors, S.pass, seed, { low });
+      } catch (e) {
+        console.warn('[passenger] the interior could not be built; the generic cabin instead', e);
+        S.cabin = null;
+      }
+    }
+    if (!S.cabin) S.cabin = new PaxCabin(sim.aircraftType, doors, S.pass, seed, { low });
   } catch (e) {
     console.warn('[passenger] no cabin', e);
     S.cabin = null;
@@ -1271,10 +1309,12 @@ function clipModel(sim, c, on) {
   const C = c.cab;
   const q = model ? model.quaternion : sim.aircraft.quat;
   const o = model ? model.position : sim.aircraft.pos;
+  // (A real interior is two decks and a flight deck: one box round all of it, its own numbers.)
+  const K = c.clip || { x: c.W - 0.01, y1: C.ceilingY + 0.02, y0: c.y0 - 0.25, zr: c.zr - 0.02, zf: c.zf + 0.02 };
   const box = [
-    [1, 0, 0, c.W - 0.01, 0, 0], [-1, 0, 0, -(c.W - 0.01), 0, 0],
-    [0, 1, 0, 0, C.ceilingY + 0.02, 0], [0, -1, 0, 0, c.y0 - 0.25, 0],
-    [0, 0, 1, 0, 0, c.zr - 0.02], [0, 0, -1, 0, 0, c.zf + 0.02],
+    [1, 0, 0, K.x, 0, 0], [-1, 0, 0, -K.x, 0, 0],
+    [0, 1, 0, 0, K.y1, 0], [0, -1, 0, 0, K.y0, 0],
+    [0, 0, 1, 0, 0, K.zr], [0, 0, -1, 0, 0, K.zf],
   ];
   box.forEach((b, i) => {
     _cn.set(b[0], b[1], b[2]).applyQuaternion(q);
@@ -1377,13 +1417,13 @@ function cardTick(sim, dt) {
     belt: signs.belt,
     smoke: signs.smoke,
     view: S.view === 'outside' ? ['YOUR SEAT', t ? 'back inside' : `${kn('paxView')} · back inside`] : ['OUTSIDE', t ? 'see the aeroplane' : `${kn('paxView')} · see the aeroplane`],
-    stand: S.standing ? ['SIT DOWN', t ? 'back to your seat' : `${kn('paxStand')} · back to your seat`] : ['STAND UP', t ? 'walk the aisle' : `${kn('paxStand')} · walk the aisle`],
+    stand: S.standing ? ['SIT DOWN', t ? 'back to your seat' : `${kn('paxStand')} · back to your seat`] : ['STAND UP', t ? WALK_WORDS(c) : `${kn('paxStand')} · ${WALK_WORDS(c)}`],
     standing: S.standing,
     skip,
     // The way off, when the walker's own rule would let you step down (at the gate, onfoot.cannotGetOut): O, as a button.
     out: !S.hopping && !onFoot.cannotGetOut(sim) ? ['GET OUT', t ? 'leave the flight here' : `${kn('getOut')} · leave the flight here`] : null,
     keys: { left: t ? 'hold' : kn('paxLookLeft'), right: t ? 'hold' : kn('paxLookRight'), fwd: t ? 'hold' : kn('paxForward'), back: t ? 'hold' : kn('paxBack') },
-    note: S.view === 'outside' ? 'Outside view' : t ? 'Drag on the picture to look round' : 'Drag the mouse to look round',
+    note: S.view === 'outside' ? 'Outside view' : S.standing && c && c.interior ? `${PLACE_WORDS[String(c.place()).split(':')[0]] || 'On board'} · walk the way you look, the stairs join the decks` : t ? 'Drag on the picture to look round' : 'Drag the mouse to look round',
   });
   if (c) c.drawMap(progress(sim), S.pass.from.code, S.pass.to.code, S.phase === 'cruise' ? `${S.pass.to.name}` : doing().split(' · ')[0]);
 }
@@ -1402,6 +1442,7 @@ function phaseTick(sim) {
   // Up for the take-off or the landing: back to the seat.
   if ((ph === 'takeoff' || ph === 'landing') && S.standing) {
     S.standing = false;
+    if (S.cabin && S.cabin.interior) S.cabin.sit();
     S.yaw = seatYaw(S.cabin);
     tell(sim, 'Back to your seat: the crew is seated for ' + (ph === 'takeoff' ? 'take-off' : 'landing'), 'info', 3);
   }
@@ -1483,7 +1524,15 @@ function update(sim, dt) {
   // Walking and looking with the keys or the card's held buttons.
   if (S.held.left) S.yaw += 70 * dt;
   if (S.held.right) S.yaw -= 70 * dt;
-  if (S.standing && S.cabin) {
+  if (S.standing && S.cabin && S.cabin.interior) {
+    // A real interior: the way you are looking, on its floors and stairs, round its furniture (interiors/plan.js stepWalk).
+    const v = (S.held.fwd ? 1 : 0) - (S.held.back ? 1 : 0);
+    if (v) {
+      const a = S.yaw * D2R;
+      S.cabin.walk(-Math.sin(a) * v * WALK_MS * dt, -Math.cos(a) * v * WALK_MS * dt);
+    }
+    S.aisleZ = S.cabin.walker.z;
+  } else if (S.standing && S.cabin) {
     const v = (S.held.fwd ? -1 : 0) + (S.held.back ? 1 : 0);
     if (v) {
       // Along the cabin, the way you face (forward is -z), at a walk.

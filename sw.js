@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.4.1';
+const CACHE_VERSION = 'island-flight-v83.4.2';
 
 const PRECACHE = [
   './',
@@ -641,6 +641,12 @@ const PRECACHE = [
   'src/aircraft/extra/secret.js',
   'src/features/airfield-use.js',
   'src/features/interact.js',
+  'src/features/interiors/build.js',
+  'src/features/interiors/decor.js',
+  'src/features/interiors/gate.js',
+  'src/features/interiors/hook.js',
+  'src/features/interiors/plan.js',
+  'src/features/interiors/walk.js',
   'src/features/rides.js',
   'src/features/secrets.js',
   'src/features/secrets/build.js',

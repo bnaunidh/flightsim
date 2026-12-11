@@ -42,7 +42,10 @@ export function overlaps(chip, mine, game) {
     const tag = el.tagName.toLowerCase();
     const interactive = /^(button|a|input|select|textarea|canvas|svg|img)$/.test(tag) || el.hasAttribute('tabindex') || el.getAttribute('role') === 'button';
     const leaf = !el.children.length && (el.textContent || '').trim().length > 0;
-    if (!interactive && !leaf) continue;
+    // A panel or tape drawn as a box (the heading tape, the HUD's panels) is a readout too, though its text is in its children.
+    const cs = getComputedStyle(el);
+    const boxy = (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent') || cs.backgroundImage !== 'none' || parseFloat(cs.borderTopWidth) > 0;
+    if (!interactive && !leaf && !boxy) continue;
     // Inside an svg the svg is the control, not its parts.
     if (tag !== 'svg' && el.closest('svg')) continue;
     const ix = Math.min(chip.right, b.right) - Math.max(chip.left, b.left);

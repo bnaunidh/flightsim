@@ -1,0 +1,552 @@
+/**
+ * Browser checks for the real 747 and A380 interiors (features/interiors), in
+ * a real page, the clock driven by sim.step(). Run WITH the flag:
+ *
+ *   node one-check.mjs 'http://127.0.0.1:PORT/?mute=1&xmasinteriors=1' ./tests/features/xmas-interiors.browser.js check "" 1
+ *
+ *   1. HIDDEN. With the flag out of the address (before December 24th) a
+ *      passenger in an A380 rides the generic wide cabin exactly as before,
+ *      nothing of the interior is fetched and the SYSTEMS panel has no WALK
+ *      THE CABIN. (The date itself: tests/features/xmas-interiors.mjs.)
+ *   2. PASSENGER MODE, the A380 and the 747, with the flag: you are seated in
+ *      the interior, in an economy seat on the main deck, the camera in it.
+ *      The A380 has both decks; the 747 its main deck and the hump. First,
+ *      business and economy are there (premium on the A380), galleys,
+ *      lavatories, bulkheads, a bar, a crew rest door, every real door.
+ *   3. THE WALK. The plan's tour, walked by the cabin's own walker: flight
+ *      deck → cabin → stair → the other deck → back, both decks' heights
+ *      reached. RAYS from the walker's eye all along it: the eye is never in
+ *      or against a surface, and what is round it is the cabin (no hole to
+ *      the outside but a window). Pushed at a wall, a seat block and a rail,
+ *      the walker stays inside. STAND UP / the ▲ button walk it for real.
+ *   4. CHRISTMAS. With the holiday decorations on: garland at the front of
+ *      every cabin, a tree, the greeting on the screens, nothing that changes
+ *      from frame to frame. With them off: gone, and the interior still
+ *      there.
+ *      And measured on the real pixels (tests/flicker-probe.js, the flash
+ *      gate's measure): standing by the tree and walking under the garland.
+ *   5. LOW quality builds the same decks, classes and stairs with fewer
+ *      triangles, and its tour is walked.
+ *   6. THE PILOT'S WALK. SYSTEMS → WALK THE CABIN: out of the seat on the
+ *      flight deck, the aeroplane parked; the on-foot keys and the thumb
+ *      stick walk you through the door into the cabin; O sits you down again,
+ *      the controls, the camera and the model's clipping back as they were.
+ *   7. FRAME TIME (only when asked: window.__xmasCfg = { only: 'frame' }):
+ *      flying, the generic cabin, the interior from a seat and on the upper
+ *      deck. And the draw calls.
+ *
+ * window.__xmasCfg = { only: 'hidden' | 'a380' | 'b747' | 'low' | 'pilot' | 'frame' } runs one part (or a list);
+ * noFlicker: true leaves the pixel measure out.
+ */
+export const id = 'xmas-interiors';
+
+export async function check(sim, r, say) {
+  const log = (m) => { if (say) say(`xmas-interiors: ${m}`); };
+  const cfg = (typeof window !== 'undefined' && window.__xmasCfg) || {};
+  const want = (k) => (!cfg.only && k !== 'frame') || cfg.only === k || (Array.isArray(cfg.only) && cfg.only.includes(k));
+  const ok = (name, pass, detail = '') => r.ok(`xmas-interiors: ${name}`, !!pass, detail);
+  const origAuto = sim.autoPauseOnHide;
+  sim.autoPauseOnHide = false;
+  const wait = (ms) => new Promise((res) => setTimeout(res, ms));
+  const errors = [];
+  const onErr = (e) => errors.push(String((e && e.message) || e));
+  window.addEventListener('error', onErr);
+  const origCE = console.error;
+  console.error = (...a) => {
+    errors.push(a.map(String).join(' ').slice(0, 200));
+    origCE.apply(console, a);
+  };
+  const url0 = location.pathname + location.search + location.hash;
+  const flagged = /[?&]xmasinteriors=1\b/.test(location.search);
+  const THREE = await import('../../src/vendor/three.module.js');
+  const HOOK = await import('../../src/features/passenger/hook.js');
+  const GATE = await import('../../src/features/interiors/gate.js');
+  const IH = await import('../../src/features/interiors/hook.js');
+  const PL = await import('../../src/features/interiors/plan.js');
+  const AL = await import('../../src/aircraft/extra/airliners.js');
+  const OF = (await import('../../src/features/onfoot.js')).onFoot;
+  const FUI = await import('../../src/features/staff/ui.js');
+  const INPUT = await import('../../src/flight/input.js');
+  const fetched = (re) => performance.getEntriesByType('resource').some((e) => re.test(e.name));
+  const festiveWas = sim.settings.festive;
+  const fly = async (aircraft, extra = {}) => {
+    if (sim.state !== 'menu' && sim.quitToMenu) sim.quitToMenu('main');
+    await wait(50);
+    await sim.startMode('free', { aircraft, time: 'day', condition: 'clear', windSpeedKts: 0, windDirDeg: 90, startAt: 'gate', ...extra });
+    sim.step(1, 1 / 30);
+  };
+  const untilP = async (fn, n = 300, ms = 30) => {
+    for (let i = 0; i < n; i++) {
+      let v = false;
+      try {
+        v = fn();
+      } catch (e) {
+        v = false;
+      }
+      if (v) return v;
+      await wait(ms);
+    }
+    return false;
+  };
+  const board = async (aircraft) => {
+    await fly(aircraft);
+    const M = await HOOK.passengerModule();
+    const seated = await HOOK.flyAsPassenger(sim, { from: 'test' });
+    M.__passenger.S.boardT = 999;
+    sim.step(1, 1 / 30);
+    return { M, seated, S: M.__passenger.S };
+  };
+  /** The camera's place in the aeroplane's own frame. */
+  const camLocal = () => {
+    const model = sim.model;
+    const p = sim.camera.position.clone().sub(model ? model.position : sim.aircraft.pos);
+    return p.applyQuaternion((model ? model.quaternion : sim.aircraft.quat).clone().invert());
+  };
+
+  try {
+    /* ---------------- 1. hidden until the drop ---------------- */
+    if (want('hidden')) {
+      log('hidden without the flag');
+      ok('this run has the flag (?xmasinteriors=1): the interiors are out for the tests', flagged && GATE.interiorsOpen(), location.search);
+      const before = fetched(/features\/interiors\/(build|decor|walk)\.js/);
+      history.replaceState(null, '', location.pathname + '?mute=1');
+      const shut = !GATE.interiorsOpen(new Date(2026, 11, 10)) && !GATE.hasInterior('a380', new Date(2026, 11, 10));
+      const realDate = GATE.interiorsOpen();
+      const expectNow = Date.now() >= new Date(2026, 11, 24).getTime();
+      ok('without the flag the gate goes by the date: shut on December 10th, and today as the calendar says', shut && realDate === expectNow, `today ${realDate ? 'open' : 'shut'}`);
+      if (!realDate) {
+        const { M, seated } = await board('a380');
+        const c = M.state().cabin;
+        ok('hidden: a passenger in an A380 rides the generic wide cabin exactly as before (no interior)', seated && !!c && !c.interior && c.family === 'wide' && c.abreast === 10 && c.rows >= 45 && c.galley, c ? `${c.rows} rows × ${c.abreast}, ${c.draws} draws, interior ${!!c.interior}` : 'no cabin');
+        ok('hidden: nothing of the interior has been fetched', !before && !fetched(/features\/interiors\/(build|decor|walk)\.js/));
+        ok('hidden: no WALK THE CABIN for the pilot', !IH.cabinWalkOffered(sim) && IH.cabinWalkWhy(sim) === 'no interior');
+        M.end(sim, 'left');
+      } else ok('hidden: (the interiors are out for good today: the shut side is the node test\'s)', true);
+      history.replaceState(null, '', url0);
+      ok('the flag is back for the rest of the run', GATE.interiorsOpen());
+    }
+
+    /* ---------------- 2-4. the two aeroplanes ---------------- */
+    for (const type of ['a380', 'b747']) {
+      if (!want(type)) continue;
+      const n = type === 'a380' ? 'A380' : '747';
+      log(`${n}: passenger mode`);
+      sim.settings.festive = 'on';
+      const { M, seated, S } = await board(type);
+      const c = S.cabin;
+      const st = M.state();
+      const I = st.cabin && st.cabin.interior;
+      ok(`${n}: passenger mode seats you in the real interior`, seated && !!c && c.interior === true && !!I && I.type === type && st.frames.cabin > 0, I ? `${I.decks.length} decks, seat ${st.pass && st.pass.seat}` : 'no interior');
+      if (!c || !c.interior) continue;
+      const plan = c.plan;
+      const main = plan.decks.main;
+      const upper = plan.decks.upper;
+      const cl = camLocal();
+      ok(`${n}: your seat is an economy seat on the main deck, empty, the camera in it`, main.ok[c.row] && st.cabin.mySeatEmpty && Math.abs(cl.y - (main.y + 1.18)) < 0.05 && Math.abs(cl.x - c.seatX) < 0.2 && Math.abs(cl.z - c.seatZ) < 0.2, `row ${c.row + 1}, eye ${cl.x.toFixed(2)}, ${cl.y.toFixed(2)}, ${cl.z.toFixed(2)}`);
+      ok(`${n}: the pass, the card and the cabin name the same seat`, st.seats && st.seats.pass === st.seats.cabin && (!st.seats.card || st.seats.card === st.seats.cabin), JSON.stringify(st.seats));
+      const meshes = [];
+      c.root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      const named = (re) => meshes.filter((o) => re.test(o.name));
+      const upperMeshes = meshes.filter((o) => { let p = o; while (p && p !== c.upper.root) p = p.parent; return !!p; });
+      if (type === 'a380') {
+        ok('A380: BOTH decks exist: two full-length cabins, each with its own shell, windows, floor and seats', I.decks.length === 2 && I.decks.every((d) => d.length > 45) && upperMeshes.length >= 10 && upperMeshes.some((o) => /cabin shell/.test(o.name)) && upperMeshes.some((o) => /carpet/.test(o.name)) && upperMeshes.some((o) => /window panes/.test(o.name) && o.count > 100) && I.upperSeats > 100 && I.upperAboard > 50, I.decks.map((d) => `${d.id} ${d.length.toFixed(1)} m × ${d.width.toFixed(1)} m at y ${d.y}`).join('; ') + `; upper ${I.upperSeats} seats, ${I.upperAboard} aboard`);
+        ok('A380: the stairs between them: the front and the rear stair, and the steps up to the flight deck', ['front', 'rear', 'cockpit'].every((k) => I.stairs.some((s) => s.id === k)), I.stairs.map((s) => `${s.id} ${s.steps} steps / ${s.rise} m`).join(', '));
+      } else {
+        ok('747: the main deck, the upper deck in the hump (shorter and narrower) and its stair', I.decks.length === 2 && I.decks[0].length > 45 && I.decks[1].length < 20 && I.decks[1].width < I.decks[0].width - 1 && I.stairs.length === 1 && upperMeshes.some((o) => /cabin shell/.test(o.name)), I.decks.map((d) => `${d.id} ${d.length.toFixed(1)} m × ${d.width.toFixed(1)} m at y ${d.y}`).join('; '));
+      }
+      ok(`${n}: the cabin classes are present: first (suites), business (pods), economy (rows)${type === 'a380' ? ', premium economy upstairs' : ''}`, I.classes.first >= 4 && I.classes.business >= 12 && I.classes.economy >= 200 && st.cabin.seats === I.classes.economy && (type !== 'a380' || I.classes.premium >= 100), JSON.stringify(I.classes));
+      ok(`${n}: galleys, lavatories, bulkheads, a bar, the flight deck, a frame at every real door`, I.counts.galleys >= 3 && I.counts.lavs >= 6 && I.counts.bulkheads >= 4 && I.counts.bars >= 1 && I.cockpit && I.doors === AL.doorsFor(type).filter((d) => d.kind === 'passenger').length, `${JSON.stringify(I.counts)}, ${I.doors} doors`);
+      const fur = named(/^interior: furniture$/)[0];
+      const lab = named(/^interior: screens and signs$/)[0];
+      ok(`${n}: merged per material: the furniture is one mesh, its lights one, the screens and signs one; people in the pods`, !!fur && fur.geometry.attributes.position.count > 30000 && named(/^interior: lights$/).length === 1 && !!lab && I.labels >= 40 && I.podPeople >= 10, `${fur ? Math.round(fur.geometry.attributes.position.count / 3) : 0} furniture tris, ${I.labels} screens and signs, ${I.podPeople} in suites and pods`);
+      ok(`${n}: modest draw calls for the whole interior`, st.cabin.draws <= 60, `${st.cabin.draws} draws, ${Math.round(st.cabin.tris / 1000)}k tris`);
+
+      /* ---- the walk ---- */
+      log(`${n}: the walk`);
+      c.root.updateMatrixWorld(true);
+      const ray = new THREE.Raycaster();
+      ray.near = 0;
+      ray.far = 80;
+      const world = (x, y, z) => new THREE.Vector3(x, y, z).applyMatrix4(c.root.matrixWorld);
+      const dirW = (x, y, z) => new THREE.Vector3(x, y, z).transformDirection(c.root.matrixWorld);
+      const cast = (eye, d) => {
+        ray.set(world(eye.x, eye.y, eye.z), dirW(d[0], d[1], d[2]));
+        const hits = ray.intersectObject(c.root, true);
+        return hits.length ? hits[0] : null;
+      };
+      const DIRS = [];
+      for (let k = 0; k < 12; k++) DIRS.push([Math.sin((k / 12) * Math.PI * 2), 0, Math.cos((k / 12) * Math.PI * 2)]);
+      DIRS.push([0, 1, 0], [0, -1, 0]);
+      // The tour, by the cabin's own walker (the same steps STAND UP and the pilot's walk take).
+      const tour = plan.tour;
+      c.standAt({ x: tour[0].x, z: tour[0].z, y: plan.spots.cockpit.y });
+      const places = [c.place()];
+      let minY = c.walker.y;
+      let maxY = c.walker.y;
+      let stuck = null;
+      let near = Infinity;
+      let nearAt = '';
+      let rays = 0;
+      let misses = 0;
+      let outside = 0;
+      let samples = 0;
+      let sinceSample = 99;
+      let blocked = 0;
+      const eye = new THREE.Vector3();
+      const sample = () => {
+        samples++;
+        c.walkEye(eye);
+        if (c.blocked(eye.x, eye.y, eye.z)) blocked++;
+        for (const d of DIRS) {
+          rays++;
+          const h = cast(eye, d);
+          if (!h) {
+            misses++;
+            continue;
+          }
+          if (h.distance < near) {
+            near = h.distance;
+            nearAt = `${c.place()} (${eye.x.toFixed(2)}, ${eye.z.toFixed(2)}) → ${h.object.name}`;
+          }
+          // What a level ray meets first is the cabin's own: inside the fuselage's width.
+          if (d[1] === 0) {
+            const hp = h.point.clone().applyMatrix4(c.root.matrixWorld.clone().invert());
+            if (Math.abs(hp.x) > plan.clip.x + 0.25) outside++;
+          }
+        }
+      };
+      for (let i = 0; i < tour.length && !stuck; i++) {
+        const t = tour[i];
+        for (let guard = 0; ; guard++) {
+          const dx = t.x - c.walker.x;
+          const dz = t.z - c.walker.z;
+          const d = Math.hypot(dx, dz);
+          if (d < 0.12) break;
+          const k = Math.min(0.12, d) / d;
+          const moved = c.walk(dx * k, dz * k);
+          minY = Math.min(minY, c.walker.y);
+          maxY = Math.max(maxY, c.walker.y);
+          const pl = c.place();
+          if (pl && pl !== places[places.length - 1]) places.push(pl);
+          sinceSample += moved;
+          if (sinceSample >= 1.5) {
+            sinceSample = 0;
+            sample();
+            if (samples % 12 === 0) await wait(0);
+          }
+          if (moved < 1e-4 || guard > 4000) {
+            stuck = `waypoint ${i} at ${c.walker.x.toFixed(2)}, ${c.walker.y.toFixed(2)}, ${c.walker.z.toFixed(2)}`;
+            break;
+          }
+        }
+      }
+      const order = type === 'a380' ? ['cockpit', 'stair:cockpit', 'main', 'stair:front', 'upper', 'stair:rear', 'main'] : ['cockpit', 'upper', 'stair:main', 'main', 'stair:main', 'upper', 'cockpit'];
+      let oi = 0;
+      for (const p of places) if (p === order[oi]) oi++;
+      ok(`${n}: a walker goes flight deck → cabin → stair → the other deck → and back, without being stopped`, !stuck && oi === order.length && places[places.length - 1] === 'cockpit', stuck || places.join(' → '));
+      ok(`${n}: up and down the stairs for real: the walker's feet reach both decks' floors`, Math.abs(minY - main.y) < 1e-6 && Math.abs(maxY - upper.y) < 1e-6, `${minY.toFixed(2)} … ${maxY.toFixed(2)} m`);
+      ok(`${n}: no clipping (rays from the eye every 1.5 m of the tour): never in or against a surface`, samples > 40 && near >= 0.12 && blocked === 0, `${samples} places, ${rays} rays; nearest surface ${near.toFixed(2)} m at ${nearAt}; ${blocked} inside a solid`);
+      ok(`${n}: and what is round the eye is the cabin: level rays meet it inside the fuselage, the only holes the windows and the windscreen`, outside === 0 && misses / rays < 0.12, `${misses} of ${rays} rays met nothing; ${outside} met something outside the fuselage`);
+      // Pushed hard at things: the eye stays this side of them.
+      const push = (from, dx, dz, steps = 60) => {
+        c.standAt(from);
+        for (let i = 0; i < steps; i++) c.walk(dx * 0.1, dz * 0.1);
+        c.walkEye(eye);
+        const h = cast(eye, [dx, 0, dz]);
+        return { x: c.walker.x, y: c.walker.y, z: c.walker.z, d: h ? h.distance : Infinity, what: h ? h.object.name : 'nothing' };
+      };
+      const a = main.aisles[1];
+      const run = PL.seatRuns(main)[0];
+      const p1 = push({ x: main.walkW - 0.4, z: AL.doorsFor(type)[1].z, y: main.y }, 1, 0);
+      const p2 = push({ x: a, z: (run.z0 + run.z1) / 2, y: main.y }, 1, 0);
+      const p3 = push({ x: a, z: main.zr - 1.5, y: main.y }, 0, 1);
+      const s2 = plan.stairs.find((s) => s.upper === 'upper');
+      const p4 = push({ x: s2.E + 0.3, z: (s2.z0 + s2.z1) / 2, y: upper.y }, -1, 0);
+      ok(`${n}: pushed at the side wall, a seat block, the rear wall and a stairwell's rail: stopped by each, the eye clear of it`, p1.x <= main.walkW + 1e-6 && p1.d > 0.15 && Math.abs(p2.x - a) < 0.3 && p3.z < main.zr && p3.d > 0.15 && p4.x >= s2.E && Math.abs(p4.y - upper.y) < 1e-6,
+        `wall x ${p1.x.toFixed(2)} (${p1.d.toFixed(2)} m to ${p1.what}); seats x ${p2.x.toFixed(2)}; rear z ${p3.z.toFixed(2)} (${p3.d.toFixed(2)} m); rail x ${p4.x.toFixed(2)} y ${p4.y.toFixed(2)}`);
+      c.sit();
+      // STAND UP and the card's ▲: the passenger's own way of walking it.
+      M.__passenger.press(sim, 'stand', true);
+      sim.step(0.2, 1 / 30);
+      const z0 = c.walker.z;
+      const stood = M.state().standing && c.walking && Math.abs(c.walker.x - c.aisleX) < 0.05;
+      S.yaw = 0;
+      M.__passenger.press(sim, 'fwd', true);
+      sim.step(1.5, 1 / 30);
+      M.__passenger.press(sim, 'fwd', false);
+      const cl2 = camLocal();
+      ok(`${n}: STAND UP puts you in the aisle by your seat and ▲ walks you up it, the camera at eye height`, stood && c.walker.z < z0 - 1.2 && Math.abs(cl2.y - (c.walker.y + PL.WALKER.eye)) < 0.02 && Math.abs(cl2.z - c.walker.z) < 0.05, `walked ${(z0 - c.walker.z).toFixed(2)} m forward, eye ${cl2.y.toFixed(2)}`);
+      const card = M.state().card;
+      const btns = card ? [...card.querySelectorAll('button')].map((b) => b.textContent.replace(/\s+/g, ' ').trim()) : [];
+      ok(`${n}: every control is a button on the passenger card (touch): look, forward, back, sit down`, btns.some((t) => /FORWARD/i.test(t)) && btns.some((t) => /BACK/i.test(t)) && btns.filter((t) => /LOOK/i.test(t)).length >= 2 && btns.some((t) => /SIT DOWN/i.test(t)), btns.join(' | ').slice(0, 160));
+      M.__passenger.press(sim, 'stand', true);
+      sim.step(0.2, 1 / 30);
+      ok(`${n}: SIT DOWN: back in your seat`, !M.state().standing && !c.walking && Math.abs(camLocal().y - (main.y + 1.18)) < 0.05);
+
+      /* ---- Christmas ---- */
+      log(`${n}: the decorations`);
+      sim.step(1.2, 1 / 30);
+      const dOn = M.state().cabin.interior;
+      const decorMeshes = () => named(/^interior: (garland and trees|holiday bulbs)$/);
+      meshes.length = 0;
+      c.root.traverse((o) => { if (o.isMesh) meshes.push(o); });
+      const shownDecor = () => decorMeshes().length === 2 && decorMeshes().every((o) => { let p = o; while (p) { if (!p.visible) return false; p = p.parent; } return true; });
+      const fronts = Object.keys(plan.decks).reduce((s, k) => s + 1 + plan.pieces.filter((p) => p.kind === 'bulkhead' && p.deck === k && !p.front).length, 0);
+      ok(`${n}: festive ON: garland along the bins at the front of each cabin, a small tree, bulbs`, dOn.decor && shownDecor() && dOn.decorStats.garlands >= dOn.decorStats.fronts * 2 && dOn.decorStats.fronts >= Math.min(4, fronts - 1) && dOn.decorStats.trees >= 1 && dOn.decorStats.bulbs >= dOn.decorStats.garlands * 3 && dOn.decorStats.bows > 20, JSON.stringify(dOn.decorStats));
+      // The greeting on the screens: the card's part of the canvas is the green card, not the blue one.
+      const px = (g, x, y) => Array.from(g.getImageData(x, y, 1, 1).data.slice(0, 3));
+      const cardOn = c.atlasG ? px(c.atlasG, 300, 150) : null;
+      const mapOn = c.mapG ? px(c.mapG, 4, c.mapCanvas.height - 12) : null;
+      ok(`${n}: festive ON: "Season's greetings" on the first and business screens and along the foot of your seat-back map`, !!cardOn && cardOn[1] > cardOn[2] && cardOn[1] > cardOn[0] && !!mapOn && mapOn[0] > 100 && mapOn[0] > mapOn[2] * 2, `screen card rgb ${cardOn}, map strip rgb ${mapOn}`);
+      // Steady: nothing of the decorations changes from frame to frame.
+      const sig = () => decorMeshes().map((o) => `${o.geometry.attributes.position.version}/${o.geometry.attributes.color.version}/${o.material.version}/${o.visible}/${o.material.opacity}/${o.material.color.getHex()}`).join(',');
+      const s0 = sig();
+      const col0 = c.glowMat.color.getHex();
+      sim.step(2, 1 / 30);
+      ok(`${n}: the lights are steady: no bulb or star changes from one frame to the next (Reduce flashing)`, sig() === s0 && c.glowMat.color.getHex() === col0 && !c.decor.update, s0);
+      sim.settings.festive = 'off';
+      sim.step(1.5, 1 / 30);
+      const dOff = M.state().cabin.interior;
+      const cardOff = c.atlasG ? px(c.atlasG, 300, 150) : null;
+      const mapOff = c.mapG ? px(c.mapG, 4, c.mapCanvas.height - 12) : null;
+      ok(`${n}: festive OFF: the garland, the tree and the greeting are gone`, !dOff.decor && !shownDecor() && !!cardOff && cardOff[2] > cardOff[1] && !!mapOff && !(mapOff[0] > 100 && mapOff[0] > mapOff[2] * 2), `screen card rgb ${cardOff}, map strip rgb ${mapOff}`);
+      ok(`${n}: and the interior itself is year-round: still there with the decorations off`, M.state().cabin.interior.decks.length === 2 && !!named(/^interior: furniture$/)[0].visible && c.root.visible);
+      sim.settings.festive = 'on';
+      sim.step(1.5, 1 / 30);
+      ok(`${n}: festive ON again: back up`, M.state().cabin.interior.decor && shownDecor());
+      // The real pixels (tests/flicker-probe.js, the flash gate's own measure): two seconds standing in first class by
+      // the tree and the garland, and two walking down the aisle under the bins, every frame read back.
+      if (!cfg.noFlicker) {
+        log(`${n}: flicker, measured`);
+        const FP = await import('../flicker-probe.js');
+        const FL = await import('./flicker.browser.js');
+        const pct = (x) => `${(x * 100).toFixed(2)}%`;
+        if (!M.state().standing) M.__passenger.press(sim, 'stand', true);
+        const tree = type === 'a380' ? { x: a, z: -19.6, yaw: 50 } : { x: a, z: -23.1, yaw: 20 };
+        c.standAt({ x: tree.x, z: tree.z, y: main.y });
+        S.yaw = tree.yaw;
+        S.pitch = -6;
+        sim.step(0.3, 1 / 30);
+        const still = await FP.measure(sim, { frames: 60, fps: 30, raycast: false });
+        // Walking: under the garland at the front of the economy cabin (aft), and through business into first (forward),
+        // decorations up and then down over the same steps. A cabin of seat rows walked past flickers by this measure
+        // whatever is hung in it (the generic cabin's aisle does, and its people and crew make two runs differ by a
+        // per cent or so), so the decorations are measured on their own: the seats, the people and the furniture out
+        // of the picture, the shell, the bins, the windows and the decorations in it.
+        const bhs = plan.pieces.filter((q) => q.kind === 'bulkhead' && q.deck === 'main' && !q.front).map((q) => q.z).sort((x, y) => x - y);
+        const BARE = [...new Set(meshes.map((o) => o.name).filter((nm) => /^(passenger: (seats|people|crew|your screen)|interior: (furniture|lights|screens))/.test(nm)))];
+        const walkIt = async (from, yaw) => {
+          c.standAt({ x: a, z: from, y: main.y });
+          S.yaw = yaw;
+          S.pitch = 4;
+          sim.step(0.1, 1 / 30);
+          M.__passenger.press(sim, 'fwd', true);
+          const m = await FP.measure(sim, { frames: 60, fps: 30, raycast: false, warm: 0.2, hide: BARE });
+          M.__passenger.press(sim, 'fwd', false);
+          return { ...m, z: c.walker.z };
+        };
+        const onAft = await walkIt(bhs[bhs.length - 1] + 0.5, 180);
+        const onFwd = await walkIt(bhs[0] + 3, 0);
+        sim.settings.festive = 'off';
+        sim.step(1.2, 1 / 30);
+        const offAft = await walkIt(bhs[bhs.length - 1] + 0.5, 180);
+        const offFwd = await walkIt(bhs[0] + 3, 0);
+        sim.settings.festive = 'on';
+        sim.step(1.2, 1 / 30);
+        ok(`${n}: measured on the real pixels, decorations up: standing by the tree, under ${pct(FL.FLICKER_MAX)} of the screen flickers and no WCAG flashing`, still.percArea <= FL.FLICKER_MAX && still.wcagWindow <= FL.WCAG_WINDOW_MAX, `${pct(still.percArea)} of the screen, worst window ${pct(still.wcagWindow)}`);
+        const noMore = (on, off) => on.percArea <= off.percArea + FL.FLICKER_MAX && on.wcagWindow <= off.wcagWindow + FL.WCAG_WINDOW_MAX;
+        ok(`${n}: walking under the garland and past the tree, the decorations add no flicker: up measures no more than down (+${pct(FL.FLICKER_MAX)} of the screen, +${pct(FL.WCAG_WINDOW_MAX)} of a window)`, BARE.length >= 8 && noMore(onAft, offAft) && noMore(onFwd, offFwd) && onAft.z > bhs[bhs.length - 1] + 2 && onFwd.z < bhs[0] + 1,
+          `the economy cabin's front, walking aft: up ${pct(onAft.percArea)} / window ${pct(onAft.wcagWindow)}, down ${pct(offAft.percArea)} / ${pct(offAft.wcagWindow)}; the business cabin's front into first: up ${pct(onFwd.percArea)} / ${pct(onFwd.wcagWindow)}, down ${pct(offFwd.percArea)} / ${pct(offFwd.wcagWindow)}`);
+      }
+      M.end(sim, 'left');
+      ok(`${n}: out of the seat: the interior is gone from the scene and the model's clipping is off`, !M.state().active && !c.root.parent && M.__passenger.CLIP.mats.size === 0);
+    }
+    sim.settings.festive = festiveWas;
+
+    /* ---------------- 5. Low quality ---------------- */
+    if (want('low')) {
+      log('Low quality');
+      const B = await import('../../src/features/interiors/build.js');
+      for (const type of ['a380', 'b747']) {
+        const n = type === 'a380' ? 'A380' : '747';
+        let hi = null;
+        let lo = null;
+        let err = '';
+        try {
+          hi = new B.Interior({ id: type }, AL.doorsFor(type), { rowFrac: 0.5, col: 0 }, 7, { low: false });
+          lo = new B.Interior({ id: type }, AL.doorsFor(type), { rowFrac: 0.5, col: 0 }, 7, { low: true });
+        } catch (e) {
+          err = String((e && e.message) || e);
+        }
+        const a = hi && hi.stats();
+        const b = lo && lo.stats();
+        ok(`${n}: Low quality builds, simpler: fewer triangles, plain seats`, !!b && b.low === true && b.tris < a.tris * 0.75 && b.draws <= a.draws, err || `Low ${Math.round(b.tris / 1000)}k tris / ${b.draws} draws, High ${Math.round(a.tris / 1000)}k / ${a.draws}`);
+        ok(`${n}: Low quality has the same layout: the same decks, classes, stairs, galleys, lavatories and doors`, !!b && JSON.stringify(b.interior.decks) === JSON.stringify(a.interior.decks) && JSON.stringify(b.interior.classes) === JSON.stringify(a.interior.classes) && JSON.stringify(b.interior.stairs) === JSON.stringify(a.interior.stairs) && JSON.stringify(b.interior.counts) === JSON.stringify(a.interior.counts) && b.interior.doors === a.interior.doors && b.interior.labels === a.interior.labels);
+        if (lo) {
+          lo.standAt({ x: lo.plan.tour[0].x, z: lo.plan.tour[0].z, y: lo.plan.spots.cockpit.y });
+          const t = PL.walkTour(lo.plan);
+          lo.setDecor(true);
+          const d = lo.stats().interior;
+          ok(`${n}: Low quality is never broken: its tour is walked, its decorations go up`, t.ok && d.decor && d.decorStats.garlands > 0 && d.decorStats.trees > 0, `${t.reached} waypoints; ${JSON.stringify(d.decorStats)}`);
+        }
+        if (hi) hi.dispose();
+        if (lo) lo.dispose();
+      }
+    }
+
+    /* ---------------- 6. the pilot's walk ---------------- */
+    if (want('pilot')) {
+      log('the pilot\'s walk');
+      for (const type of ['b747', 'a380']) {
+        const n = type === 'a380' ? 'A380' : '747';
+        await fly(type);
+        sim.step(1, 1 / 30);
+        const AP = await import('../../src/features/aircraft-power.js');
+        const panel = await AP.panelModule();
+        await AP.openPanel(sim);
+        sim.step(0.3, 1 / 30);
+        const root = panel.panelEls().root;
+        const sb = root && root.querySelector('[data-act="sysCabinWalk"]');
+        const vis = sb && getComputedStyle(sb).display !== 'none' && !sb.hidden;
+        ok(`${n}: the SYSTEMS panel has WALK THE CABIN, live when stopped on the ground`, !!sb && vis && sb.getAttribute('aria-disabled') === 'false' && IH.cabinWalkWhy(sim) === '', sb ? sb.textContent.replace(/\s+/g, ' ') : 'no button');
+        const near0 = sim.camera.near;
+        const over0 = sim.override || null;
+        if (sb) sb.click();
+        const W = await IH.cabinWalkModule();
+        await untilP(() => W.state().active, 200, 30);
+        sim.step(0.3, 1 / 30);
+        let s = W.state();
+        const c = W.__walk.S.cabin;
+        ok(`${n}: it stands you on the flight deck behind the seats, the aeroplane parked, your own seat empty`, s.active && s.place === 'cockpit' && s.parked && sim.override && sim.override.brakes === 1 && s.frames > 0 && !!c && c.noCaptain, `${s.place}; ${s.chip}`);
+        if (!c) continue;
+        const cl = camLocal();
+        ok(`${n}: the camera is your own eyes, inside`, Math.abs(cl.y - (c.walker.y + PL.WALKER.eye)) < 0.02 && Math.abs(cl.x - c.walker.x) < 0.02 && Math.abs(cl.z - c.walker.z) < 0.02 && sim.camera.near <= 0.06);
+        // The keys: forward (you face the door) out of the flight deck and into the cabin.
+        const code = (act) => (INPUT.bindingsFor ? INPUT.bindingsFor(sim, act) : null) || INPUT.ACTIONS[act].default;
+        const press = (act, down) => {
+          const k = code(act)[0];
+          window.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: k, key: k, bubbles: true }));
+          W.__walk.KEYS[k] = down;
+        };
+        const z0 = c.walker.z;
+        press('walkForward', true);
+        sim.step(3, 1 / 30);
+        press('walkForward', false);
+        s = W.state();
+        const target = type === 'a380' ? 'main' : 'upper';
+        ok(`${n}: W walks you out of the flight deck's door into the cabin${type === 'a380' ? ', down its steps to the main deck' : ' on the upper deck'}`, s.place === target && c.walker.z > z0 + 1.5 && s.walked > 1.5, `${s.place}, ${s.walked.toFixed(1)} m walked, feet at y ${c.walker.y.toFixed(2)}`);
+        ok(`${n}: the aeroplane has not moved and the flying keys do nothing while you are up`, (sim.aircraft.groundSpeed || 0) < 0.5 && sim.aircraft.controls.throttle < 0.05);
+        // The thumb stick (iPad): the on-foot touch controls' stick walks it (staff/ui.js touch, the same one onfoot.js reads).
+        const z1 = c.walker.z;
+        FUI.touch.y = 1;
+        sim.step(1.2, 1 / 30);
+        FUI.touch.y = 0;
+        sim.step(0.3, 1 / 30);
+        ok(`${n}: touch: the on-foot thumb stick walks you, and "Back to your seat" is one of its buttons`, c.walker.z > z1 + 0.8 && W.__walk.BUTTONS.some((b) => /Back to your seat/.test(b.label)) && typeof W.__walk.onButton === 'function', `${(c.walker.z - z1).toFixed(2)} m by the stick; buttons: ${W.__walk.BUTTONS.map((b) => b.label).join(', ')}`);
+        // A stair, by the keys alone: no button, no key of its own.
+        const st = c.plan.stairs.find((q) => q.upper === 'upper');
+        const dirDown = Math.sign(st.zLow - st.zHigh);
+        c.standAt({ x: 0, z: st.zHigh - dirDown * 0.4, y: st.yHigh });
+        W.__walk.S.yaw = dirDown > 0 ? 180 : 0;
+        W.__walk.S.vx = 0;
+        W.__walk.S.vz = 0;
+        press('walkForward', true);
+        sim.step(5, 1 / 30);
+        press('walkForward', false);
+        ok(`${n}: the stairs need no key of their own: walking onto one takes you down it`, Math.abs(c.walker.y - st.yLow) < 1e-6 && W.state().place === 'main', `feet at y ${c.walker.y.toFixed(2)} (${W.state().place})`);
+        // O: back in the seat, everything as it was.
+        OF.pressO(sim);
+        sim.step(0.3, 1 / 30);
+        let clipped = 0;
+        sim.model.traverse((o) => { if (o.isMesh && o.material) for (const m of Array.isArray(o.material) ? o.material : [o.material]) if (m && m.clippingPlanes && m.clippingPlanes.length) clipped++; });
+        ok(`${n}: O sits you down again: the controls, the camera and the model back as they were, the interior gone`, !W.state().active && (sim.override || null) === over0 && sim.camera.near === near0 && W.__walk.S.fovWas == null && clipped === 0 && !c.root.parent && sim.riding == null && !OF.active, `override ${(sim.override || null) === over0}, near ${sim.camera.near} (was ${near0}), ${clipped} materials still clipped, on foot ${OF.active}`);
+        // And the touch screen's way back: the button.
+        await IH.walkCabin(sim);
+        sim.step(0.3, 1 / 30);
+        const again = W.state().active;
+        W.__walk.onButton('seat');
+        sim.step(0.2, 1 / 30);
+        ok(`${n}: the "Back to your seat" button does the same`, again && !W.state().active && (sim.override || null) === over0 && !W.__walk.S.cabin);
+      }
+    }
+
+    /* ---------------- 7. frame time ---------------- */
+    if (want('frame')) {
+      log('frame time');
+      // Update + render + the GPU's own work (gl.finish: without it the draw is only queued and every view times alike).
+      // The draw calls and triangles are a whole frame's, every pass (info.autoReset off for the count).
+      const gl = sim.renderer.getContext();
+      const time = async (nFrames = 120) => {
+        for (let i = 0; i < 40; i++) {
+          sim.update(1 / 60);
+          sim.renderFrame();
+          if (i % 20 === 19) await wait(0);
+        }
+        const info = sim.renderer.info;
+        const auto = info.autoReset;
+        info.autoReset = false;
+        info.reset();
+        sim.update(1 / 60);
+        sim.renderFrame();
+        const calls = info.render.calls;
+        const tris = info.render.triangles;
+        info.autoReset = auto;
+        gl.finish();
+        const t = [];
+        for (let i = 0; i < nFrames; i++) {
+          const t0 = performance.now();
+          sim.update(1 / 60);
+          sim.renderFrame();
+          gl.finish();
+          t.push(performance.now() - t0);
+          if (i % 30 === 29) await wait(0);
+        }
+        t.sort((a, b) => a - b);
+        return { median: t[Math.floor(nFrames / 2)], p95: t[Math.floor(nFrames * 0.95)], calls, tris };
+      };
+      const fmt = (v) => `${v.median.toFixed(1)} ms median / ${v.p95.toFixed(1)} p95, ${v.calls} draws, ${Math.round(v.tris / 1000)}k tris`;
+      for (const type of cfg.frameTypes || ['a380', 'b747']) {
+        const n = type === 'a380' ? 'A380' : '747';
+        const out = {};
+        await fly(type, { startAt: undefined, airborne: true });
+        out.flying = await time();
+        await fly(type);
+        out.gate = await time();
+        // The generic cabin (the gate shut), then the interior.
+        history.replaceState(null, '', location.pathname + '?mute=1&xmasinteriors=0');
+        let M = await HOOK.passengerModule();
+        await HOOK.flyAsPassenger(sim, { from: 'test' });
+        M.__passenger.S.boardT = 999;
+        out.generic = await time();
+        M.end(sim, 'left');
+        history.replaceState(null, '', url0);
+        await fly(type);
+        await HOOK.flyAsPassenger(sim, { from: 'test' });
+        M.__passenger.S.boardT = 999;
+        out.seat = await time();
+        const c = M.__passenger.S.cabin;
+        M.__passenger.press(sim, 'stand', true);
+        c.standAt({ x: c.plan.spots.main.x, z: c.plan.spots.main.z, y: c.plan.spots.main.y });
+        M.__passenger.S.yaw = 180;
+        out.mainDeck = await time();
+        c.standAt({ x: c.plan.spots.upper.x, z: c.plan.spots.upper.z, y: c.plan.spots.upper.y });
+        out.upperDeck = await time();
+        c.standAt({ x: 0, z: c.plan.cockpit.seatZ + 1.1, y: c.plan.cockpit.y });
+        M.__passenger.S.yaw = 0;
+        out.flightDeck = await time();
+        M.end(sim, 'left');
+        const worst = Math.max(out.seat.median, out.mainDeck.median, out.upperDeck.median, out.flightDeck.median);
+        ok(`${n}: frame time inside the interior is no worse than flying (update + render)`, worst <= Math.max(out.flying.median, out.gate.median) * 1.1, `flying ${fmt(out.flying)} · at the gate ${fmt(out.gate)} · generic cabin ${fmt(out.generic)} · interior: seat ${fmt(out.seat)} · main deck ${fmt(out.mainDeck)} · upper deck ${fmt(out.upperDeck)} · flight deck ${fmt(out.flightDeck)}`);
+      }
+    }
+
+    ok('no errors on the console', errors.length === 0, errors.slice(0, 4).join(' || '));
+  } finally {
+    window.removeEventListener('error', onErr);
+    console.error = origCE;
+    sim.autoPauseOnHide = origAuto;
+    sim.settings.festive = festiveWas;
+    if (location.pathname + location.search + location.hash !== url0) history.replaceState(null, '', url0);
+  }
+  return r;
+}

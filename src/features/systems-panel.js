@@ -26,6 +26,7 @@
 import * as GS from './ground-service.js';
 import { seatWhy, flyAsCopilot, copilotOn, copilotModule } from './copilot/hook.js';
 import { paxWhy, flyAsPassenger } from './passenger/hook.js';
+import { cabinWalkOffered, cabinWalkOn, cabinWalkWhy, walkCabin } from './interiors/hook.js';
 
 const CSS = `
 .touch-sheet.sys-panel { position: absolute; left: auto; right: 16px; bottom: 66px; width: min(460px, calc(100% - 32px));
@@ -168,6 +169,23 @@ function startSection(g) {
       flyAsPassenger(UI.sim, { from: 'systems' });
     },
   });
+  // WALK THE CABIN (features/interiors): out of your seat and through the 747's or the A380's real interior, both decks
+  // and the stairs. Not drawn at all in another type, or before the interiors are out (interiors/gate.js).
+  const walkBtn = button(g, {
+    act: 'sysCabinWalk', wide: true,
+    show: () => cabinWalkOffered(UI.sim),
+    text: () => ['WALK THE CABIN', cabinWalkOn(UI.sim) ? 'ON — tap to sit down again' : cabinWalkWhy(UI.sim) || 'leave your seat — both decks and the stairs'],
+    lit: () => cabinWalkOn(UI.sim),
+    able: () => cabinWalkOn(UI.sim) || !cabinWalkWhy(UI.sim),
+    why: () => cabinWalkWhy(UI.sim),
+    run: () => {
+      close();
+      if (cabinWalkOn(UI.sim)) UI.sim.cabinWalk.end('seat');
+      else walkCabin(UI.sim);
+    },
+  });
+  // Hidden from the moment it is made (sync() shows it where an interior is offered): never an empty switch in the grid.
+  walkBtn.hidden = true;
 }
 
 /** Why a passenger seat cannot be taken from here now ('' when it can): stopped on the ground, in an airliner with a cabin. */

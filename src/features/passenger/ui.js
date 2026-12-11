@@ -56,12 +56,14 @@ const CSS = `
 .pp-hist { margin-top: 8px; font-size: 10px; color: var(--text-dim, #9fb2cc); }
 @media (max-width: 460px) { .pax-pass { grid-template-columns: 1fr; } .pp-stub { border-left: 0; border-top: 1px dashed rgba(160,195,240,.35); flex-direction: row; justify-content: center; } .pp-route .c { font-size: 24px; } }
 @media (max-height: 520px) { .pp-code { width: 60px; height: 60px; } .pp-route .c { font-size: 22px; } }
-/* Top of the screen, above the HUD's own strip (airspeed, altitude, vertical speed and heading start about 75 px down: the chip at 62 px sat on them once you were back in the aeroplane). */
+/* Touch (an iPad): the top of the screen, above the HUD's own strip (airspeed, altitude, vertical speed and heading start about 75 px down there: the chip at 62 px sat on them once you were back in the aeroplane).
+   Keyboard and mouse: the top middle is the heading tape's, so the chip sits at the bottom middle, under the subtitles, between the HUD's bottom panel and its buttons. */
 .pax-chip { position: absolute; left: 50%; top: max(8px, env(safe-area-inset-top, 0px)); transform: translateX(-50%); z-index: 6; display: flex;
-  flex-direction: column; align-items: center; min-height: 44px; min-width: 150px; padding: 6px 16px; border-radius: 22px; background: rgba(12,20,34,.88);
+  flex-direction: column; align-items: center; min-height: 40px; min-width: 150px; padding: 4px 16px; border-radius: 22px; background: rgba(12,20,34,.88);
   color: var(--text, #eaf1fb); border: 1px solid var(--panel-line, rgba(140,180,230,.3)); font: 700 12px/1.25 var(--font, system-ui, sans-serif);
   letter-spacing: .04em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto;
   cursor: pointer; user-select: none; -webkit-user-select: none; }
+.pax-chip.at-foot { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
 .pax-chip small { font-weight: 600; font-size: 10px; letter-spacing: 0; color: var(--text-dim, #9fb2cc); }
 .ps-card.pax-card { width: 214px; }
 .pax-doing { font-size: 11px; color: var(--text-dim, #9fb2cc); margin: -2px 0 6px; }
@@ -219,6 +221,8 @@ export function collapsePass(words, on) {
   U.chip.innerHTML = `${esc(words[0])}<small>${esc(words[1] || '')}</small>`;
   U.chip.setAttribute('aria-label', `${words[0]}: ${words[1] || 'show the pass'}`);
   U.chipOn = on || null;
+  // The touch HUD keeps the top middle free; the keyboard HUD's heading tape is there (see the CSS).
+  U.chip.classList.toggle('at-foot', !document.querySelector('.is-touch'));
   host.appendChild(U.chip);
   return U.chip;
 }

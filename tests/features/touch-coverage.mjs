@@ -164,7 +164,7 @@ ok('touch: the icon-only camera pad has a name (aria-label)', /tap\(icon\('camer
 ok('touch playtest: the rival study\'s screens are in the device list (740x360, 844x390, 1366x768)', /w: 740, h: 360/.test(read('tests/features/touch-coverage.playtest.mjs')) && /w: 844, h: 390/.test(read('tests/features/touch-coverage.playtest.mjs')) && /w: 1366, h: 768/.test(read('tests/features/touch-coverage.playtest.mjs')));
 ok('touch: a passenger has a way off without a keyboard: the passenger card\'s GET OUT button, which takes O\'s own way out (the walker\'s prompt is not offered to a rider)',
   /data-pax-act="out"/.test(read('src/features/passenger/ui.js')) && /act === 'out'\) onFoot\.pressO\(sim\)/.test(read('src/features/passenger/index.js')) && /trip\.end\('got out'\)/.test(read('src/features/onfoot.js')));
-ok('touch: the arrival pass, folded away, is a button to tap (the chip)', /className = 'pax-chip'/.test(read('src/features/passenger/ui.js')) && /min-height: 44px/.test(read('src/features/passenger/ui.js')));
+ok('touch: the arrival pass, folded away, is a button to tap (the chip)', /className = 'pax-chip'/.test(read('src/features/passenger/ui.js')) && Number((/\.pax-chip \{[^}]*min-height: (\d+)px/.exec(read('src/features/passenger/ui.js')) || [])[1]) >= 40);
 
 /* ---------------- report ---------------- */
 

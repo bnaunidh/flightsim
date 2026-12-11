@@ -149,7 +149,7 @@ export function roundedBox(w, h, d, r, k = 2) {
 }
 
 /** Positions, normals and colours gathered from many pieces into one geometry. */
-class Mesher {
+export class Mesher {
   constructor() {
     this.p = [];
     this.n = [];
@@ -230,7 +230,7 @@ class Mesher {
  * so it takes each vertex's (and instance's) colour: warm walls stay warm,
  * every seat and person its own colour.
  */
-function cabinLit(opts = {}) {
+export function cabinLit(opts = {}) {
   const mat = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: !!opts.vertex, emissive: new THREE.Color(1, 0.95, 0.86).multiplyScalar(0.5), side: THREE.DoubleSide, ...(opts.extra || {}) });
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -242,7 +242,7 @@ function cabinLit(opts = {}) {
   return mat;
 }
 
-function canvas(w, h) {
+export function canvas(w, h) {
   if (typeof document === 'undefined' || !document.createElement) return null;
   const c = document.createElement('canvas');
   c.width = w;
@@ -432,9 +432,16 @@ export class PaxCabin {
    * `type` the aeroplane, `doors` its model's doors, `pass` the boarding pass
    * (its row as a fraction of the cabin, its column), `seed` who sits where,
    * `opts.low` Low quality.
+   *
+   * For a deck of a real interior (features/interiors/build.js, which builds
+   * on this class): `opts.cab` the deck's own numbers in place of the type's
+   * tube, `opts.rowOk(r)` which rows are seats at all (the rest of the deck
+   * is furniture), `opts.seatRow(r)` the row a pass's row becomes.
    */
   constructor(type, doors, pass, seed = 1, opts = {}) {
-    const cab = paxCabin(type, doors);
+    const cab = opts.cab || paxCabin(type, doors);
+    this.opts = opts;
+    this.rowOk = typeof opts.rowOk === 'function' ? opts.rowOk : () => true;
     this.cab = cab;
     this.family = cab.family;
     this.low = !!opts.low;
@@ -458,7 +465,8 @@ export class PaxCabin {
     const col = Math.max(0, Math.min(colsN - 1, pass && Number.isFinite(pass.col) ? pass.col : 0));
     const frac = pass && Number.isFinite(pass.rowFrac) ? pass.rowFrac : 0.55;
     // The pass's own row when this cabin has it (the pass is what the passenger holds); else the same place along the cabin.
-    const row = pass && Number.isInteger(pass.row) && pass.row >= 0 && pass.row < this.rows ? pass.row : Math.max(0, Math.min(this.rows - 1, Math.round(frac * (this.rows - 1))));
+    let row = pass && Number.isInteger(pass.row) && pass.row >= 0 && pass.row < this.rows ? pass.row : Math.max(0, Math.min(this.rows - 1, Math.round(frac * (this.rows - 1))));
+    if (typeof opts.seatRow === 'function') row = opts.seatRow(row);
     this.row = row;
     this.col = col;
     this.seatIndex = row * colsN + col;
@@ -664,6 +672,7 @@ export class PaxCabin {
     }
     // The passenger-service strip over each row: the panel, two reading lights and two air vents a seat block.
     for (let r = 0; r < this.rows; r++) {
+      if (!this.rowOk(r)) continue;
       const z = this.zOf(r) - 0.28;
       for (const sd of sides) {
         const yy = (sd.center ? this.centerBin().low : lowY) - 0.006;
@@ -1042,6 +1051,7 @@ export class PaxCabin {
     const sx = cols.seatW / 0.5;
     this.seatData = [];
     for (let r = 0; r < this.rows; r++) {
+      if (!this.rowOk(r)) continue;
       for (const st of cols.seats) {
         const m = new THREE.Matrix4().makeScale(sx, 1, 1).setPosition(st.x, this.y0, this.zOf(r));
         const v = 0.92 + this.rnd() * 0.12;
@@ -1056,7 +1066,7 @@ export class PaxCabin {
     const cols = this.cols;
     const ncol = cols.seats.length;
     const cabLike = { ...this.cab, rows: this.rows, abreast: ncol };
-    this.taken = seatOrder(cabLike, this.booked, Math.floor(this.rnd() * 1e6)).filter((q) => q !== this.seatIndex);
+    this.taken = seatOrder(cabLike, this.booked, Math.floor(this.rnd() * 1e6)).filter((q) => q !== this.seatIndex && this.rowOk(Math.floor(q / ncol)));
     const n = this.taken.length;
     const mat = cabinLit({ vertex: true });
     mat.customProgramCacheKey = () => 'passenger-cabin-people';
