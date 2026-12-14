@@ -147,9 +147,18 @@ export async function check(sim, r, say = () => {}) {
 
     /* ---- 3. a lightning strike ---- */
     say('flicker: a lightning strike');
-    const storm = { map: 'kestrel', altFt: 5000, view: 'chase', look: 'level', time: 'sunset', condition: 'stormy', lightningAt: 99 };
-    const calm = await P.runScenario(sim, storm, { frames: 45, fps: 30, raycast: false });
-    const struck = await P.runScenario(sim, { ...storm, events: [{ at: 0.5, kind: 'lightning' }] }, { frames: 45, fps: 30, raycast: false });
+    // At 5,000 ft the storm's eye is inside the cloud layer, which drifts by the wall clock: pinned (flicker-probe.js
+    // SKY_CLOCK), or at some minutes of the day both skies fly out of a hole into the white-out and read 95-99%.
+    // Three seconds' warm-up, not one: the first run after another place now and then starts 0.004 brighter and
+    // settles during it (calm 1.9-2.8% after one second, 2.0-2.3% after three).
+    const storm = { map: 'kestrel', altFt: 5000, view: 'chase', look: 'level', time: 'sunset', condition: 'stormy', lightningAt: 99, skyClock: P.SKY_CLOCK };
+    const calm = await P.runScenario(sim, storm, { frames: 45, fps: 30, raycast: false, warm: 3 });
+    const struck = await P.runScenario(sim, { ...storm, events: [{ at: 0.5, kind: 'lightning' }] }, { frames: 45, fps: 30, raycast: false, warm: 3 });
+    const imm = (m) => (m.immersion ? `${m.immersion.min}..${m.immersion.max}` : 'no layer');
+    const still = (m) => !m.immersion || m.immersion.max - m.immersion.min <= 0.02;
+    r.ok('flicker: the lightning strike is measured against the same sky — the eye\'s cloud holds still through both runs and is the same in each',
+      still(calm) && still(struck) && Math.abs((calm.immersion ? calm.immersion.max : 0) - (struck.immersion ? struck.immersion.max : 0)) <= 0.02,
+      `the eye's white-out ${imm(calm)} without, ${imm(struck)} with`);
     const extra = struck.swingArea - calm.swingArea;
     r.ok(`flicker: with Reduce flashing a lightning strike swings under ${pct(LIGHTNING_MAX)} of the screen by WCAG's 0.10`, extra <= LIGHTNING_MAX,
       `${pct(extra)} more than the same sky without one (${pct(struck.swingArea)} vs ${pct(calm.swingArea)})`);

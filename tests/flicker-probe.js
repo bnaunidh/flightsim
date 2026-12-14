@@ -261,8 +261,66 @@ function mainCoast(T) {
  *   s = { map, time, condition, view: 'chase'|'cockpit'|'tower', look: 'down'|'level',
  *         altFt (0 = rolling on the runway), aircraft, speed (m/s), dive (deg),
  *         at: {x, z} (default: the main island's coast), heading (deg),
- *         lightning: seconds to the next strike (storm), settings: {k: v} }
+ *         lightning: seconds to the next strike (storm), settings: {k: v},
+ *         skyClock: ms (see SKY_CLOCK) }
  */
+/*
+ * THE SKY'S WALL CLOCK. The cloud layer (world/cloud-deck.js) drifts by the
+ * wall clock — Date.now(), so players who share a sky share its holes — and
+ * its tops are at 10,000 ft. A scenario flown inside the layer (the storm at
+ * 5,000 ft: a base of 560 m) is in a hole or in the cloud depending on WHEN it
+ * runs, and for a few minutes at a time the eye sits on a hole's edge and the
+ * aeroplane flies out of the clear into the white-out (or back) during the
+ * second and a half measured: the whole picture fades between 0.23 and 0.55
+ * of mean luminance, one way, over half a second — no flash (perceptual
+ * flicker 0.00%, WCAG window 0.01-0.05%), but 90-99% of the screen moves by
+ * WCAG's 0.10, so a swing comparison read 95-99% for both skies (2026-12-11,
+ * 00:33-00:47 and 01:07-01:11 PST) and once 41% against 72%.
+ *
+ * `skyClock` pins it: the layer's clock starts at that instant and runs with
+ * the game's (weather.time_s), never the wall's, so a stalled browser is not
+ * a jump either; the sea is put straight into the state the weather asks for
+ * (sea-state.js eases it over tens of seconds, so one run after another saw a
+ * rougher sea); and the water's clock, which the swell runs on, starts at
+ * nought. Every run of a scenario then flies through the same sky and over
+ * the same waves.
+ * SKY_CLOCK is the middle of the widest hole found for the storm (searched
+ * with the layer's own immersionAt, 10 s steps either side of 1.8e12): from
+ * 600 m behind the aeroplane to 2.4 km ahead, 400 m either side and 150 m up
+ * and down, not a wisp of cloud for 455 s of drift either way of it — so the
+ * eye is in clear air for the warm-up and the whole run, with room for a
+ * longer one. `immersion` in the result says if a change to the field ever
+ * moves it (flicker.browser.js checks it held still).
+ */
+export const SKY_CLOCK = 1799980450000;
+
+async function pinSky(sim, clock) {
+  const t0 = sim.weather ? sim.weather.time_s || 0 : 0;
+  const L = sim.clouds && sim.clouds.layer;
+  if (L) {
+    sim._flickerSky = { layer: L, now: L.now };
+    L.now = () => clock + ((sim.weather.time_s || 0) - t0) * 1000;
+    L.snap();
+  }
+  const O = sim.ocean;
+  if (O && O.sea && O.sea.comps) {
+    const S = await import('../src/world/sea-state.js');
+    S.setSeaState(O.sea, S.seaStateFor(sim.weather));
+  }
+  // The water's clock (the swell's runs on it, sea-state.js attach): the same waves under both skies.
+  if (O && Number.isFinite(O.t)) {
+    O.t = 0;
+    if (O.sea) O.sea.t = 0;
+    if (O.boatSeen > 0) O.boatSeen = -1;
+  }
+}
+
+function unpinSky(sim) {
+  const p = sim._flickerSky;
+  if (p && p.layer) p.layer.now = p.now;
+  sim._flickerSky = null;
+}
+
 export async function setupScenario(sim, s) {
   const THREE = await import('../src/vendor/three.module.js');
   const T = await import('../src/world/terrain.js');
@@ -342,6 +400,8 @@ export async function setupScenario(sim, s) {
     };
   }
   if (s.lightning != null && sim.weather) { sim.weather._nextLightning = s.lightning; sim.weather._lightT = s.lightning; sim.weather._cellT = s.lightning; }
+  // The same sky every run (see SKY_CLOCK; restored by runScenario).
+  if (s.skyClock != null) await pinSky(sim, s.skyClock);
   // Diagnosis: try other Reduce-flashing caps (restored by runScenario).
   if (s.caps) {
     const FS = await import('../src/render/flash-safety.js');
@@ -406,6 +466,9 @@ export async function measure(sim, opts = {}) {
   const Ex = events.some((e) => e.kind === 'explosion') ? await import('../src/features/explosions.js') : null;
   let stepMs = 0;
   const flashLog = [];
+  // How deep in the cloud layer the eye is, frame by frame (clouds.js immersion; 0 in clear air).
+  const imm = { min: Infinity, max: -Infinity };
+  const layer = sim.clouds && sim.clouds.layer;
   for (let f = 0; f < frames; f++) {
     for (const e of events) {
       if (e.left > 0 && f >= e.frame) {
@@ -433,6 +496,10 @@ export async function measure(sim, opts = {}) {
     sim.step(1 / fps, 1 / (fps * 2));
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px.subarray(0, 4));
     stepMs += performance.now() - t0;
+    if (layer) {
+      imm.min = Math.min(imm.min, layer.immersion);
+      imm.max = Math.max(imm.max, layer.immersion);
+    }
     gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
     let mean = 0;
     for (let i = 0, j = 0; i < N; i++, j += 4) {
@@ -590,6 +657,7 @@ export async function measure(sim, opts = {}) {
     worst,
     zfight,
     meanLum: { min: Math.min(...flashLog), max: Math.max(...flashLog), swings, log: opts.meanLog ? flashLog : undefined },
+    immersion: layer ? { min: +imm.min.toFixed(3), max: +imm.max.toFixed(3) } : null,
     stepMs: +(stepMs / frames).toFixed(2),
     heatmap,
     frame,
@@ -605,6 +673,7 @@ export async function runScenario(sim, s, opts = {}) {
   } finally {
     sim.override = null;
     if (sim._flickerRestore) sim._flickerRestore();
+    unpinSky(sim);
     if (sim._flickerCaps) {
       const FS = await import('../src/render/flash-safety.js');
       Object.assign(FS.CAPS, sim._flickerCaps);

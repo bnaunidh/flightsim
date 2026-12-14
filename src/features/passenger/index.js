@@ -1544,6 +1544,9 @@ function update(sim, dt) {
   if (S.cabin) {
     S.cabin.poseCrew(dt, S.phase === 'cruise');
     S.cabin.setNight(!!(sim.weather && sim.weather.isNight));
+    // A real interior (the 747's, the A380's) follows the hour itself: the day round its windows, its night lights.
+    const sky = S.cabin.setSky && sim.weather && sim.weather.timeInfo;
+    if (sky) S.cabin.setSky(sky.daylight, sky.sunElev);
     // The rounded seats and the full people follow you up and down the aisle.
     S.cabin.setFocus(S.standing ? S.aisleZ : S.cabin.seatZ);
   }

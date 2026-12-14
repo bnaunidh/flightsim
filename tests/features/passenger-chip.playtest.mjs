@@ -9,6 +9,8 @@
  * tests/features/passenger-chip.browser.js: the chip's rectangle against every other visible HUD or touch
  * control, on foot on the apron and back in the aeroplane, none overlapping, all on the screen.
  *
+ * v83.4.4 adds phones: 844 x 390, 390 x 844 and 667 x 375, and an iPhone's safe area on each side; the chip takes the free right-hand edge there.
+ *
  * Needs Google Chrome (CHROME=/path/to/chrome to point elsewhere) and python3. Shares the Mac's headless-Chrome
  * slots with the other playtests. Never plays a sound: Chrome runs --mute-audio.
  */
@@ -149,7 +151,8 @@ async function openDevice(url, device, timeoutS = 240) {
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: device.w, height: device.h, deviceScaleFactor: 2, mobile: true });
   // A home-screen app on an iPad has a status bar's worth of safe area above the page.
-  if (device.safeTop) await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: device.safeTop, bottom: 0, left: 0, right: 0 } });
+  if (device.safe) await send('Emulation.setSafeAreaInsetsOverride', { insets: device.safe });
+  else if (device.safeTop) await send('Emulation.setSafeAreaInsetsOverride', { insets: { top: device.safeTop, bottom: 0, left: 0, right: 0 } });
   await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
   // ?dev=1: no service worker, so the page does not reload itself under the test.
   await send('Page.navigate', { url: `${url.replace(/\/?$/, '/')}index.html?dev=1` });
@@ -210,6 +213,12 @@ const DEVICES = [
   { name: 'a bigger iPad on its side', w: 1180, h: 820 },
   { name: 'an iPad upright', w: 768, h: 1024 },
   { name: 'an iPad on its side as a home-screen app (24 px safe area)', w: 1024, h: 768, safeTop: 24 },
+  // Phones (v83.4.4): the top of the screen is full there, so the chip has its own place.
+  { name: 'a phone on its side', w: 844, h: 390 },
+  { name: 'a phone upright', w: 390, h: 844 },
+  { name: 'a small phone on its side', w: 667, h: 375 },
+  { name: 'an iPhone on its side with its safe area (47 px each side, 34 px home bar)', w: 844, h: 390, safe: { top: 0, bottom: 21, left: 47, right: 47 } },
+  { name: 'an iPhone upright with its safe area (47 px notch, 34 px home bar)', w: 390, h: 844, safe: { top: 47, bottom: 34, left: 0, right: 0 } },
 ];
 const shots = arg('shots');
 if (shots) mkdirSync(shots, { recursive: true });

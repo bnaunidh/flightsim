@@ -323,7 +323,9 @@ function planA380(doors) {
   // Door 1's lobby: a lavatory and a galley ahead of the doors, the front stair in the middle.
   P.piece('lav', 'main', -sx[1], -sx[0], -26.95, -25.6, { door: 'z+' });
   P.piece('galley', 'main', sx[0], sx[1], -26.95, -25.6, { face: 'z+' });
-  P.stair('front', 'main', 'upper', -25.6, -21.2, E);
+  // (Its foot sweeps: the lowest three treads widen between two curving wing walls. How it looks only — furniture.js
+  // stair(): the ramp and the walls' solids below are the straight stair's.)
+  P.stair('front', 'main', 'upper', -25.6, -21.2, E).sweep = { n: 3, out: 0.12 };
   // First: three suites down each wall, the bar on the stair's back, a pair of suites in the middle.
   P.zone('main', 'first', -24.3, -17.6);
   for (const z of [-23.2, -21.0, -18.8]) P.both('suite', 'main', sx[0], sx[1], z - 1.0, z + 1.0, { open: -1 });

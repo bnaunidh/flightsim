@@ -64,6 +64,10 @@ const CSS = `
   letter-spacing: .04em; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); box-shadow: 0 8px 24px rgba(0,0,0,.35); pointer-events: auto;
   cursor: pointer; user-select: none; -webkit-user-select: none; }
 .pax-chip.at-foot { top: auto; bottom: calc(env(safe-area-inset-bottom, 0px) + 16px); }
+/* Touch PHONES (v83.4.4): the top is full there (minimap, the HUD strip, the buttons, the subtitles and the autopilot prompt), so the chip takes the free column down the right-hand edge, clear of the pads, the throttle and the sticks. On its side (a phone is at most 430 px tall: iPads are 768 and up) it sits under the subtitles and the autopilot prompt, to the right of the objective card, where nothing else is drawn on foot or in the aeroplane; upright it sits in the band below the objective card, above the coach and the subtitles. */
+@media (max-height: 430px) and (orientation: landscape) { .is-touch-device .pax-chip { left: auto; right: max(8px, env(safe-area-inset-right, 0px)); top: 120px; transform: none; text-align: center; } }
+@media (max-height: 430px) and (max-width: 720px) and (orientation: landscape) { .is-touch-device .pax-chip { min-width: 0; max-width: 72px; padding: 4px 6px; border-radius: 14px; } }
+@media (max-width: 480px) and (orientation: portrait) { .is-touch-device .pax-chip { left: auto; right: max(8px, env(safe-area-inset-right, 0px)); top: 330px; transform: none; text-align: center; } }
 .pax-chip small { font-weight: 600; font-size: 10px; letter-spacing: 0; color: var(--text-dim, #9fb2cc); }
 .ps-card.pax-card { width: 214px; }
 .pax-doing { font-size: 11px; color: var(--text-dim, #9fb2cc); margin: -2px 0 6px; }

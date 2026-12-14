@@ -23,6 +23,13 @@
  *              generic cabin's walls, bins and ceiling: a wash of light down
  *              the wall from under the bins, the coves' glow on the ceiling,
  *              daylight round each window whose shade is up).
+ *   THE SKY    that daylight is not in the colours themselves: the shell's
+ *              colours are the cabin at NIGHT (the wall by a window no
+ *              brighter than the wall beside it, the window's reveal a dark
+ *              recess) and the day's part is a second colour set (dayGlow)
+ *              the shell's material adds, times one uniform: the sim's
+ *              daylight level, tinted warm when the sun is low
+ *              (Materials.setSky). Nothing is rebuilt as the day goes.
  *   MERGED     one Chan (a Mesher with texture coordinates) per material, one
  *              mesh each: build.js adds a mesh per channel, not per piece.
  *
@@ -78,7 +85,55 @@ export class Materials {
     this.failed = 0;
     this.disposed = false;
     this.waiters = [];
+    this.followers = {};
+    /** The day outside, as the shell's material has it: the daylight level (0 night .. 1 day) times its tint. */
+    this.sky = { value: new THREE.Color(1, 1, 1) };
     this.loader = !this.low && canLoad() ? new THREE.TextureLoader() : null;
+  }
+
+  /**
+   * The day outside: `daylight` 0 (night) .. 1 (the sun up), `sunElev` the
+   * sun's height in degrees (low: the light round the windows is warm, not
+   * the blue-white of midday). One uniform; no geometry is touched.
+   */
+  setSky(daylight = 1, sunElev = 60) {
+    const d = Math.max(0, Math.min(1, Number.isFinite(daylight) ? daylight : 1));
+    const low = 1 - smooth(((Number.isFinite(sunElev) ? sunElev : 60) - 2) / 14);
+    this.sky.value.setRGB(d * (1 + 0.1 * low), d * (1 - 0.14 * low), d * (1 - 0.42 * low));
+    return d;
+  }
+
+  /**
+   * The material of both decks' shells: the lit material, plus the day
+   * (the geometry's dayGlow times the sky). It wears the wall fabric's grain
+   * as the furniture's panels do (the same texture, fetched once); on Low it
+   * is its vertex colours.
+   */
+  shell() {
+    if (this.mats.shell) return this.mats.shell;
+    const mat = cabinLit({ vertex: true });
+    const lit = mat.onBeforeCompile;
+    mat.onBeforeCompile = (shader, renderer) => {
+      lit.call(mat, shader, renderer);
+      shader.uniforms.uSky = this.sky;
+      shader.vertexShader = `attribute vec3 dayGlow;\nuniform vec3 uSky;\n${shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n\tvColor.rgb += dayGlow * uSky;')}`;
+    };
+    mat.customProgramCacheKey = () => 'interior-shell';
+    mat.name = 'interior: shell';
+    this.mats.shell = mat;
+    if (this.loader) {
+      (this.followers.panel || (this.followers.panel = [])).push(mat);
+      this.get('panel');
+      if (this.tex.panel) this.wear(mat, this.tex.panel, TEXTURES.panel);
+    }
+    return mat;
+  }
+
+  wear(mat, tex, T) {
+    mat.map = tex;
+    // A detail map is the grain round one half: doubled, it leaves the vertex colour as it was. A floor is its own colours.
+    mat.color.setScalar(T.detail ? 2 : 1);
+    mat.needsUpdate = true;
   }
 
   /** The lit material of a channel or a floor (made once). */
@@ -108,10 +163,8 @@ export class Materials {
         tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
         tex.anisotropy = 4;
         this.tex[name] = tex;
-        mat.map = tex;
-        // A detail map is the grain round one half: doubled, it leaves the vertex colour as it was. A floor is its own colours.
-        mat.color.setScalar(T.detail ? 2 : 1);
-        mat.needsUpdate = true;
+        this.wear(mat, tex, T);
+        for (const f of this.followers[name] || []) this.wear(f, tex, T);
         this.loaded++;
         this.settle();
       },
@@ -341,17 +394,22 @@ export class Chan extends Mesher {
   }
 }
 
-/** The furniture's channels: { plain, panel, wood, leather, metal, stone }, each a Chan; `glow` the lights. */
+/**
+ * The furniture's channels: { plain, panel, wood, leather, metal, stone }, each a Chan; `glow` the lights; `panels`
+ * the ceiling's long light panels (lit by day, out at night: build.js fitHourLights).
+ */
 export class Parts {
   constructor() {
     for (const k of CHANNELS) this[k] = new Chan();
     this.glow = new Chan();
+    this.panels = new Chan();
   }
 
   /** Everything in `other` moved by `m` into this. */
   merge(other, m) {
     for (const k of CHANNELS) this[k].merge(other[k], m);
     this.glow.merge(other.glow, m);
+    this.panels.merge(other.panels, m);
   }
 
   get count() {
@@ -380,7 +438,10 @@ export function arc(cx, cz, r, a0, a1, seg = 4) {
  *   the ceiling    brightest (and warmest) beside each cove, falling away to
  *                  the crown;
  *   the windows    daylight on the wall round every window whose shade is up
- *                  (none round one whose shade is down);
+ *                  (none round one whose shade is down) — in the `dayGlow`
+ *                  attribute, not the colour: the colour is the cabin at
+ *                  night, when an open window is a dark recess, and the
+ *                  material adds dayGlow times the daylight (Materials.shell);
  *   the end walls  darker towards the floor.
  *
  * `lean` (metres): the wall above the windows leans in that much more by the
@@ -409,6 +470,7 @@ export function bakeShell(cabin, opts = {}) {
   const centre = cabin.cab.wide && cabin.cols.aisles.length === 2 ? cabin.centerBin() : null;
   const pitch = cabin.cab.windowPitch;
   const first = wins.length ? wins[0] : 0;
+  const day = new Float32Array(P.count * 3);
   /** How open the shade of the window nearest z on side s is (1 up, 0 down); 0 where there is no window. */
   const open = (s, z) => {
     if (!wins.length) return 0;
@@ -427,6 +489,8 @@ export function bakeShell(cabin, opts = {}) {
     const h = y - y0;
     let f = 1;
     let warm = 0;
+    // The day's part (the colour itself is the night's): its factor, and how blue-white it is.
+    let fDay = -1;
     let cool = 0;
     if (nz > 0.9 && ax < W + 0.02 && !(ax > W - 0.01 && Math.abs(y - wy) < 0.3)) {
       // An end wall, or a thing on it: darker towards the floor.
@@ -455,14 +519,15 @@ export function bakeShell(cabin, opts = {}) {
         // The window band: daylight round an open shade.
         const o = open(Math.sign(x), z);
         if (o > 0 && Math.abs(y - wy) < 0.25) {
-          f = 1.0 + 0.1 * o;
+          fDay = 1.0 + 0.1 * o;
           cool = 0.05 * o;
         }
       }
       if (ax > W + 0.02) {
-        // Inside a window's reveal: lit by the day outside.
+        // Inside a window's reveal: lit by the day outside; at night a recess darker than the wall it is in.
         const o = open(Math.sign(x), z);
-        f = 0.92 + 0.3 * o;
+        f = 0.92 - 0.24 * o;
+        fDay = 0.92 + 0.3 * o;
         cool = 0.06 * o;
       }
     } else if (y >= binLow - 0.005 && y <= edgeY + 0.01) {
@@ -470,10 +535,19 @@ export function bakeShell(cabin, opts = {}) {
       const t = Math.max(0, Math.min(1, (y - binLow) / Math.max(0.05, binTop - binLow)));
       f = 0.9 + 0.14 * t;
     }
-    C.setXYZ(i, C.getX(i) * f * (1 + warm - cool), C.getY(i) * f, C.getZ(i) * f * (1 - warm + cool));
+    const r = C.getX(i);
+    const g = C.getY(i);
+    const b = C.getZ(i);
+    C.setXYZ(i, r * f * (1 + warm), g * f, b * f * (1 - warm));
+    if (fDay >= 0) {
+      day[i * 3] = r * (fDay * (1 + warm - cool) - f * (1 + warm));
+      day[i * 3 + 1] = g * (fDay - f);
+      day[i * 3 + 2] = b * (fDay * (1 - warm + cool) - f * (1 - warm));
+    }
     if (lean || drop) P.setXYZ(i, x, y, z);
   }
   C.needsUpdate = true;
+  geo.setAttribute('dayGlow', new THREE.BufferAttribute(day, 3));
   if (lean || drop) {
     P.needsUpdate = true;
     geo.computeBoundingSphere();

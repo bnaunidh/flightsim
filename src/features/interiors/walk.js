@@ -348,6 +348,8 @@ function update(sim, dt) {
   step(sim, dt);
   c.poseCrew(dt, false);
   c.setNight(!!(sim.weather && sim.weather.isNight));
+  const sky = sim.weather && sim.weather.timeInfo;
+  if (sky) c.setSky(sky.daylight, sky.sunElev);
   c.setFocus(c.walker.z);
   chip(words(sim));
   if (isTouch(sim)) FUI.setTouch(true, BUTTONS, onButton);

@@ -269,14 +269,14 @@ export function drawGreeting(g, x, y, w, h) {
   g.fillStyle = '#8c1420';
   g.fillRect(x, y, w, 14);
   g.fillRect(x, y + h - 14, w, 14);
-  g.fillStyle = '#d9a93a';
-  g.fillRect(x, y + 14, w, 3);
-  g.fillRect(x, y + h - 17, w, 3);
-  // A fine gold frame inside the bands.
-  g.fillRect(x + 10, y + 26, w - 20, 1);
-  g.fillRect(x + 10, y + h - 27, w - 20, 1);
-  g.fillRect(x + 10, y + 26, 1, h - 52);
-  g.fillRect(x + w - 11, y + 26, 1, h - 52);
+  // The rule under each band: an old gold, four pixels. (It was a bright gold line three pixels thin, and there was a
+  // fine frame inside the bands and eight small bright baubles: this card is on forty screens you walk towards, and by
+  // the flash gate's probe those hairlines and dots were a quarter of what the business cabins measured walking
+  // forward. So: no frame, a duller and thicker rule, fewer and larger baubles, most of them red — red on this green
+  // is a change of colour, hardly one of brightness.)
+  g.fillStyle = '#8f6f2c';
+  g.fillRect(x, y + 14, w, 4);
+  g.fillRect(x, y + h - 18, w, 4);
   // The tree, left: four tiers, baubles, a trunk, a star.
   const tx = x + w * 0.16;
   const ty = y + h * 0.5;
@@ -294,11 +294,11 @@ export function drawGreeting(g, x, y, w, h) {
       g.fill();
     }
     if (typeof g.arc === 'function') {
-      const B = [[-12, -30, '#d9a93a'], [10, -8, '#c8202c'], [-22, 12, '#c8202c'], [20, 26, '#d9a93a'], [-4, 30, '#f1ece0'], [-36, 44, '#d9a93a'], [34, 48, '#c8202c'], [4, 52, '#d9a93a']];
+      const B = [[-10, -28, '#c8202c'], [12, -4, '#c8202c'], [-22, 16, '#c8202c'], [20, 30, '#d9a93a'], [-34, 46, '#c8202c'], [32, 50, '#c8202c'], [0, 50, '#d9a93a']];
       for (const [bx, by, col] of B) {
         g.fillStyle = col;
         g.beginPath();
-        g.arc(tx + bx, ty + by, 4.5, 0, Math.PI * 2);
+        g.arc(tx + bx, ty + by, 6, 0, Math.PI * 2);
         g.fill();
       }
       // Holly in the far corner: two leaves and three berries.

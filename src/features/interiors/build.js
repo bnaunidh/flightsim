@@ -39,9 +39,25 @@
  * wood, leather, metal, stone), its lights one more on the glow's material,
  * the screens and signs one textured mesh (one canvas), the premium carpets
  * and the galleys' vinyl three. The decorations (./decor.js) are two more,
- * and only while they are up. 58 draws for the whole interior. Low quality:
+ * and only while they are up; one more mesh is the lights that go with the
+ * hour (below). 59 draws for the whole interior. Low quality:
  * plain boxes, no people in the pods, no trim, no texture (the same meshes
  * in their vertex colours) — the same layout, never broken.
+ *
+ * THE HOUR (2026-12-11). setSky(daylight, sunElev) is asked every frame by
+ * whoever is in the cabin, with the sim's own daylight level. It moves three
+ * things, and rebuilds nothing:
+ *   the windows   the shells' material adds the day round each open window
+ *                 (materials.js: one uniform); at night the windows are dark
+ *                 recesses and the cabin's own light is all there is;
+ *   the mood      at night the cabin's light comes down and warmer, the coves,
+ *                 wash lights and reading lights glow amber, and the long
+ *                 light panels down the ceiling go out;
+ *   the floor     a line of light along each edge of every aisle, on both
+ *                 decks, lit only at night (the floor-path lights).
+ * All of it STEADY: each is a level that follows the daylight (dusk is
+ * part-way), set when the daylight changes and not otherwise — no clock, no
+ * blink, no pulse (Reduce flashing, WCAG 2.3.1).
  *
  * WALKING is the plan's (stepWalk): this.walker is the feet, walk(dx, dz)
  * moves them, walkEye() is where the camera goes. Nothing here reads a key.
@@ -61,6 +77,28 @@ import { Fitter, ATLAS, COL } from './furniture.js';
  * deck is high in the fuselage's curve, so its walls lean in over the windows
  * and its ceiling is lower.
  */
+const _mix = (a, b, t) => a + (b - a) * t;
+const _smooth = (t) => {
+  const u = Math.max(0, Math.min(1, t));
+  return u * u * (3 - 2 * u);
+};
+
+/**
+ * The cabin by day and at night (setSky blends them by how dark it is):
+ *   lit    the cabin's own light on every surface (the lit materials' emissive);
+ *   glow   the coves, wash lights, lamps and reading lights (the glow material);
+ *   screen the seat-back screens and the signs.
+ */
+export const MOOD = Object.freeze({
+  day: Object.freeze({ lit: [0.52, 0.4836, 0.4264], glow: [1, 1, 1], screen: 1 }),
+  night: Object.freeze({ lit: [0.17, 0.138, 0.098], glow: [0.86, 0.6, 0.36], screen: 0.8 }),
+  /** The ceiling's light panels at night: out (a dull panel, not a hole). */
+  panelsOff: 0.13,
+});
+
+/** The floor-path lights: a line this wide, this far either side of an aisle's middle, this high off the floor. */
+export const PATH_LIGHT = Object.freeze({ w: 0.026, off: 0.222, lift: 0.016, color: 0xe6c79a });
+
 const SHAPE = { a380: { upper: { lean: 0.14, crownDrop: 0.08 } } };
 const shapeOf = (typeId, deck) => (SHAPE[typeId] && SHAPE[typeId][deck]) || {};
 
@@ -296,6 +334,7 @@ export class Interior extends DeckCabin {
     this.lightShells();
     this.fit(seed);
     this.fitFloors();
+    this.fitHourLights();
     this.walker = { x: this.aisleX, y: this.y0, z: this.seatZ };
     this.walking = false;
     this.decor = null;
@@ -303,6 +342,7 @@ export class Interior extends DeckCabin {
     this.decorT = 1;
     this.night = null;
     this.setNight(false);
+    this.setSky(1, 60);
     this.setFocus(this.seatZ, true);
     this.setDecor(festiveOn());
   }
@@ -323,9 +363,11 @@ export class Interior extends DeckCabin {
   lightShells() {
     for (const [id, cabin] of [['main', this], ['upper', this.upper]]) {
       bakeShell(cabin, shapeOf(this.typeId, id));
-      if (this.low) continue;
-      boxUV(cabin.shell.geometry, TEXTURES.panel.tile);
-      cabin.shell.material = this.matOf('panel');
+      // One material for both shells: the lit one, plus the day round the windows (it follows the sky: setSky).
+      const shell = this.mats.shell();
+      if (!this.disposables.includes(shell)) this.disposables.push(shell);
+      cabin.shell.material = shell;
+      if (!this.low) boxUV(cabin.shell.geometry, TEXTURES.panel.tile);
     }
   }
 
@@ -351,7 +393,7 @@ export class Interior extends DeckCabin {
     }
     // What the generic shell has not: the wash lights, the panels' seams, the ceiling's light panels (less the stairwells).
     for (const [id, cabin] of [['main', this], ['upper', this.upper]]) {
-      F.shellTrim(cabin, cutter(P.plain, cabin.opts.cuts), cutter(P.glow, cabin.opts.cuts), shapeOf(this.typeId, id));
+      F.shellTrim(cabin, cutter(P.plain, cabin.opts.cuts), cutter(P.glow, cabin.opts.cuts), shapeOf(this.typeId, id), cutter(P.panels, cabin.opts.cuts));
     }
     // Over a door through a front wall: what is behind it.
     for (const p of plan.pieces) {
@@ -371,6 +413,7 @@ export class Interior extends DeckCabin {
     }
     this.furniture = this.channels.plain;
     this.fittings = this.addMesh(P.glow.geometry(), this.glowMat, 'interior: lights');
+    this.ceilingPanels = P.panels;
     this.podPeople = F.people;
     this.made = { ...F.made };
     this.labels = L.length;
@@ -426,6 +469,94 @@ export class Interior extends DeckCabin {
       const k = 1 / TEXTURES[name].tile;
       this.floors[name] = this.addMesh(rectsGeometry(list, 0, (x, z) => [x * k, z * k]), this.matOf(name), `interior: floor (${name})`);
     }
+  }
+
+  /**
+   * The lights that go with the hour, one mesh: the long light panels down
+   * the ceiling over each aisle (lit by day, out at night) and the
+   * floor-path lights (a line along each edge of every aisle on both decks,
+   * lit only at night). Which a vertex is, is its `nightOnly`; how lit each
+   * is, is the material's one uniform (setSky). Unbroken lines the cabin's
+   * length, so nothing of them goes by as you walk.
+   */
+  fitHourLights() {
+    const p = [];
+    const c = [];
+    const k = [];
+    const day = this.ceilingPanels;
+    this.ceilingPanels = null;
+    if (day && day.count) {
+      for (let i = 0; i < day.p.length; i++) {
+        p.push(day.p[i]);
+        c.push(day.c[i]);
+      }
+      for (let i = 0; i < day.p.length / 3; i++) k.push(0);
+    }
+    const col = new THREE.Color(PATH_LIGHT.color);
+    let lines = 0;
+    for (const [id, cabin] of [['main', this], ['upper', this.upper]]) {
+      const d = this.plan.decks[id];
+      const y = d.y + PATH_LIGHT.lift;
+      for (const ax of d.aisles) {
+        for (const s of [-1, 1]) {
+          const xm = ax + s * PATH_LIGHT.off;
+          for (const r of lessHoles(xm - PATH_LIGHT.w / 2, xm + PATH_LIGHT.w / 2, cabin.zf + 0.3, cabin.zr - 0.3, d.holes)) {
+            if (r.x1 - r.x0 < PATH_LIGHT.w - 1e-6) continue;
+            for (const [x, z] of [[r.x0, r.z1], [r.x1, r.z1], [r.x1, r.z0], [r.x0, r.z1], [r.x1, r.z0], [r.x0, r.z0]]) {
+              p.push(x, y, z);
+              c.push(col.r, col.g, col.b);
+              k.push(1);
+            }
+          }
+          lines++;
+        }
+      }
+    }
+    this.pathLights = lines;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    g.setAttribute('nightOnly', new THREE.Float32BufferAttribute(k, 1));
+    g.computeBoundingSphere();
+    /** How dark it is: 0 by day, 1 at night (setSky). */
+    this.hour = { value: 0 };
+    const mat = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    mat.onBeforeCompile = (shader) => {
+      shader.uniforms.uNight = this.hour;
+      shader.vertexShader = `attribute float nightOnly;\nuniform float uNight;\n${shader.vertexShader
+        .replace('#include <color_vertex>', `#include <color_vertex>\n\tvColor.rgb *= mix(1.0 - ${(1 - MOOD.panelsOff).toFixed(3)} * uNight, uNight, nightOnly);`)
+        // A floor-path light by day is not there at all (not a black line on the carpet).
+        .replace('#include <project_vertex>', '#include <project_vertex>\n\tif (nightOnly > 0.5 && uNight < 0.02) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);')}`;
+    };
+    mat.customProgramCacheKey = () => 'interior-hour-lights';
+    this.disposables.push(mat);
+    this.hourLights = this.addMesh(g, mat, 'interior: lights of the hour');
+  }
+
+  /**
+   * The sky outside, asked every frame by whoever is in the cabin:
+   * `daylight` 0 (night) .. 1 (the sun up) and the sun's height in degrees
+   * (world/weather.js timeInfo). The day round the windows follows it, and so
+   * does the cabin's mood: at night its own light is down and warm, the coves
+   * amber, the ceiling's light panels out, the floor-path lights on. Dusk is
+   * part-way. Steady: nothing is set unless the daylight has changed.
+   */
+  setSky(daylight = 1, sunElev = 60) {
+    const d = this.mats.setSky(daylight, sunElev);
+    const n = 1 - _smooth(d);
+    if (this.dark != null && Math.abs(n - this.dark) < 0.004 && (n === this.dark || (n > 0 && n < 1))) return false;
+    this.dark = n;
+    this.hour.value = n;
+    const A = MOOD.day;
+    const B = MOOD.night;
+    const lit = [_mix(A.lit[0], B.lit[0], n), _mix(A.lit[1], B.lit[1], n), _mix(A.lit[2], B.lit[2], n)];
+    const glow = [_mix(A.glow[0], B.glow[0], n), _mix(A.glow[1], B.glow[1], n), _mix(A.glow[2], B.glow[2], n)];
+    for (const cabin of [this, this.upper]) {
+      for (const m of cabin.disposables) if (m && m.isMeshLambertMaterial) m.emissive.setRGB(lit[0], lit[1], lit[2]);
+      if (cabin.glowMat) cabin.glowMat.color.setRGB(glow[0], glow[1], glow[2]);
+    }
+    if (this.labelMesh) this.labelMesh.material.color.setScalar(_mix(A.screen, B.screen, n));
+    return true;
   }
 
   /** The screens (first and business) and the signs (lavatory, crew rest, flight deck, EXIT): quads on one canvas. */
@@ -496,8 +627,9 @@ export class Interior extends DeckCabin {
       g.fillRect(cx, cy, cw, ch);
       g.fillStyle = '#123a5e';
       g.fillRect(cx, cy + ch * 0.62, cw, ch * 0.38);
-      g.fillStyle = '#8fdcff';
-      g.fillRect(cx + 40, cy + ch * 0.6, cw - 80, 3);
+      // (A rule of a middling blue, six pixels: a pale hairline on forty screens is a shimmer as you walk towards them.)
+      g.fillStyle = '#4f93bd';
+      g.fillRect(cx + 40, cy + ch * 0.6 - 1, cw - 80, 6);
       if (text) {
         g.textAlign = 'center';
         g.textBaseline = 'middle';
@@ -603,9 +735,11 @@ export class Interior extends DeckCabin {
     }
   }
 
+  /** Night or not, as the generic cabin has it; the interior's own light is setSky's (it is asked again after this). */
   setNight(on) {
     const did = super.setNight(on);
-    if (this.upper) this.upper.setNight(on);
+    const up = this.upper ? this.upper.setNight(on) : false;
+    if (did || up) this.dark = null;
     return did;
   }
 
@@ -700,6 +834,8 @@ export class Interior extends DeckCabin {
         floors: Object.keys(this.floors),
         decor: this.decorOn && !!this.decor && this.decor.root.visible,
         decorStats: this.decor ? { ...this.decor.stats } : null,
+        dark: this.dark,
+        pathLights: this.pathLights,
         walking: this.walking,
         walker: { ...this.walker },
         place: this.place(),

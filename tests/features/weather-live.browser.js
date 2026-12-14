@@ -366,18 +366,19 @@ export async function check(sim, r, say0 = () => {}) {
     say('weather-live: flash safety');
     const P = await import('../flicker-probe.js');
     sim.autoPauseOnHide = false;
-    const storm = { map: 'kestrel', altFt: 5000, view: 'chase', look: 'level', time: 'sunset', condition: 'stormy', lightningAt: 99 };
-    const calm = await P.runScenario(sim, storm, { frames: 45, fps: 30, raycast: false });
-    const struck = await P.runScenario(sim, { ...storm, events: [{ at: 0.4, kind: 'call', fn: (s) => { s.weather._lastFlashAt = -1e9; EM.force(s, 'lightning'); } }] }, { frames: 45, fps: 30, raycast: false });
+    // The cloud layer's wall clock pinned and a settled start, as tests/features/flicker.browser.js's strike (flicker-probe.js SKY_CLOCK).
+    const storm = { map: 'kestrel', altFt: 5000, view: 'chase', look: 'level', time: 'sunset', condition: 'stormy', lightningAt: 99, skyClock: P.SKY_CLOCK };
+    const calm = await P.runScenario(sim, storm, { frames: 45, fps: 30, raycast: false, warm: 3 });
+    const struck = await P.runScenario(sim, { ...storm, events: [{ at: 0.4, kind: 'call', fn: (s) => { s.weather._lastFlashAt = -1e9; EM.force(s, 'lightning'); } }] }, { frames: 45, fps: 30, raycast: false, warm: 3 });
     EM.end(sim, 'stop');
     const extra = struck.swingArea - calm.swingArea;
     r.ok('weather-live: flash-safe — a forced lightning strike (Reduce flashing on) swings under 10% of the screen by WCAG\'s 0.10 beyond the storm alone',
       extra <= 0.1 && struck.wcagWindow <= 0.02, `+${pct(extra)} (${pct(struck.swingArea)} vs ${pct(calm.swingArea)}), WCAG window ${pct(struck.wcagWindow)}`);
-    const hailed = await P.runScenario(sim, { ...storm, events: [{ at: 0.1, kind: 'call', fn: (s) => EM.force(s, 'hail', { dur: 10 }) }] }, { frames: 45, fps: 30, raycast: false });
+    const hailed = await P.runScenario(sim, { ...storm, events: [{ at: 0.1, kind: 'call', fn: (s) => EM.force(s, 'hail', { dur: 10 }) }] }, { frames: 45, fps: 30, raycast: false, warm: 3 });
     EM.end(sim, 'stop');
     r.ok('weather-live: flash-safe — hail forced: no flashing (WCAG window and the swing as the storm alone)', hailed.wcagWindow <= 0.02 && hailed.swingArea - calm.swingArea <= 0.05,
       `WCAG window ${pct(hailed.wcagWindow)}, swing ${pct(hailed.swingArea)} vs ${pct(calm.swingArea)}`);
-    const jolted = await P.runScenario(sim, { ...storm, events: [{ at: 0.1, kind: 'call', fn: (s) => EM.force(s, 'turbulence', { dur: 10 }) }] }, { frames: 45, fps: 30, raycast: false });
+    const jolted = await P.runScenario(sim, { ...storm, events: [{ at: 0.1, kind: 'call', fn: (s) => EM.force(s, 'turbulence', { dur: 10 }) }] }, { frames: 45, fps: 30, raycast: false, warm: 3 });
     EM.end(sim, 'stop');
     r.ok('weather-live: flash-safe — severe turbulence forced: the jolts do not strobe the picture (WCAG window under 2%)', jolted.wcagWindow <= 0.02, `WCAG window ${pct(jolted.wcagWindow)}, flicker area ${pct(jolted.percArea)}`);
 

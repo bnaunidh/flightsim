@@ -42,6 +42,20 @@
  *      carts, ovens, VACANT plates, handrails, tread lights, a balustrade,
  *      wash lights, ceiling panels), and the eye is clear of every one of
  *      them: rays from where you can stand beside each piece.
+ *   9. THE HOUR (2026-12-11), inside 2: by day there is daylight round every
+ *      open window (the shell's second colour set, times the sky's uniform);
+ *      at NIGHT the window band is no brighter than the wall beside it and
+ *      a window's reveal is a dark recess, the cabin's own light is down and
+ *      warm, the coves glow amber, the ceiling's light panels are out and
+ *      the floor-path lights are on, along both edges of every aisle on both
+ *      decks. DUSK is part-way. Nothing is rebuilt (no geometry attribute is
+ *      touched) and every one of them is STEADY: over two seconds at night
+ *      and at dusk nothing changes. Back to day: exactly as it was.
+ *      And THE STAIR WALK: up and down every stair between the decks, on
+ *      the centreline and hard against each side, rays from the eye all the
+ *      way — the A380's front stair has its sweeping foot (wing walls, a
+ *      newel each side, the lowest treads wider) and the walker's way up it
+ *      is the straight stair's.
  *   7. FRAME TIME (only when asked: window.__xmasCfg = { only: 'frame' }):
  *      flying, the generic cabin, the interior from a seat and on the upper
  *      deck. And the draw calls.
@@ -230,6 +244,98 @@ export async function check(sim, r, say) {
       const sigB = interiorSig();
       ok(`${n}: steady lights: nothing of the interior is animated — no material, emissive, colour or texture changes over two seconds`, sigA === sigB && sigA.split(',').length >= 12, `${sigA.split(',').length} meshes`);
 
+      /* ---- the hour: the day round the windows, the night cabin ---- */
+      log(`${n}: day, dusk and night`);
+      {
+        const WX = sim.weather;
+        const hex3 = (col) => `${col.r.toFixed(3)}/${col.g.toFixed(3)}/${col.b.toFixed(3)}`;
+        const lum = (col) => 0.2126 * col.r + 0.7152 * col.g + 0.0722 * col.b;
+        const g = c.shell.geometry;
+        const C = g.attributes.color;
+        const D = g.attributes.dayGlow;
+        const P3 = g.attributes.position;
+        const sky = c.mats.sky.value;
+        // What the shell's material draws at a vertex: its colour, plus its day's part times the sky (materials.js shell()).
+        const shown = (i) => 0.2126 * (C.getX(i) + D.getX(i) * sky.r) + 0.7152 * (C.getY(i) + D.getY(i) * sky.g) + 0.0722 * (C.getZ(i) + D.getZ(i) * sky.b);
+        // The window band's lit vertices (on the wall, round an open window), the reveals', and the plain wall just over and under the band.
+        const band = [];
+        const reveal = [];
+        const plain = [];
+        const wyC = c.cab.windowY;
+        for (let i = 0; i < P3.count; i++) {
+          const ax = Math.abs(P3.getX(i));
+          const y = P3.getY(i);
+          const lit = D.getX(i) + D.getY(i) + D.getZ(i) > 1e-4;
+          if (lit && ax > c.W + 0.02) reveal.push(i);
+          else if (lit && ax > c.W - 0.05 && ax < c.W + 0.004 && Math.abs(y - wyC) < 0.25) band.push(i);
+          else if (!lit && ax > c.W - 0.08 && ax < c.W + 0.004 && Math.abs(y - wyC) >= 0.25 && Math.abs(y - wyC) < 0.31) plain.push(i);
+        }
+        const mean = (list) => list.reduce((a, i) => a + shown(i), 0) / Math.max(1, list.length);
+        // The same places with the day's part left out: the colours themselves (the cabin at night).
+        const unlit = (list) => list.reduce((a, i) => a + 0.2126 * C.getX(i) + 0.7152 * C.getY(i) + 0.0722 * C.getZ(i), 0) / Math.max(1, list.length);
+        const versions = () => [g.attributes.position.version, C.version, D.version, c.upper.shell.geometry.attributes.color.version, c.hourLights.geometry.attributes.position.version, c.hourLights.geometry.attributes.color.version, c.fittings.geometry.attributes.color.version, c.glow.geometry.attributes.color.version].join('/');
+        const moodSig = () => `${interiorSig()}|${c.hour.value}|${hex3(sky)}|${hex3(c.mat.emissive)}|${hex3(c.glowMat.color)}|${hex3(c.upper.glowMat.color)}`;
+        const litMats = [];
+        for (const cab of [c, c.upper]) for (const m of cab.disposables) if (m && m.isMeshLambertMaterial) litMats.push(m);
+        const v0 = versions();
+        const day = { band: mean(band), plain: mean(plain), reveal: mean(reveal), em: c.mat.emissive.clone(), glow: c.glowMat.color.clone(), sig: moodSig(), dark: c.dark, hour: c.hour.value };
+        ok(`${n}: by day there is daylight round every open window: the panel round it is lit by it (its colour and the day's part), the reveal half as bright again as without`, D && D.count === P3.count && band.length > 200 && reveal.length > 200 && plain.length >= 4 && Math.abs(sky.r - 1) < 1e-6 && Math.abs(sky.b - 1) < 1e-6 && day.band > unlit(band) * 1.05 && day.reveal > unlit(reveal) * 1.4 && day.dark === 0 && day.hour === 0,
+          `band ${day.band.toFixed(3)} (${unlit(band).toFixed(3)} without the day), reveal ${day.reveal.toFixed(3)} (${unlit(reveal).toFixed(3)}); the wall over and under ${day.plain.toFixed(3)}; ${band.length} band and ${reveal.length} reveal vertices; sky ${hex3(sky)}`);
+        ok(`${n}: the shell's own material draws it (one for both decks, the day's part a uniform), and it is in a program`, c.shell.material === c.upper.shell.material && c.shell.material === c.mats.shell() && !!c.upper.shell.geometry.attributes.dayGlow && sim.renderer.info.programs.some((q) => /interior-shell/.test(q.cacheKey)) && sim.renderer.info.programs.some((q) => /interior-hour-lights/.test(q.cacheKey)));
+        // Night.
+        WX.setTime('night');
+        sim.step(0.3, 1 / 30);
+        const night = { band: mean(band), plain: mean(plain), reveal: mean(reveal), em: c.mat.emissive.clone(), glow: c.glowMat.color.clone() };
+        ok(`${n}: at NIGHT the window band is dark: its own colour and no more (the day's part is out), no brighter than the wall over and under it, the reveal a recess darker than the panel it is in`, sky.r === 0 && sky.g === 0 && sky.b === 0 && c.dark === 1 && Math.abs(night.band - unlit(band)) < 1e-9 && night.band <= night.plain && night.band < day.band * 0.95 && night.reveal < night.band * 0.8 && night.reveal < day.reveal * 0.7,
+          `band ${night.band.toFixed(3)} (day ${day.band.toFixed(3)}), wall ${night.plain.toFixed(3)}, reveal ${night.reveal.toFixed(3)} (day ${day.reveal.toFixed(3)})`);
+        ok(`${n}: no geometry is rebuilt for it: not one attribute of the shells or the lights is touched from day to night`, versions() === v0, versions());
+        const warmth = (col) => col.r / Math.max(1e-6, col.b);
+        ok(`${n}: the night cabin: its own light down and warmer on every lit material, the coves and lamps amber, the screens a little down`, litMats.length >= 8 && litMats.every((m) => hex3(m.emissive) === hex3(night.em)) && lum(night.em) < lum(day.em) * 0.45 && lum(night.em) > lum(day.em) * 0.2 && warmth(night.em) > warmth(day.em) * 1.25 && night.glow.r > night.glow.g && night.glow.g > night.glow.b * 1.3 && hex3(c.upper.glowMat.color) === hex3(night.glow) && c.labelMesh.material.color.r < 1 && c.labelMesh.material.color.r >= 0.7,
+          `lit ${hex3(day.em)} → ${hex3(night.em)} on ${litMats.length} materials; glow ${hex3(night.glow)}`);
+        // The lights of the hour: the ceiling's panels (out at night) and the floor-path lights (on at night), one mesh.
+        const HL = c.hourLights;
+        const NO = HL.geometry.attributes.nightOnly;
+        const HP = HL.geometry.attributes.position;
+        let pathV = 0;
+        let ceilV = 0;
+        let pathOffFloor = 0;
+        const lineX = new Set();
+        for (let i = 0; i < NO.count; i++) {
+          if (NO.getX(i) > 0.5) {
+            pathV++;
+            const y = HP.getY(i);
+            if (!(Math.abs(y - main.y) < 0.03 || Math.abs(y - upper.y) < 0.03)) pathOffFloor++;
+            lineX.add(`${y > main.y + 1 ? 'u' : 'm'}${HP.getX(i).toFixed(2)}`);
+          } else ceilV++;
+        }
+        const aislesN = main.aisles.length + upper.aisles.length;
+        ok(`${n}: the floor-path lights are on at night: a line along each edge of every aisle on both decks, on the floor; the ceiling's light panels are out`, c.hour.value === 1 && I && c.stats().interior.pathLights === aislesN * 2 && lineX.size === aislesN * 4 && pathV >= aislesN * 2 * 6 && pathOffFloor === 0 && ceilV > 0 && named(/^interior: lights of the hour$/).length === 1 && HL.visible,
+          `${c.stats().interior.pathLights} lines (${aislesN} aisles), ${pathV} vertices, ${lineX.size} edges; ${ceilV} ceiling-panel vertices`);
+        const nA = moodSig();
+        sim.step(2, 1 / 30);
+        ok(`${n}: steady at night: the dimmed coves and the floor-path lights do not change over two seconds (no pulse, no blink)`, moodSig() === nA && versions() === v0);
+        // Dusk: part-way.
+        let hDusk = null;
+        for (let h = 12; h < 24; h += 0.02) {
+          WX.setHour(h);
+          const dl = WX.timeInfo.daylight;
+          if (dl < 0.6 && dl > 0.3) {
+            hDusk = h;
+            break;
+          }
+        }
+        sim.step(0.3, 1 / 30);
+        const dusk = { band: mean(band), plain: mean(plain), em: c.mat.emissive.clone(), dl: WX.timeInfo.daylight };
+        const dA = moodSig();
+        sim.step(2, 1 / 30);
+        ok(`${n}: dusk is part-way and steady: some day left round the windows (warm, the sun low), the cabin's light and the path lights part-way, nothing changing`, hDusk != null && c.dark > 0.05 && c.dark < 0.95 && c.hour.value === c.dark && sky.r > 0.2 && sky.r < 0.8 && sky.r > sky.b * 1.3 && dusk.band > night.band * 1.01 && dusk.band < day.band * 0.995 && lum(dusk.em) < lum(day.em) && lum(dusk.em) > lum(night.em) && moodSig() === dA && versions() === v0,
+          `daylight ${dusk.dl.toFixed(2)} at ${hDusk != null ? hDusk.toFixed(2) : '?'} h: dark ${c.dark.toFixed(2)}, sky ${hex3(sky)}, band ${dusk.band.toFixed(3)} (night ${night.band.toFixed(3)}, day ${day.band.toFixed(3)})`);
+        // And back to the day: exactly as it was.
+        WX.setTime('day');
+        sim.step(0.3, 1 / 30);
+        ok(`${n}: back in the day everything is as it was: the daylight round the windows, the cabin's light, the ceiling's panels on, the path lights off`, moodSig() === day.sig && c.dark === 0 && Math.abs(mean(band) - day.band) < 1e-9 && versions() === v0, `band ${mean(band).toFixed(3)}`);
+      }
+
       /* ---- the walk ---- */
       log(`${n}: the walk`);
       c.root.updateMatrixWorld(true);
@@ -378,6 +484,78 @@ export async function check(sim, r, say) {
         ok('747: nobody walks in under the hump\'s low bins: pushed outboard, the eye stops clear of a bin\'s face with the ceiling over it', out.every((q) => Math.abs(q.x) <= upper.walkW + 1e-6 && q.side >= 0.12 && q.up >= 0.12) && upper.walkW < c.upper.binIn - 0.15 && c.upper.binLow - upper.y < PL.WALKER.eye,
           out.map((q) => `x ${q.x.toFixed(2)}: ${q.side.toFixed(2)} m to the bin, ${q.up.toFixed(2)} m to the ceiling`).join('; '));
       }
+      /* ---- the stair walk: up and down every stair between the decks, on its centreline and against each side ---- */
+      for (const st of plan.stairs.filter((q) => !q.corridor)) {
+        const dirUp = Math.sign(st.zHigh - st.zLow);
+        const lanes = [0, -(st.tread - 0.21), st.tread - 0.21];
+        let fails = '';
+        let nearS = Infinity;
+        let nearSAt = '';
+        let widest = 0;
+        let steps = 0;
+        const eyeS = new THREE.Vector3();
+        // Level rays, and rays down at 45° (the wing walls and the newels of a sweeping foot are below the eye).
+        const DIRS2 = DIRS.filter((d, k) => k < 12 && k % 2 === 0);
+        for (let k = 0; k < 8; k++) DIRS2.push([Math.sin((k / 8) * Math.PI * 2) * 0.7071, -0.7071, Math.cos((k / 8) * Math.PI * 2) * 0.7071]);
+        const look = () => {
+          c.walkEye(eyeS);
+          if (c.blocked(eyeS.x, eyeS.y, eyeS.z)) fails += ` eye in a solid at ${eyeS.x.toFixed(2)}, ${eyeS.z.toFixed(2)};`;
+          for (const d of DIRS2) {
+            const h = cast(eyeS, d);
+            if (h && h.distance < nearS) {
+              nearS = h.distance;
+              nearSAt = `(${eyeS.x.toFixed(2)}, ${eyeS.y.toFixed(2)}, ${eyeS.z.toFixed(2)}) → ${h.object.name}`;
+            }
+          }
+        };
+        for (const lane of lanes) {
+          // From the lower deck, a stride short of the foot; up to a stride past the head; and down again. Pushed
+          // sideways all the way when the lane is a side one (so the walker is hard against the stair's wall).
+          c.standAt({ x: lane, z: st.zLow - dirUp * 0.5, y: st.yLow });
+          // (Sideways only on the stair itself: before its foot that would walk you round it.)
+          const onStair = () => dirUp * (c.walker.z - st.zLow) > 0.05 && dirUp * (st.zHigh - c.walker.z) > 0.05;
+          const sideways = () => (onStair() ? Math.sign(lane) * 0.03 : 0);
+          let ok1 = Math.abs(c.walker.y - st.yLow) < 1e-6;
+          let lastY = c.walker.y;
+          for (let i = 0; i < 400 && dirUp * (st.zHigh + dirUp * 0.5 - c.walker.z) > 0.02; i++) {
+            c.walk(sideways(), dirUp * 0.08);
+            if (c.walker.y < lastY - 1e-6) ok1 = false;
+            lastY = c.walker.y;
+            if (onStair()) widest = Math.max(widest, Math.abs(c.walker.x));
+            if (++steps % 8 === 0) look();
+          }
+          const up = Math.abs(c.walker.y - st.yHigh) < 1e-6 && c.place() === st.upper;
+          for (let i = 0; i < 400 && dirUp * (c.walker.z - (st.zLow - dirUp * 0.5)) > 0.02; i++) {
+            c.walk(sideways(), -dirUp * 0.08);
+            if (c.walker.y > lastY + 1e-6) ok1 = false;
+            lastY = c.walker.y;
+            if (onStair()) widest = Math.max(widest, Math.abs(c.walker.x));
+            if (++steps % 8 === 0) look();
+          }
+          const down = Math.abs(c.walker.y - st.yLow) < 1e-6 && c.place() === st.lower;
+          if (!ok1 || !up || !down) fails += ` lane x ${lane.toFixed(2)}: ${ok1 ? '' : 'the height went the wrong way; '}${up ? '' : 'did not reach the top; '}${down ? '' : `did not come back down (y ${c.walker.y.toFixed(2)}, ${c.place()})`};`;
+          await wait(0);
+        }
+        // From the lobby beside the foot: pushed at the stair's side (the wing wall and its newel are there on a sweeping foot).
+        for (const sgn of [-1, 1]) {
+          c.standAt({ x: sgn * (st.E + 0.5), z: st.zLow + dirUp * 0.15, y: st.yLow });
+          const there = !PL.solidAt(plan, c.walker.x, c.walker.z, c.walker.y, PL.WALKER.r - 0.005);
+          for (let i = 0; i < 20 && there; i++) c.walk(-sgn * 0.05, 0);
+          if (there) {
+            if (Math.abs(c.walker.x) < st.E + PL.WALKER.r - 1e-6 || Math.abs(c.walker.y - st.yLow) > 1e-6) fails += ` walked into the stair's side at x ${c.walker.x.toFixed(2)};`;
+            look();
+          }
+        }
+        const sweep = !!st.sweep;
+        const walls = plan.solids.filter((q) => q.tag === 'stair-wall' && q.z0 === st.z0 && q.z1 === st.z1 && Math.abs(Math.abs(q.x0 + q.x1) / 2 - (st.tread + st.E) / 2) < 1e-6);
+        ok(`${n}: the stair walk (${st.id}${sweep ? ', its foot sweeping' : ''}): up and down on the centreline and hard against each side, the height only ever going the way you walk, the eye clear of everything`, !fails && nearS >= 0.12 && steps > 300,
+          fails || `${steps} steps on 3 lanes; nearest surface ${nearS.toFixed(2)} m at ${nearSAt}`);
+        ok(`${n}: and its collision is the straight stair's: two full-length side walls in the plan, a walker on it never wider than its treads less a shoulder`, walls.length === 2 && widest <= st.tread - PL.WALKER.r + 1e-6 && widest >= st.tread - PL.WALKER.r - 0.03, `${walls.length} walls; widest x ${widest.toFixed(3)} of ${(st.tread - PL.WALKER.r).toFixed(3)}`);
+        if (type === 'a380') {
+          ok(`A380: the ${st.id} stair ${st.id === 'front' ? 'has its sweeping foot: the lowest treads widen between two wing walls, a newel each side' : 'is straight (the sweep is the front stair\'s)'}`, st.id === 'front' ? sweep && st.sweep.n >= 2 && st.sweep.out >= 0.08 && st.sweep.out <= 0.2 && md.newels === 2 : !sweep, JSON.stringify(st.sweep || null));
+        }
+      }
+      if (type === 'b747') ok('747: its stair is the straight one (no sweeping foot, no newel)', plan.stairs.every((q) => !q.sweep) && !md.newels);
       c.sit();
       // STAND UP and the card's ▲: the passenger's own way of walking it.
       M.__passenger.press(sim, 'stand', true);

@@ -17,8 +17,9 @@
  *   BUSINESS   a pod: a cocoon shell with a rounded corner and a privacy
  *              wing, the seat set at an angle (herringbone) where the pod is
  *              wide enough and staggered where it is not, a console with a
- *              storage nook, a reading light on a stalk, the footwell and
- *              the screen over it.
+ *              storage nook, a reading light on a short arm, the footwell
+ *              and the screen over it. Its tones are quiet ones (POD): the
+ *              walking-flicker pass of 2026-12-11.
  *   GALLEYS    brushed steel: carts with handles, latches and vents in their
  *              bays, a worktop with a lip under a light, ovens with windows,
  *              coffee makers, drawers and latched cupboards.
@@ -60,6 +61,18 @@ export const COL = {
   dark: 0x3f454c, black: 0x1a2027, wood: 0x7c5637, woodDark: 0x553a26, woodLight: 0x9a7350, stone: 0x30343b, leather: 0xd3b78f, leatherDark: 0xb99a72, navy: 0x25395c, navyLight: 0x30497a,
   carpet: 0x30343c, tread: 0x3a3f49, screen: 0x16263c, brass: 0xb89a5a, glass: 0xcfdde8, frost: 0xdde3e6, cap: 0xa9a69d, warm: 0xffe2b0, warmWhite: 0xfff1d6, amber: 0xa87a48,
 };
+/**
+ * A business pod's quiet tones (2026-12-11). There are dozens of pods and you walk past every one: each thin line of
+ * contrast on a pod — a dark rim on its shell, a pale strip over a dark lining, a white pillow on a navy seat, a
+ * steel stalk a finger thick — is a small hard edge going by at every pod, and the flash gate's probe counted
+ * them (walking aft through the 747's business cabin: 14.5% of the screen against 5.1% for the plain first build).
+ * Taken one at a time, each of these was two to five points of it. So: the rim is a shade under the shell and no
+ * more, the lining is a lighter slate with piping of its own tone, the pillow is a soft grey linen, and the reading
+ * light is a short arm of the shell's own colour. (The chair's own shell stays the darker grey it was: lighter, it
+ * measured worse — it is seen against the navy leather.)
+ */
+export const POD = Object.freeze({ cap: 0xbdb9b0, lining: 0x98a0ad, piping: 0xa4abb6, pillow: 0xb7bcc7 });
+
 const SKIN = [0xf2d3bd, 0xe8c09c, 0xd6a47b, 0xb57c52, 0x8d5a38, 0x6a4129, 0xc99470];
 const HAIR = [0x1f1a17, 0x2d221b, 0x4a3324, 0x6b4a2e, 0x8f6a43, 0xb89160, 0x9a9a98, 0x7a3a22];
 const CLOTHES = [0x2f4f7a, 0x8e3b2f, 0x3d6b49, 0x5e4a86, 0x4a5563, 0xd9d4ca, 0x7a3550, 0x2f7a7a, 0x575757, 0x1f2a3a, 0xa05c3b];
@@ -103,7 +116,7 @@ export class Fitter {
     this.low = low;
     this.people = 0;
     /** What was made, counted (the tests): every one of these is a real part, not a number. */
-    this.made = { slidingDoors: 0, lamps: 0, closets: 0, armchairs: 0, angledPods: 0, staggeredPods: 0, nooks: 0, readingLights: 0, bottles: 0, glasses: 0, carts: 0, ovens: 0, coffeeMakers: 0, plates: 0, racks: 0, handrails: 0, treadLights: 0, balusters: 0, washLights: 0, ceilingPanels: 0, seams: 0, sofaCushions: 0 };
+    this.made = { slidingDoors: 0, lamps: 0, closets: 0, armchairs: 0, angledPods: 0, staggeredPods: 0, nooks: 0, readingLights: 0, bottles: 0, glasses: 0, carts: 0, ovens: 0, coffeeMakers: 0, plates: 0, racks: 0, handrails: 0, treadLights: 0, balusters: 0, washLights: 0, ceilingPanels: 0, seams: 0, sofaCushions: 0, newels: 0 };
   }
 
   /** A textured quad (a cell of the atlas) centred at (x, y, z), `w` by `h`, facing `face` ('z+' | 'z-' | 'x+' | 'x-'). */
@@ -303,17 +316,17 @@ export class Fitter {
     const R = 0.14;
     // The cocoon: the back with a rounded corner at the seat's open side, running into the privacy wing.
     const back = [pt(far, z1 - 0.022), pt(0.022 + R, z1 - 0.022), ...arc(0.022 + R, z1 - 0.022 - R, R, Math.PI / 2, Math.PI, 4).slice(1).map(([u, z]) => pt(u, z))];
-    P.panel.ribbon(back, y0, y0 + H, 0.044, COL.shell, { top: COL.cap });
-    P.panel.ribbon([pt(0.022, z1 - 0.022 - R), pt(0.022, z1 - 0.78)], y0, y0 + 1.04, 0.044, COL.shell, { top: COL.cap });
-    // Its lining: a padded dark fabric inside the shell, to shoulder height.
+    P.panel.ribbon(back, y0, y0 + H, 0.044, COL.shell, { top: POD.cap });
+    P.panel.ribbon([pt(0.022, z1 - 0.022 - R), pt(0.022, z1 - 0.78)], y0, y0 + 1.04, 0.044, COL.shell, { top: POD.cap });
+    // Its lining: a padded slate fabric inside the shell, to shoulder height, under piping of its own tone (POD).
     const lin = [pt(far, z1 - 0.048), pt(0.022 + R, z1 - 0.048), ...arc(0.022 + R, z1 - 0.022 - R, R - 0.026, Math.PI / 2, Math.PI, 4).slice(1).map(([u, z]) => pt(u, z)), pt(0.048, z1 - 0.78)];
-    P.leather.ribbon(lin, y0 + 0.05, y0 + 0.98, 0.008, 0x7f8a9c);
-    P.wood.ribbon(lin, y0 + 0.98, y0 + 1.0, 0.012, COL.woodLight);
+    P.leather.ribbon(lin, y0 + 0.05, y0 + 0.98, 0.008, POD.lining);
+    P.leather.ribbon(lin, y0 + 0.98, y0 + 1.0, 0.012, POD.piping);
     if (centre) {
       // The partition down the middle (drawn by the pod it is the far side of).
       const xc = ax + dir * (w - 0.02);
       P.panel.box(0.04, H, L, xc, y0 + H / 2, (z0 + z1) / 2, COL.shell);
-      P.panel.box(0.046, 0.016, L, xc, y0 + H + 0.008, (z0 + z1) / 2, COL.cap);
+      P.panel.box(0.046, 0.016, L, xc, y0 + H + 0.008, (z0 + z1) / 2, POD.cap);
     }
     // The console: a dark body under a walnut top, running beside the seat; the storage nook on it at the back.
     const cl = flip ? 0.78 : L - 0.1;
@@ -324,11 +337,12 @@ export class Fitter {
     P.panel.box(cw - 0.02, 0.3, 0.3, X(cu), y0 + 0.74, nz, COL.shell);
     P.plain.box(cw - 0.07, 0.22, 0.012, X(cu), y0 + 0.74, nz - 0.146, 0x6f7780);
     P.plain.box(cw - 0.07, 0.008, 0.016, X(cu), y0 + 0.72, nz - 0.15, COL.shellDark);
-    // The reading light on its stalk, over the seat's shoulder.
+    // The reading light over the seat's shoulder: a short arm out of the nook, of the shell's own tone, the lamp under
+    // its end. (It was a thin steel stalk standing over the shell's rim: a bright hairline against whatever was behind
+    // it, at every pod.)
     const su = cu - cw / 2 + 0.02;
-    P.metal.rod([X(su), y0 + 0.89, nz - 0.05], [X(su - 0.05), y0 + 1.04, nz - 0.1], 0.006, COL.steel, 6);
-    P.metal.rod([X(su - 0.05), y0 + 1.04, nz - 0.1], [X(su - 0.13), y0 + 1.06, nz - 0.16], 0.006, COL.steel, 6);
-    this.G.box(0.03, 0.018, 0.03, X(su - 0.14), y0 + 1.052, nz - 0.17, COL.warm);
+    P.panel.box(0.05, 0.05, 0.12, X(su - 0.03), y0 + 0.915, nz - 0.12, COL.shell);
+    this.G.box(0.03, 0.012, 0.03, X(su - 0.03), y0 + 0.886, nz - 0.16, COL.warm);
     this.made.nooks++;
     this.made.readingLights++;
     if (wide) this.made.angledPods++;
@@ -336,7 +350,7 @@ export class Fitter {
     // The seat: at an angle towards the console (herringbone) where the pod is wide, straight where it is not.
     const sw = Math.min(turn && turn < 0.3 ? 0.58 : 0.66, zone - 0.04);
     const side = (flip ? -1 : 1) * dir;
-    this.armchair(X(us) - (turn > 0.3 ? side * 0.05 : 0), y0, z1 - (turn > 0.3 ? 0.6 : wide ? 0.55 : 0.52), sw, -side * turn, { leather: COL.navy, pillow: 0xe9e4d8, shell: 0x8d949c, k: 1, occupied });
+    this.armchair(X(us) - (turn > 0.3 ? side * 0.05 : 0), y0, z1 - (turn > 0.3 ? 0.6 : wide ? 0.55 : 0.52), sw, -side * turn, { leather: COL.navy, pillow: POD.pillow, shell: 0x8d949c, k: 1, occupied });
     // The footwell under the screen of the pod ahead; its cushion; the screen on its housing.
     const fw = Math.min(0.62, zone - 0.06);
     const fu = turn > 0.3 ? us + 0.22 : wide ? us + 0.06 : us;
@@ -717,6 +731,16 @@ export class Fitter {
    * with a nosing and a steady light under each, the side walls with a lit
    * stringer and a round handrail on brackets, the wall under its head, and
    * a balustrade round the well upstairs.
+   *
+   * A SWEEPING FOOT (`st.sweep`: { n, out } — the A380's front stair, whose
+   * real one is a wide sweeping stair, not a ladder between two walls): the
+   * lowest `n` treads widen towards the floor, each a little more than the
+   * one above, between two low wing walls that curve `out` away from the
+   * stair and end in a newel; the handrail and the line of light follow the
+   * curve. It is how the foot LOOKS: the plan's stair (its ramp, its walls'
+   * solids, the well) is the straight one it always was, so a walker goes up
+   * and down it exactly as before — the wing walls stand a hand outside the
+   * solid, below the eye. Not on Low.
    */
   stair(st) {
     const P = this.P;
@@ -724,29 +748,69 @@ export class Fitter {
     const run = (st.zHigh - st.zLow) / n;
     const rise = st.rise / n;
     const sg = Math.sign(run);
+    const len = Math.abs(st.zHigh - st.zLow);
+    const sw = !this.low && !st.corridor && st.sweep ? st.sweep : null;
+    /** The length of the foot that sweeps, and where it joins the straight walls. */
+    const cut = sw ? Math.abs(run) * sw.n : 0;
+    const zj = st.zLow + sg * cut;
+    /** How far out of the stair's own line the wing wall's inner face is at z (0 from the join up). */
+    const flare = (z) => {
+      if (!sw) return 0;
+      const u = Math.max(0, 1 - ((z - st.zLow) * sg) / cut);
+      return sw.out * u * u;
+    };
+    /** The pitch line's height at z. */
+    const pitchY = (z) => st.yLow + st.rise * Math.max(0, Math.min(1, ((z - st.zLow) * sg) / len));
+    /** A quad whose face looks the way (nx, ny, nz) does. */
+    const face = (M, a, b, c, d, col, nx, ny, nz) => {
+      const ux = b[0] - a[0];
+      const uy = b[1] - a[1];
+      const uz = b[2] - a[2];
+      const vx = c[0] - a[0];
+      const vy = c[1] - a[1];
+      const vz = c[2] - a[2];
+      if ((uy * vz - uz * vy) * nx + (uz * vx - ux * vz) * ny + (ux * vy - uy * vx) * nz >= 0) M.quad(a, b, c, d, col);
+      else M.quad(d, c, b, a, col);
+    };
     for (let i = 0; i < n; i++) {
       const zc = st.zLow + run * (i + 0.5);
       const top = st.yLow + rise * (i + 1);
-      P.plain.box(st.tread * 2, rise, Math.abs(run) + 0.012, 0, top - rise / 2, zc, COL.tread);
+      // A tread of the sweeping foot: wider at its front edge than at its back, its ends in the wing walls.
+      const wide = sw && i < sw.n;
+      const zf = zc - run / 2 - sg * 0.006;
+      const zb = zc + run / 2 + sg * 0.006;
+      const af = st.tread + (wide ? flare(zf) + 0.02 : 0);
+      const ab = st.tread + (wide ? flare(zb) + 0.02 : 0);
+      if (wide) {
+        face(P.plain, [-af, top, zf], [af, top, zf], [ab, top, zb], [-ab, top, zb], COL.tread, 0, 1, 0);
+        face(P.plain, [-af, top - rise, zf], [af, top - rise, zf], [af, top, zf], [-af, top, zf], COL.tread, 0, 0, -sg);
+      } else P.plain.box(st.tread * 2, rise, Math.abs(run) + 0.012, 0, top - rise / 2, zc, COL.tread);
       // The nosing: a metal strip along each tread's edge, and (steady) a light under it.
-      P.metal.box(st.tread * 2, 0.012, 0.035, 0, top + 0.006, zc - run / 2 + sg * 0.017, 0xc6ccd2);
+      P.metal.box(af * 2, 0.012, 0.035, 0, top + 0.006, zc - run / 2 + sg * 0.017, 0xc6ccd2);
       if (!this.low) {
-        this.G.box(st.tread * 2 - 0.16, 0.008, 0.006, 0, top - 0.03, zc - run / 2 - sg * 0.004, 0xffe6bb);
+        this.G.box(af * 2 - 0.16, 0.008, 0.006, 0, top - 0.03, zc - run / 2 - sg * 0.004, 0xffe6bb);
         this.made.treadLights++;
       }
     }
-    const len = Math.abs(st.zHigh - st.zLow);
     const zc = (st.zLow + st.zHigh) / 2;
     const wt = st.E - st.tread;
     const ang = Math.atan2(st.rise, st.zHigh - st.zLow);
     const slope = Math.hypot(len, st.rise);
     const open = !st.corridor && !this.low;
+    // The straight walls stand from the join up (the whole stair, where the foot does not sweep).
+    const lenW = len - cut;
+    const zcW = (zj + st.zHigh) / 2;
     // The walls: solid to a kerb above the upper floor; over that, the balustrade (Low: solid to the rail, as it was).
     const wallTop = st.corridor ? st.yHigh + 2.0 : open ? st.yHigh + 0.12 : st.yHigh + st.rail;
     const railY = st.yHigh + st.rail;
     for (const s of [-1, 1]) {
       const xw = s * (st.tread + wt / 2);
-      P.panel.box(wt, wallTop - st.yLow, len, xw, (st.yLow + wallTop) / 2, zc, COL.wall);
+      P.panel.box(wt, wallTop - st.yLow, lenW, xw, (st.yLow + wallTop) / 2, zcW, COL.wall);
+      if (sw) {
+        // Over the sweeping foot the wall is only its head (the well's edge above); under it, the wing wall.
+        P.panel.box(wt, wallTop - (st.yLow + 2.1), cut, xw, (st.yLow + 2.1 + wallTop) / 2, (st.zLow + zj) / 2, COL.wall);
+        this.wing(st, s, { sg, cut, zj, flare, pitchY, face });
+      }
       if (!st.corridor) {
         P.wood.box(wt + 0.04, 0.05, len + (open ? 0.04 : 0), xw, railY + 0.012, zc, COL.wood, this.low ? 0 : 0.015, this.low ? 0 : 1);
         if (open) {
@@ -773,19 +837,26 @@ export class Fitter {
       const b = [xr, st.yHigh + 0.92, st.zHigh - sg * 0.02];
       const k0 = 0.1 / len;
       a[1] += st.rise * k0;
+      if (sw) {
+        // (From the join: below it the rail goes round the wing wall's curve.)
+        a[1] = pitchY(zj) + 0.92;
+        a[2] = zj;
+      }
       P.metal.rod(a, b, 0.021, COL.steel, 8);
       this.made.handrails++;
       // (Three brackets, in the wall's own tone: a row of dark ones up the wall goes by like a ladder as you climb.)
-      for (const f of [0.08, 0.5, 0.92]) {
+      for (const f of sw ? [0.3, 0.62, 0.92] : [0.08, 0.5, 0.92]) {
         const px = [xr, a[1] + (b[1] - a[1]) * f - 0.012, a[2] + (b[2] - a[2]) * f];
         P.metal.rod(px, [s * st.tread, px[1] - 0.04, px[2]], 0.008, 0xc9c5bb, 6);
       }
       // The stringer up the wall beside the treads, and the steady line of light over it.
+      const yj = pitchY(zj);
+      const slopeW = (slope * lenW) / len;
       _q.setFromAxisAngle(_v.set(1, 0, 0), -ang);
-      _m.compose(_v.set(s * (st.tread - 0.006), (st.yLow + st.yHigh) / 2 + 0.16, zc), _q, _s.set(1, 1, 1));
-      P.plain.add(new THREE.BoxGeometry(0.012, 0.26, slope), _m, 0xb7b1a6);
-      _m.compose(_v.set(s * (st.tread - 0.014), (st.yLow + st.yHigh) / 2 + 0.31, zc), _q, _s.set(1, 1, 1));
-      this.G.add(new THREE.BoxGeometry(0.006, 0.014, slope - 0.1), _m, 0xffe6bb);
+      _m.compose(_v.set(s * (st.tread - 0.006), (yj + st.yHigh) / 2 + 0.16, zcW), _q, _s.set(1, 1, 1));
+      P.plain.add(new THREE.BoxGeometry(0.012, 0.26, slopeW), _m, 0xb7b1a6);
+      _m.compose(_v.set(s * (st.tread - 0.014), (yj + st.yHigh) / 2 + 0.31, zcW), _q, _s.set(1, 1, 1));
+      this.G.add(new THREE.BoxGeometry(0.006, 0.014, slopeW - (sw ? 0.02 : 0.1)), _m, 0xffe6bb);
     }
     if (st.corridor) {
       // The way up to the flight deck: a ceiling over the steps.
@@ -806,6 +877,77 @@ export class Fitter {
       P.plain.box(st.E * 2 - 0.06, railY - wallTop - 0.07, 0.012, 0, (wallTop + railY) / 2 - 0.005, zl, COL.frost);
       for (const e of [-0.33, 0.33]) P.metal.cyl(0.016, 0.016, railY - wallTop, e * st.E * 2 * 0.5, (wallTop + railY) / 2, zl, COL.steel, 8, true);
     }
+  }
+
+  /**
+   * One wing wall of a stair's sweeping foot (side `s`): a low wall from the
+   * join down to the floor, curving out of the stair's line, its top a hand
+   * over the pitch line under a walnut cap, a newel at its end, the stringer
+   * and its steady line of light carried round the curve on its inner face.
+   */
+  wing(st, s, o) {
+    const P = this.P;
+    const { sg, cut, zj, flare, pitchY, face } = o;
+    const T = 0.06;
+    const N = 8;
+    const end = 0.06;
+    const pts = [];
+    for (let k = 0; k <= N; k++) {
+      const z = zj - sg * ((cut + end) * k) / N;
+      pts.push({ x: st.tread + flare(z) + T / 2, z, top: pitchY(z) + 0.9 });
+    }
+    // Across the wall at each point (in the plan), pointing away from the stair.
+    for (let k = 0; k <= N; k++) {
+      const a = pts[Math.max(0, k - 1)];
+      const b = pts[Math.min(N, k + 1)];
+      const dx = b.x - a.x;
+      const dz = b.z - a.z;
+      const l = Math.hypot(dx, dz) || 1;
+      let nx = -dz / l;
+      let nz = dx / l;
+      if (nx < 0) {
+        nx = -nx;
+        nz = -nz;
+      }
+      pts[k].nx = nx;
+      pts[k].nz = nz;
+    }
+    const at = (q, side, y) => [s * (q.x + q.nx * side * (T / 2)), y, q.z + q.nz * side * (T / 2)];
+    const capH = 0.035;
+    for (let k = 0; k < N; k++) {
+      const a = pts[k];
+      const b = pts[k + 1];
+      const mx = s * (a.nx + b.nx) * 0.5;
+      const mz = (a.nz + b.nz) * 0.5;
+      for (const side of [-1, 1]) {
+        // The wall's face (inside the stair, and outside), and the cap's edge over it.
+        face(P.panel, at(a, side, st.yLow), at(b, side, st.yLow), at(b, side, b.top - capH), at(a, side, a.top - capH), COL.wall, mx * side, 0, mz * side);
+        face(P.wood, at(a, side * 1.25, a.top - capH), at(b, side * 1.25, b.top - capH), at(b, side * 1.25, b.top), at(a, side * 1.25, a.top), COL.wood, mx * side, 0, mz * side);
+      }
+      face(P.wood, at(a, -1.25, a.top), at(b, -1.25, b.top), at(b, 1.25, b.top), at(a, 1.25, a.top), COL.wood, 0, 1, 0);
+      // The stringer beside the treads and the line of light over it, round the curve.
+      const ya = pitchY(a.z);
+      const yb = pitchY(b.z);
+      const inA = (y) => at(a, -1.12, y);
+      const inB = (y) => at(b, -1.12, y);
+      face(P.plain, inA(ya + 0.03), inB(yb + 0.03), inB(yb + 0.29), inA(ya + 0.29), 0xb7b1a6, -mx, 0, -mz);
+      const gA = (y) => at(a, -1.3, y);
+      const gB = (y) => at(b, -1.3, y);
+      face(this.G, gA(ya + 0.303), gB(yb + 0.303), gB(yb + 0.317), gA(ya + 0.317), 0xffe6bb, -mx, 0, -mz);
+    }
+    // The handrail carried down the curve from where the straight one is, to the newel.
+    for (let k = 0; k < N; k++) {
+      const a = pts[k];
+      const b = pts[k + 1];
+      const last = k === N - 1;
+      P.metal.rod([s * (a.x - T / 2 - 0.05), pitchY(a.z) + 0.92, a.z], [s * (b.x - (last ? 0 : T / 2 + 0.05)), pitchY(b.z) + 0.92, b.z], 0.021, COL.steel, 8);
+    }
+    // The newel: a walnut post under a brass cap.
+    const e = pts[N];
+    const h = e.top + 0.05 - st.yLow;
+    P.wood.cyl(0.045, 0.045, h, s * e.x, st.yLow + h / 2, e.z, COL.wood, 12);
+    P.metal.cyl(0.052, 0.052, 0.018, s * e.x, st.yLow + h + 0.009, e.z, COL.brass, 12);
+    this.made.newels++;
   }
 
   /** The flight deck: floor, walls with the windscreen and side windows left open, the panel, the pedestal, the two seats and the pilots. */
@@ -910,9 +1052,9 @@ export class Fitter {
    * What the generic cabin's shell has not, for one deck (`cabin`: its
    * PaxCabin; `cuts`: the stairwells through its ceiling): the wash light
    * under the bins, the seams between the wall panels, the seams across the
-   * ceiling and a light panel over each aisle. Not on Low.
+   * ceiling and a light panel over each aisle (into `D`). Not on Low.
    */
-  shellTrim(cabin, M, G, shape) {
+  shellTrim(cabin, M, G, shape, D = G) {
     if (this.low) return;
     const W = cabin.W;
     const zf = cabin.zf;
@@ -979,6 +1121,7 @@ export class Fitter {
     }
     // The light down the crown over each aisle: ONE unbroken line the cabin's length (a row of separate lamps going by
     // overhead is a light going on and off over you at a walk).
-    for (const lx of lightX) G.strip([[lx - 0.07, crown - 0.006], [lx + 0.07, crown - 0.006]], zf + 0.3, zr - 0.3, 1, 0xfff3df);
+    // (`D`: lit by day and out at night — build.js fitHourLights.)
+    for (const lx of lightX) D.strip([[lx - 0.07, crown - 0.006], [lx + 0.07, crown - 0.006]], zf + 0.3, zr - 0.3, 1, 0xfff3df);
   }
 }
