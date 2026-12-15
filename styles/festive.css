@@ -1,0 +1,200 @@
+/* =========================================================================
+   The holidays, in the UI (features/festive-ui.js).
+
+   The world is dressed by features/festive.js; this dresses the screens, on
+   the same switch (Settings → Graphics → Holiday decorations: auto is
+   December 1st to January 6th). EVERY rule here sits under html.festive, and
+   this file is only fetched while the decorations are up: with them off the
+   game is styled by main.css alone, as it always was.
+
+   The palette is on .festive for anything else that wants it:
+     --fest-green  pine          --fest-red   cranberry
+     --fest-gold   warm gold     --fest-snow  warm white
+   and an "-ink" of each that is safe as TEXT on the dark glass (AA and over:
+   tests/features/festive-ui.browser.js measures every pair below).
+
+   Rules of the house:
+     - nothing blinks, twinkles or chases: the bulbs are a still picture;
+     - the HUD keeps its meaning: --amber, --red, --good and every warning
+       are untouched. Gold is close to amber, so in flight nothing turns gold:
+       the two headings go warm white and that is all;
+     - the bottom-centre of the front page is left alone (the notes go there).
+   The three drawings are made by tools/festive-art.mjs (--check, --write).
+   ========================================================================= */
+
+html.festive {
+  --fest-green: #1f5a3c;
+  --fest-green-deep: #0c2218;
+  --fest-green-ink: #8fd3ac;
+  --fest-red: #b3202e;
+  --fest-red-hi: #c8303f;
+  --fest-red-deep: #8c1622;
+  --fest-red-ink: #ff9d9f;
+  --fest-gold: #e9bd62;
+  --fest-gold-ink: #f3d08a;
+  --fest-snow: #fff7ea;
+  --fest-glass: rgba(9, 24, 18, 0.84);
+  --fest-line: rgba(233, 189, 98, 0.26);
+  --fest-art-wreath: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 96 96'%3E%3Ccircle cx='48' cy='48' r='36' fill='none' stroke='%230f2e1e' stroke-width='11'/%3E%3Cpath d='M85.2 49.1L80 52.8M87.3 53.4L78.7 59.2M88.5 59.9L80 63M86.5 63.4L78.3 65.1M85 67.4L75.3 71.1M76 68.2L69.2 68.9M73.3 76L65.7 76.2M69.3 77.5L62.8 77M66.4 81.1L57.3 75.8M58.2 81.9L52.9 78.1M57.4 87.7L49.3 83.8M49.4 83.3L44 77.7M47.1 85.3L42.8 78.3M39.3 88.1L34.7 82.1M36.6 81.7L32.4 72.9M30.5 81.2L29.2 71.7M27.3 82.1L26 72.8M19.8 78.4L19.5 68.5M18.8 70.5L19.6 62.6M11.7 67.7L14.7 61.2M14 64.4L18.6 55.3M10.4 58.1L14.8 53.4M7.7 54.3L15.8 48.4M12 46.4L19.4 42.3M8.6 43.9L14.1 38.7M10.8 36.5L20.4 33.9M13.4 33.1L20.3 30.7M13.2 26.7L23.6 26.2M17.9 25.7L28.2 24.6M18.9 17.6L27.7 18.5M23.6 13.4L31.3 17.6M28.9 14.3L35.3 15.3M36.3 10.1L43 14.2M38 9.9L44.9 14.6M45.8 6.2L51.5 12.9M50.8 10L54.9 18.8M55.9 9.3L62 17.2M58.9 12.8L60.5 19.3M64 15.9L63.9 23M71.1 15.4L72.8 23.8M73.8 19.7L74.8 27.3M76.9 21.7L76 28.2M82.5 25.9L80.9 32.1M84 33.6L80.7 40.7M85.5 34.1L82.7 42.4M84.3 44.5L77.2 49.4' stroke='%2316402a' stroke-width='2.6' stroke-linecap='round' fill='none'/%3E%3Cpath d='M85.3 49.1L88.6 54M82.5 50.6L87.3 56.7M81.8 56.1L84 61.8M81 63.8L82.9 72.3M75.5 65.8L75.7 72.3M72.3 67.1L72.4 74.8M67.7 71.3L66.8 79.3M65.8 75.1L61.2 82.6M62.2 77.4L60.7 85.9M55.7 81.7L52.5 86.6M53.4 83.5L47.8 88.2M48.9 79.2L41.6 84M42.3 78.6L37 81.6M39.4 77.7L30.9 80.2M31.3 81.5L24.8 82.6M30.5 78.2L21.9 79.2M25.7 74.9L20 75.6M22.2 68.6L15.3 67.8M19.8 65.1L12.9 61.8M18.9 61L13.5 58.1M19 56.8L12 52.9M12.5 55.1L9 50.6M11.1 46.8L8.3 40.7M11.5 44.8L8.3 39.6M16.4 37.2L12.5 30.3M13.1 34.3L12.4 28.2M18 30.4L17.9 23.5M23.5 28.2L22.7 20.4M23.4 24.9L24.8 15.8M28.7 18.4L30.3 12.2M36.4 18.8L38.7 12.9M40.2 17.4L43.7 11.3M43.4 11L48.5 5.6M47.9 13.6L54.8 10M54.2 14.5L59.7 10M57.8 13.7L66.4 10.3M62.1 19.3L68.4 16.5M64.6 16.5L73.8 17.3M70.9 23.7L77 23.8M74 23.9L79.7 23.9M74.3 29.6L82.2 31.7M79.8 34.2L84.5 38.1M81.5 37.8L87.6 44.2M82.5 43.6L89.1 49.9' stroke='%231f5a3c' stroke-width='2.1' stroke-linecap='round' fill='none'/%3E%3Cpath d='M85.5 47.1L81.8 51.1M81.5 52.8L77.8 57.3M86.5 60.7L81.1 66M80.5 63.8L75.4 67.3M77.3 67.4L71.2 69.7M74.8 76.2L67.9 78.3M72.1 80.2L65.3 80.6M65.7 82.7L60.7 82.7M59.2 80.4L54.3 79.2M55.9 87.7L49.9 85.4M47.7 85.8L42.2 81.2M41.1 86.6L35.8 81.3M38.3 80.7L34.8 75.9M31.8 79.2L28.1 73.3M25.9 79.5L23.7 74.9M22 75.9L21.7 68.6M18.2 69.8L18.1 62.8M17.3 65.5L17 59.8M12.5 58.6L14.7 51.4M12.8 54.1L14.4 48.3M9.1 49.9L13.4 44.3M12.3 41.3L17.5 37.1M14 36.1L18.7 31.8M16.3 32.2L21.3 28.7M17.9 29.7L24.6 26.1M18.4 23L25.4 20.5M26.6 19.3L34.1 18.2M30.7 18.2L36 17.9M38.1 12.9L43.2 14.8M41 12.2L47 15.1M47.5 14.2L53.1 17M55.8 8.9L59.8 12.6M59.4 10.2L63.9 15.3M63.2 12.7L66.4 18.6M69.5 17.4L72 21.8M73.2 21.5L75.4 29.1M74.1 25.3L75 32.2M80.4 31L79.2 35.9M79.8 35.3L79.2 41.6M84.9 43.9L82.2 48.9' stroke='%232c7a50' stroke-width='1.6' stroke-linecap='round' fill='none'/%3E%3Cpath d='M81.2 48.8L82.7 54.2M81.1 56.5L81.1 61M82.3 65.8L82.3 70.4M75 70.2L73.4 74.9M65.1 76.7L63 79.3M59.5 80.3L55.2 83.7M53.2 85.8L49.3 88M45.7 82.8L41.2 83.9M36.3 82.6L32.2 82.4M27 77.4L22.1 75.4M20.2 74.1L15.3 72.3M12.8 65.3L10.3 62.7M13.7 56.3L11.7 52.6M11 48.3L9.9 44.2M13.1 37.4L12.6 33.5M19.3 31.6L19.8 28M24.5 26.9L25.8 21.4M28.2 20.5L30.5 17.2M37 17.7L39.4 14.8M44.2 15.7L48.5 13.4M50 13.7L55.4 12.7M62.9 13.6L66.6 13.2M70.3 17.9L73.7 18.9M75.8 24.9L80 27.1M81.2 30.6L85.2 33M83.9 37L87.3 41.4' stroke='%2349a070' stroke-width='1.1' stroke-linecap='round' fill='none'/%3E%3Cg fill='%23c22a35'%3E%3Ccircle cx='13.4' cy='33.8' r='2.1'/%3E%3Ccircle cx='17.2' cy='34.2' r='1.9'/%3E%3Ccircle cx='15.4' cy='30.8' r='2'/%3E%3Ccircle cx='41' cy='13.4' r='2.1'/%3E%3Ccircle cx='44.8' cy='13.8' r='1.9'/%3E%3Ccircle cx='43' cy='10.4' r='2'/%3E%3Ccircle cx='72.8' cy='24.9' r='2.1'/%3E%3Ccircle cx='76.6' cy='25.3' r='1.9'/%3E%3Ccircle cx='74.8' cy='21.9' r='2'/%3E%3Ccircle cx='79.8' cy='61.3' r='2.1'/%3E%3Ccircle cx='83.6' cy='61.7' r='1.9'/%3E%3Ccircle cx='81.8' cy='58.3' r='2'/%3E%3Ccircle cx='15.5' cy='68.1' r='2.1'/%3E%3Ccircle cx='19.3' cy='68.5' r='1.9'/%3E%3Ccircle cx='17.5' cy='65.1' r='2'/%3E%3C/g%3E%3Cg fill='%23b3202e' stroke='%237d1420' stroke-width='0.8' stroke-linejoin='round'%3E%3Cpath d='M46 83L36 96L41.5 94.5L43.5 96L49 85Z'/%3E%3Cpath d='M50 83L60 96L54.5 94.5L52.5 96L47 85Z'/%3E%3Cpath d='M48 84C42 76 32 75 30.5 80.5C29 86 38 90 48 84Z'/%3E%3Cpath d='M48 84C54 76 64 75 65.5 80.5C67 86 58 90 48 84Z'/%3E%3Crect x='45' y='80.5' width='6' height='7' rx='2'/%3E%3C/g%3E%3C/svg%3E");
+  --fest-art-bulbs: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 22'%3E%3Cpath d='M0 2Q30 10 60 2Q90 10 120 2' fill='none' stroke='%236f6243' stroke-width='1.2'/%3E%3Crect x='13.4' y='4.9' width='3.2' height='3.4' rx='0.8' fill='%232c332e'/%3E%3Cellipse cx='15' cy='12.7' rx='5.6' ry='6.6' fill='%23fff1d6' opacity='0.16'/%3E%3Cellipse cx='15' cy='12.5' rx='3' ry='4.3' fill='%23fff1d6'/%3E%3Cellipse cx='14.1' cy='11.1' rx='0.8' ry='1.3' fill='%23fff' opacity='0.55'/%3E%3Crect x='43.4' y='4.9' width='3.2' height='3.4' rx='0.8' fill='%232c332e'/%3E%3Cellipse cx='45' cy='12.7' rx='5.6' ry='6.6' fill='%23ff4a3d' opacity='0.16'/%3E%3Cellipse cx='45' cy='12.5' rx='3' ry='4.3' fill='%23ff4a3d'/%3E%3Cellipse cx='44.1' cy='11.1' rx='0.8' ry='1.3' fill='%23fff' opacity='0.55'/%3E%3Crect x='73.4' y='4.9' width='3.2' height='3.4' rx='0.8' fill='%232c332e'/%3E%3Cellipse cx='75' cy='12.7' rx='5.6' ry='6.6' fill='%23ffc94a' opacity='0.16'/%3E%3Cellipse cx='75' cy='12.5' rx='3' ry='4.3' fill='%23ffc94a'/%3E%3Cellipse cx='74.1' cy='11.1' rx='0.8' ry='1.3' fill='%23fff' opacity='0.55'/%3E%3Crect x='103.4' y='4.9' width='3.2' height='3.4' rx='0.8' fill='%232c332e'/%3E%3Cellipse cx='105' cy='12.7' rx='5.6' ry='6.6' fill='%233fd06a' opacity='0.16'/%3E%3Cellipse cx='105' cy='12.5' rx='3' ry='4.3' fill='%233fd06a'/%3E%3Cellipse cx='104.1' cy='11.1' rx='0.8' ry='1.3' fill='%23fff' opacity='0.55'/%3E%3C/svg%3E");
+  --fest-art-holly: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 44 30'%3E%3Cg transform='translate(21 19) rotate(-152)'%3E%3Cpath d='M0 0C2-2.6 3.5-5.2 6-4.2C6.4-6.6 9-7.2 11-5C12.2-7.6 15-7 16-4.4C18.2-5.4 20.5-3 23 0C20.5 3 18.2 5.4 16 4.4C15 7 12.2 7.6 11 5C9 7.2 6.4 6.6 6 4.2C3.5 5.2 2 2.6 0 0Z' fill='%231f5a3c'/%3E%3Cpath d='M1 0H21' stroke='%2349a070' stroke-width='0.9' fill='none'/%3E%3C/g%3E%3Cg transform='translate(23 19) rotate(-28)'%3E%3Cpath d='M0 0C2-2.6 3.5-5.2 6-4.2C6.4-6.6 9-7.2 11-5C12.2-7.6 15-7 16-4.4C18.2-5.4 20.5-3 23 0C20.5 3 18.2 5.4 16 4.4C15 7 12.2 7.6 11 5C9 7.2 6.4 6.6 6 4.2C3.5 5.2 2 2.6 0 0Z' fill='%232c7a50'/%3E%3Cpath d='M1 0H21' stroke='%236bbd8d' stroke-width='0.9' fill='none'/%3E%3C/g%3E%3Cg fill='%23c22a35'%3E%3Ccircle cx='19.5' cy='21' r='3.3'/%3E%3Ccircle cx='25' cy='21.5' r='3.1'/%3E%3Ccircle cx='22.2' cy='25.5' r='3.2'/%3E%3C/g%3E%3Cg fill='%23fff' opacity='0.5'%3E%3Ccircle cx='18.6' cy='20' r='0.9'/%3E%3Ccircle cx='24.2' cy='20.5' r='0.8'/%3E%3Ccircle cx='21.4' cy='24.5' r='0.8'/%3E%3C/g%3E%3C/svg%3E");
+}
+
+/* ---- The menus: pine glass, gold for what you can act on, cranberry for GO ---- */
+html.festive .ui-root .menu-layer {
+  --accent: var(--fest-gold);
+  --game-accent: var(--fest-gold);
+  --on-accent: #1b1405;
+  --glass: var(--fest-glass);
+  --glass-strong: rgba(12, 32, 23, 0.82);
+  --glass-solid: rgba(9, 24, 18, 0.94);
+  --glass-line: var(--fest-line);
+  --panel-line: rgba(233, 189, 98, 0.2);
+  --panel: rgba(10, 27, 20, 0.76);
+  --panel-solid: #0c2118;
+}
+/* The hangar's card and its bars (an aircraft's own category colour, where it has one, stays). */
+html.festive .menu-layer .hs { --hs-accent: var(--fest-gold); }
+html.festive .menu-layer .hs-card { background: linear-gradient(165deg, rgba(14, 38, 28, 0.94), rgba(6, 16, 12, 0.96)); }
+html.festive .menu-layer .hs-stat-fill { background: linear-gradient(90deg, var(--hs-accent), var(--fest-snow)); }
+html.festive .ui-root[data-on="main"] > .menu-layer {
+  background: linear-gradient(180deg, rgba(6, 16, 12, 0.44) 0%, rgba(6, 16, 12, 0.52) 55%, rgba(6, 14, 11, 0.72) 100%);
+}
+
+/* The one big button on every screen: cranberry, warm white on it. */
+html.festive .menu-layer .fly-now,
+html.festive .menu-layer button.primary,
+html.festive .menu-layer .screen-hangar .hs-fly {
+  background: linear-gradient(135deg, var(--fest-red-hi), var(--fest-red-deep));
+  color: var(--fest-snow);
+}
+html.festive .menu-layer .fly-now { box-shadow: 0 14px 34px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 236, 214, 0.28), inset 0 0 0 1px rgba(233, 189, 98, 0.34); }
+html.festive .menu-layer .fly-now:focus-visible { outline-color: var(--fest-snow); }
+
+/* What is picked: pine with a gold edge (it was a blue wash). */
+html.festive .menu-layer .switch-btn.is-on,
+html.festive .menu-layer .hs-filter.is-on,
+html.festive .menu-layer .tab.is-on,
+html.festive .menu-layer .pause-tab.is-on {
+  background: var(--fest-green); color: var(--fest-snow); box-shadow: inset 0 0 0 1px rgba(233, 189, 98, 0.5);
+}
+html.festive .menu-layer .preset.is-on,
+html.festive .menu-layer .fleet-card.is-on,
+html.festive .menu-layer .start-opt.is-on,
+html.festive .menu-layer .slot.is-loaded,
+html.festive .menu-layer .game-card.is-here {
+  background: rgba(31, 90, 60, 0.5); border-color: rgba(233, 189, 98, 0.6);
+}
+html.festive .menu-layer .hs-pill.is-chosen { background: rgba(31, 90, 60, 0.6); color: var(--fest-snow); }
+
+/* The sheets and chips that carry their own navy: the same pine glass. */
+html.festive .menu-layer .tab-body,
+html.festive .menu-layer .free-panel,
+html.festive .menu-layer .credits,
+html.festive .menu-layer .cat-chip:not(.is-on),
+html.festive .menu-layer .cat-search,
+html.festive .menu-layer .hs-tab:not(.is-on),
+html.festive .menu-layer .hs-search,
+html.festive .menu-layer .hs-filters,
+html.festive .menu-layer .hs-sort { background-color: rgba(9, 24, 18, 0.8); }
+html.festive .menu-layer .free-bar,
+html.festive .menu-layer .hangar-rest { background-color: rgba(8, 21, 16, 0.95); }
+html.festive .menu-layer .hs-fleet-card { background-color: rgba(13, 34, 25, 0.9); }
+
+/* Hover and the icon tiles: a gold wash where the blue one was. */
+html.festive .menu-layer .ghost:hover,
+html.festive .menu-layer .pause-actions button:where(:not(.primary)):hover,
+html.festive .menu-layer .pause-switch:hover,
+html.festive .menu-layer .pause-more:hover,
+html.festive .menu-layer .pause-item > button:hover {
+  background: rgba(233, 189, 98, 0.14); border-color: rgba(233, 189, 98, 0.5);
+}
+html.festive .menu-layer .card-icon,
+html.festive .menu-layer .hs-door-icon { background: rgba(233, 189, 98, 0.13); }
+html.festive .menu-layer .card-btn:hover,
+html.festive .menu-layer .card-btn:active,
+html.festive .menu-layer .board-mini:hover,
+html.festive .menu-layer .board-mini:active { background: rgba(233, 189, 98, 0.1); }
+html.festive .menu-layer .card-btn:hover .card-icon,
+html.festive .menu-layer .card-btn:active .card-icon { background: var(--fest-gold); color: #1b1405; }
+html.festive .menu-layer .card-btn,
+html.festive .menu-layer .board-mini { border-top-color: rgba(233, 189, 98, 0.12); }
+html.festive .menu-layer .board-mini + .board-mini { border-left-color: rgba(233, 189, 98, 0.12); }
+html.festive .menu-layer .screen-list button.hs-door {
+  border-color: rgba(233, 189, 98, 0.45);
+  background: linear-gradient(120deg, rgba(31, 90, 60, 0.55), rgba(10, 26, 19, 0.92));
+}
+html.festive .menu-layer .rank-badge { background: linear-gradient(150deg, rgba(233, 189, 98, 0.22), rgba(31, 90, 60, 0.3)); border-color: rgba(233, 189, 98, 0.45); }
+html.festive .menu-layer .rank-fill { background: linear-gradient(90deg, var(--fest-gold), var(--fest-gold-ink)); }
+html.festive .menu-layer input[type="checkbox"],
+html.festive .menu-layer input[type="radio"],
+html.festive .menu-layer input[type="range"] { accent-color: var(--fest-gold); }
+
+/* ---- The title: a wreath round the mark, a greeting over the name ---- */
+html.festive .screen-main .brand-mark {
+  position: relative; border-radius: 50%; border-color: transparent; background: rgba(9, 24, 18, 0.9); color: var(--fest-gold);
+}
+html.festive .screen-main .brand-mark::after {
+  content: ''; position: absolute; inset: -11px -11px -13px; pointer-events: none;
+  background: var(--fest-art-wreath) center / contain no-repeat;
+}
+html.festive .screen-main .brand h1::before {
+  content: 'Happy holidays'; display: block; margin: 0 0 6px;
+  font: 650 13px/1.2 var(--font); letter-spacing: 0.16em; text-transform: uppercase; color: var(--fest-gold-ink);
+  text-shadow: 0 1px 8px rgba(0, 0, 0, 0.9);
+}
+html.festive .screen-main .tagline { color: var(--fest-gold-ink); }
+
+/* ---- A string of bulbs along the top of the board and the pause card (still: a picture).
+        Not on a debrief: a crash report is no place for them. ---- */
+html.festive .screen-main .main-board,
+html.festive .menu-layer [data-pause-card] { position: relative; }
+html.festive .screen-main .main-board::before,
+html.festive .menu-layer [data-pause-card]::before {
+  content: ''; position: absolute; left: 14px; right: 14px; top: 0; height: 20px; pointer-events: none; z-index: 1;
+  background: var(--fest-art-bulbs) left top / 109px 20px repeat-x;
+}
+html.festive .screen-main .board-head { padding-top: 26px; }
+html.festive .menu-layer [data-pause-card] > h2:first-child { margin-top: 14px; }
+
+/* ---- A sprig of holly by each screen's title (not a debrief's, nor "Not this time") ---- */
+html.festive .menu-layer .screen:not([data-screen*="debrief"]):not([data-screen*="fail"]) .screen-head h2::after,
+html.festive .menu-layer [data-pause-card] > h2::after {
+  content: ''; display: inline-block; width: 34px; height: 23px; margin-left: 10px; vertical-align: -3px;
+  background: var(--fest-art-holly) center / contain no-repeat;
+}
+
+/* ---- The loading screens ---- */
+html.festive .loading {
+  background: radial-gradient(1200px 700px at 50% 30%, #17402c 0%, #0a1c14 46%, #060d0a 78%);
+}
+html.festive .loading-mark { position: relative; display: inline-block; width: 64px; height: 64px; margin-bottom: 22px; }
+html.festive .loading-mark svg path { fill: var(--fest-gold); }
+html.festive .loading-mark svg circle { fill: #0c2218; }
+html.festive .loading-mark svg { transform: scale(0.62); }
+html.festive .loading-mark::after {
+  content: ''; position: absolute; inset: -12px -12px -15px; pointer-events: none;
+  background: var(--fest-art-wreath) center / contain no-repeat;
+}
+html.festive .loading-track { background: rgba(255, 247, 234, 0.12); }
+html.festive .loading-bar { background: linear-gradient(90deg, var(--fest-red-hi), var(--fest-gold)); }
+html.festive .loading-tip { color: rgba(243, 208, 138, 0.82); }
+
+/* The map loading screen (ui/loading-screen.js): the same bar, gold words, holly by the kicker. */
+html.festive .map-load .ml-kicker { color: var(--fest-gold-ink); }
+html.festive .map-load .ml-kicker::after {
+  content: ''; display: inline-block; width: 28px; height: 19px; margin-left: 8px; vertical-align: -4px;
+  background: var(--fest-art-holly) center / contain no-repeat;
+}
+html.festive .map-load .ml-fill { background: linear-gradient(90deg, var(--fest-red-hi), var(--fest-gold)); }
+
+/* ---- In flight: the aircraft's name and the objective's title go warm white. Nothing else: no edge, no bar, no warning. ---- */
+html.festive .hud .hud-acname,
+html.festive .hud .hud-objective-title { color: var(--fest-snow); }
+
+/* ---- Snow behind the front page (features/festive-ui.js draws it; still when motion is reduced) ---- */
+.fest-snow {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none;
+}
+.fest-snow[hidden],
+.ui-root:not([data-on="main"]) > .fest-snow { display: none; }

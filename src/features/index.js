@@ -208,6 +208,8 @@ import './weather-live.js';
 // game's startMode is the outermost one, over everything above that waits to be started.
 // The holidays at the home field: a tree, and steady lights on the terminal and the tower (Dec 1 - Jan 6).
 import './festive.js';
+// ...and in the UI while they are up: the menus' holiday skin, the loading screens, a little snow behind the front page.
+import './festive-ui.js';
 // The front page's holiday shelf: the 1,000-credit gift, Flight Sim Wrapped (and its small log of flying), the cabins note.
 import './holiday-notes.js';
 import './loading-screens.js';

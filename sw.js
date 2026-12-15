@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.4.6';
+const CACHE_VERSION = 'island-flight-v83.4.7';
 
 const PRECACHE = [
   './',
@@ -22,6 +22,7 @@ const PRECACHE = [
   'devmode/index.html',
   'manifest.webmanifest',
   'styles/main.css',
+  'styles/festive.css',
   'icons/icon-192.png',
   'icons/icon-512.png',
   'icons/icon-maskable-512.png',
@@ -592,6 +593,7 @@ const PRECACHE = [
   'src/world/turbulence.js',
   // Added by tools/sync-precache.mjs.
   'src/features/festive.js',
+  'src/features/festive-ui.js',
   'src/features/festive/planes.js',
   'src/features/holiday-notes.js',
   'src/features/holiday/gift.js',

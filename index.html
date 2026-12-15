@@ -15,6 +15,30 @@
   <link rel="preload" href="assets/fonts/jost-600-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="assets/fonts/jost-700-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles/main.css">
+  <script>
+    /* The holidays (src/features/festive-ui.js): its class and stylesheet in the first instant, so the loading screen is dressed too.
+       The rule is features/festive.js decorationsOn(), in short: tests/features/festive-ui.mjs holds the two to the same answer. */
+    (function (w) {
+      w.__festiveEarly = function (saved, date, search) {
+        var s = 'auto';
+        try { s = (JSON.parse(saved || '{}') || {}).festive || 'auto'; } catch (e) { s = 'auto'; }
+        if (/[?&]festive=1\b/.test(search || '') || s === 'on') return true;
+        if (s === 'off') return false;
+        var m = date.getMonth(), d = date.getDate();
+        return m === 11 ? d >= 1 : m === 0 && d <= 6;
+      };
+      try {
+        var saved = null;
+        try { saved = localStorage.getItem('islandsim.settings.v1'); } catch (e) { saved = null; }
+        if (w.__festiveEarly(saved, new Date(), location.search)) {
+          document.documentElement.classList.add('festive');
+          var l = document.createElement('link');
+          l.id = 'festive-css'; l.rel = 'stylesheet'; l.href = 'styles/festive.css';
+          document.head.appendChild(l);
+        }
+      } catch (e) { /* no holiday skin, then */ }
+    })(window);
+  </script>
 </head>
 <body>
   <canvas id="view"></canvas>
