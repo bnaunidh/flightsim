@@ -106,7 +106,7 @@ import { syncAircraftModel } from '../aircraft/model-adapter.js';
 import { FLASH, FlashGate } from '../render/flash-safety.js';
 import { warmImpactShaders } from '../fleet/aircraft-impact.js';
 import { warmHiddenParts } from '../fleet/aircraft-realism.js';
-import { SNOW_COVER } from '../render/surfaces.js';
+import { SNOW_COVER, SNOW_BEACH } from '../render/surfaces.js';
 
 /** Pieces in the world at once, by quality. */
 export const PIECE_CAP = { low: 10, medium: 16, high: 24, ultra: 32 };
@@ -322,7 +322,8 @@ const SLIDE_PROBE = {
 function hullSurface(x, z, out) {
   surface(x, z, out);
   SLIDE_PROBE.snowLine = PALETTE && PALETTE.snow ? PALETTE.snow[0] : Infinity;
-  SLIDE_PROBE.snowCover = SNOW_COVER.value;
+  // (The holidays' snow is a dusting on a ploughed field: a wreck slides on what is under it, as on any other day.)
+  SLIDE_PROBE.snowCover = SNOW_BEACH.value ? 0 : SNOW_COVER.value;
   const kind = slideKind(x, z, SLIDE_PROBE);
   const t = SLIDE[kind] || SLIDE.grass;
   out.slide = kind;

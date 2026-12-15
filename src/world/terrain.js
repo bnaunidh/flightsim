@@ -22,7 +22,7 @@ import {
 import { cloudShadow, CLOUD_SHADE_GLSL } from './clouds.js';
 import { RENDER_ORIGIN } from '../render/render-origin.js';
 import { LAND_DEPTH } from '../render/depth-layers.js';
-import { SNOW_COVER } from '../render/surfaces.js';
+import { SNOW_COVER, SNOW_BEACH } from '../render/surfaces.js';
 import { landClimate, landCover, landGlsl, LAND_FRAG_COMMON } from './land-look.js';
 
 /**
@@ -2575,6 +2575,7 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
     shader.uniforms.uSnow = { value: new THREE.Vector2(...(tint.snow || [99999, 99999])) };
     // Snow lying from the weather (render/surfaces.js updateSurfaces), on every map.
     shader.uniforms.uSnowCover = SNOW_COVER;
+    shader.uniforms.uSnowBeach = SNOW_BEACH;
     shader.uniforms.uSeaCut = SEA_CUT;
     shader.uniforms.uSeason = SEASON_LOOK;
 
@@ -2603,6 +2604,7 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
          uniform vec3 uShallow;
          uniform vec2 uSnow;
          uniform float uSnowCover;
+         uniform float uSnowBeach;
          uniform float uSeaCut;
          uniform vec4 uSeason;`
       )
@@ -2662,10 +2664,14 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
         // steep faces keep their rock — snow does not sit on a cliff.
         float snow = smoothstep(uSnow.x, uSnow.y, vGroundY + (tint - 0.5) * 90.0);
         // Snow from the weather lies on everything above the tide line, thinnest where the splat noise is low.
-        snow = max(snow, uSnowCover * smoothstep(0.5, 3.0, vGroundY) * mix(0.75, 1.0, tint));
+        // (The season's snow, uSnowBeach: a dusting — thin where the grass shows through it, none on the sand, and a
+        // little greyer than the high ground's: the picture is exposed for grass, and a whole island of sunlit white burns out.)
+        float lying = uSnowCover * smoothstep(0.5, 3.0, vGroundY) * mix(mix(0.75, 1.0, tint), 0.4 + 0.6 * smoothstep(0.25, 0.85, tint * 0.5 + mask * 0.5), uSnowBeach) * (1.0 - uSnowBeach * smoothstep(0.25, 0.6, vBlend.x));
+        vec3 snowCol = mix(vec3(0.93, 0.95, 0.99), vec3(0.60, 0.63, 0.69), uSnowBeach * step(snow, lying));
+        snow = max(snow, lying);
         if (uSeason.w > 0.5) snow = max(snow, smoothstep(uSeason.w, uSeason.w + 140.0, vGroundY + (tint - 0.5) * 90.0));
         snow *= 1.0 - vBlend.z * 0.55;
-        blended.rgb = mix(blended.rgb, vec3(0.93, 0.95, 0.99), snow);
+        blended.rgb = mix(blended.rgb, snowCol, snow);
         diffuseColor *= blended;
         `
       );

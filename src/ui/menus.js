@@ -1925,8 +1925,16 @@ export class Menus {
             </select>
           </label>
           <label class="check check-perf"><input type="checkbox" data-set="festivePlanes"><span>…and on the aircraft</span></label>
-          <p class="hint">Trees, wreaths and steady lights at every airport; a snowflake and a greeting on the aircraft,
-          a wreath on the parked ones. The lights never blink.</p>
+          <label class="field"><span>Snow</span>
+            <select data-set="festiveSnow">
+              <option value="auto">Automatic — with the decorations</option>
+              <option value="on">On</option>
+              <option value="off">Off</option>
+            </select>
+          </label>
+          <p class="hint">Trees, wreaths and steady lights at every airport; snowflakes, a greeting and a holiday band
+          on the aircraft, a wreath on the parked ones. Snow lies on the ground, the roofs and the trees and falls
+          gently near the ground; runways, taxiways and roads stay clear. The lights never blink.</p>
           <div class="fps-box">Frames per second: <b data-fps>—</b></div>
         </div>
 

@@ -8,6 +8,13 @@
  *     it): the livery layer is on it — a snowflake and a title — and it is ON
  *     THE SKIN: every decal vertex has hull under it, 12 mm away (a ray back
  *     down its normal), and lies inside the model's own bounds;
+ *   - VISIBLE FROM BEHIND (the owner, 2026-12-14: "planes should have
+ *     decorations" — they had them, on the two sides the chase camera never
+ *     sees): each airliner wears snowflakes down its spine, a red, gold and
+ *     green band over its crown, a line along each shoulder, a billboard
+ *     title and snowflakes on the fin itself; and in the chase view the
+ *     dress changes thousands of pixels of the picture (drawn with it and
+ *     without, read back off the canvas);
  *   - the title reads the right way round on both sides;
  *   - one draw per aeroplane, one material for all of them, nothing animated;
  *   - at the hub: the airport traffic's aeroplanes wear it; the parked
@@ -23,7 +30,11 @@
  */
 export const id = 'festive-planes';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const TYPES = ['skylark', 'a320', 'b747', 'a380', 'c5', 'f22', 'harrier', 'uh60'];
+export const TYPES = ['skylark', 'a320', 'b737', 'b747', 'a380', 'c5', 'f22', 'harrier', 'uh60', 'bell407'];
+/** The airliners: each must wear the whole crown dress (what the camera behind it sees). */
+export const AIRLINERS = ['a320', 'b737', 'b747', 'a380'];
+/** ...and these at least something on the hull's back. */
+export const BACKED = ['skylark', 'c5', 'uh60', 'bell407'];
 
 async function fly(sim, opts = {}) {
   await sim.startMode('free', { loadingScreen: false, time: 'day', condition: 'clear', ...opts });
@@ -131,6 +142,48 @@ export async function check(sim, r, say = () => {}) {
         const T2 = PL.debug().tracked.find((t) => t.model === sim.model);
         r.ok(`festive-planes: ${type} — with the rudder, the elevator and the ailerons hard over (both ways), the flaps run, and lifted off its wheels, every decal is still on the skin: none lies on a part that moves, and all ride with the airframe`, over === 0 && worst < 0.02 && !!g3 && g3.misses === 0 && g3.maxGap < 0.02 && !!T2 && T2.dressed && T2.patches.length >= 2,
           `worst ${(worst * 1000).toFixed(1)} mm deflected, ${g3 ? (g3.maxGap * 1000).toFixed(1) : '-'} mm back at neutral, ${over} over nothing; ${T2 ? T2.patches.length : 0} decals; struck off: ${PL.debug().avoided.filter((x) => x.startsWith(type + '|')).join('; ') || 'none'}`);
+      }
+      // WHERE THE CHASE CAMERA LOOKS: the hull's back.
+      {
+        const crown = T.patches.filter((p) => p.role === 'crown');
+        const wraps = T.patches.filter((p) => p.role === 'band' && p.side === 0);
+        const lineR = T.patches.filter((p) => p.role === 'band' && p.side > 0);
+        const lineL = T.patches.filter((p) => p.role === 'band' && p.side < 0);
+        const titleW = Math.max(0, ...T.patches.filter((p) => p.role === 'title').map((p) => p.w));
+        const fins = T.patches.filter((p) => p.role === 'flake');
+        const finW = Math.max(0, ...fins.map((p) => p.w));
+        const what = `${crown.length} snowflakes on the spine (${crown.map((p) => p.w.toFixed(1)).join(', ')} m), ${wraps.length} bands over the crown, shoulder lines ${lineR.length}+${lineL.length} runs (${lineR.concat(lineL).reduce((s, p) => s + p.w, 0).toFixed(0)} m), title ${titleW.toFixed(1)} m, ${fins.length} fin snowflakes (largest ${finW.toFixed(1)} m)`;
+        if (AIRLINERS.includes(type)) {
+          r.ok(`festive-planes: ${type} — dressed where the chase camera looks: three or more snowflakes down the spine (a metre or more), a band over the crown, a line along each shoulder; a billboard title (4 m or more) and snowflakes ON the fin (1.2 m or more)`,
+            crown.length >= 3 && crown.every((p) => p.w >= 1) && wraps.length >= 1 && lineR.length >= 1 && lineL.length >= 1 && titleW >= 4 && finW >= 1.2 && !!T.fin && fins.every((p) => Math.abs(p.at[0]) < 1.2), what);
+        } else if (BACKED.includes(type)) {
+          r.ok(`festive-planes: ${type} — something of the dress is on its back (a snowflake or a band)`, crown.length + wraps.length >= 1, what);
+        } else say(`festive-planes: ${type}: ${what}`);
+        if (type === 'a320') {
+          // Drawn in the chase view with the dress and without it, read back off the canvas: how much of the picture it changes.
+          sim.rig.setMode('chase');
+          for (let i = 0; i < 12; i++) sim.step(1 / 30);
+          const gl = sim.renderer.getContext();
+          const W = gl.drawingBufferWidth;
+          const H = gl.drawingBufferHeight;
+          const grab = () => {
+            if (sim.renderFrame) sim.renderFrame();
+            else sim.renderer.render(sim.scene, sim.camera);
+            const px = new Uint8Array(W * H * 4);
+            gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+            return px;
+          };
+          const dec = [];
+          sim.model.traverse((o) => o.name === 'Holiday dressing' && dec.push(o));
+          const withIt = grab();
+          for (const o of dec) o.visible = false;
+          const bare = grab();
+          for (const o of dec) o.visible = true;
+          let changed = 0;
+          for (let i = 0; i < withIt.length; i += 4) if (Math.abs(withIt[i] - bare[i]) + Math.abs(withIt[i + 1] - bare[i + 1]) + Math.abs(withIt[i + 2] - bare[i + 2]) > 60) changed++;
+          r.ok('festive-planes: a320 — IN THE CHASE VIEW the dress is plainly there: it changes 0.05% of the picture or more (it changed none of it before: the decals were on the two sides the camera behind never sees)', dec.length === 1 && changed / (W * H) >= 0.0005,
+            `${changed} of ${W * H} pixels (${((changed / (W * H)) * 100).toFixed(3)}%)`);
+        }
       }
       const b = T.box;
       const inside = T.patches.every((p) => p.at[0] >= b.min[0] - 0.05 && p.at[0] <= b.max[0] + 0.05 && p.at[1] >= b.min[1] && p.at[1] <= b.max[1] && p.at[2] >= b.min[2] && p.at[2] <= b.max[2]);
@@ -249,7 +302,9 @@ export async function check(sim, r, say = () => {}) {
     const wm = named(sim, /^Holiday wreaths$/);
     r.ok('festive-planes: all the parked wreaths are one draw', wm.length === 1, `${wm.length}`);
     const sill = D.parked.reduce((s, p) => s + p.sill, 0);
-    r.ok('festive-planes: after dark the parked airliners\' door lights are on (steady warm bulbs on the sill), one draw', sill >= 5 && !!D.doorLights && D.doorLights.visible, `${sill} bulbs, shown ${D.doorLights && D.doorLights.visible}`);
+    r.ok('festive-planes: after dark the parked airliners\' door lights are on (steady bulbs along the sill\'s garland), one draw', sill >= 5 && !!D.doorLights && D.doorLights.visible, `${sill} bulbs, shown ${D.doorLights && D.doorLights.visible}`);
+    const garlands = D.parked.filter((p) => p.sill);
+    r.ok('festive-planes: ...and each of those doors has its green garland, by day too (in the wreaths\' one draw)', garlands.length > 0 && garlands.every((p) => (p.garland || 0) >= p.sill - 3), garlands.map((p) => `${p.typeId}: ${p.garland || 0} lengths for ${p.sill} bulbs`).join(' | '));
     if (D.doorLights) {
       // On the skin by the door: each bulb within 25 cm of the published door skin line, at the sill's height.
       let onSill = true;
@@ -267,7 +322,7 @@ export async function check(sim, r, say = () => {}) {
           const z = pa.getZ(i) + root.position.z - tg.oz;
           const lx = x * tg.rx + z * tg.rz;
           const lz = -(x * tg.fx + z * tg.fz);
-          if (Math.abs(lz - tg.info.frontDoorZ) < 0.75 && Math.abs(y - tg.info.sill) < 0.3 && lx > 0 && Math.abs(lx - tg.info.doorX) < 0.6) near++;
+          if (Math.abs(lz - tg.info.frontDoorZ) < 0.95 && Math.abs(y - tg.info.sill) < 0.3 && lx > 0 && Math.abs(lx - tg.info.doorX) < 0.6) near++;
           const dd = Math.hypot(lx - tg.info.doorX, y - tg.info.sill, lz - tg.info.frontDoorZ);
           if (!nearest || dd < nearest.dd) nearest = { dd, lx, y, lz };
         }

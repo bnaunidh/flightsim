@@ -224,6 +224,8 @@ export const DEFAULT_SETTINGS = {
   festive: 'auto',
   /** ...and on the aeroplanes (features/festive/planes.js). */
   festivePlanes: true,
+  /** ...and snow, lying and falling (features/festive/snow.js): 'auto' follows the decorations. */
+  festiveSnow: 'auto',
   /*
    * The Free Flight sky. 'random' since wave 19 (world/wx.js): each flight
    * rolls the day's weather for the map and it changes in phases as you fly.

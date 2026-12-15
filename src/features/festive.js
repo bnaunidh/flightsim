@@ -71,6 +71,13 @@ export function decorationsOn(setting, date, forced) {
   return inSeason(date);
 }
 
+/** Is the snow down, for its setting ('auto' follows the decorations | 'on' | 'off')? */
+export function snowOn(setting, decorations) {
+  if (setting === 'on') return true;
+  if (setting === 'off') return false;
+  return !!decorations;
+}
+
 function forcedByUrl() {
   try {
     return /[?&]festive=1\b/.test(location.search);
@@ -101,6 +108,9 @@ const S = {
   on: false,
   planes: null,
   planesWanted: false,
+  lastSnow: undefined,
+  snow: null,
+  snowWanted: false,
   stats: { trees: 0, bulbs: 0, wreaths: 0, sites: 0 },
 };
 
@@ -773,6 +783,10 @@ function planesWanted(sim) {
   return wanted(sim) && !(sim && sim.settings && sim.settings.festivePlanes === false);
 }
 
+function snowWanted(sim) {
+  return snowOn((sim && sim.settings && sim.settings.festiveSnow) || 'auto', wanted(sim));
+}
+
 function tally() {
   const t = { trees: 0, bulbs: 0, wreaths: 0, sites: 0 };
   for (const s of S.sites.values()) {
@@ -893,6 +907,22 @@ function loadPlanes(sim) {
   );
 }
 
+/** The snow (./festive/snow.js): fetched the first time it is wanted. */
+function loadSnow(sim) {
+  if (S.snow) return;
+  S.snow = import('./festive/snow.js').then(
+    (M) => {
+      S.snow = M;
+      M.setOn(sim, S.snowWanted, S.group);
+      return M;
+    },
+    (e) => {
+      console.warn('[festive] the snow could not be loaded', e);
+      S.snow = { failed: true, setOn() {}, update() {}, worldBuilt() {}, debug: () => null };
+    }
+  );
+}
+
 function refresh(sim) {
   S.sim = sim || S.sim;
   const on = wanted(sim);
@@ -908,6 +938,9 @@ function refresh(sim) {
   }
   if (S.planesWanted && !S.planes) loadPlanes(sim);
   else if (S.planes && S.planes.setOn) S.planes.setOn(sim, S.planesWanted, S.group);
+  S.snowWanted = snowWanted(sim);
+  if (S.snowWanted && !S.snow) loadSnow(sim);
+  else if (S.snow && S.snow.setOn) S.snow.setOn(sim, S.snowWanted, S.group);
 }
 
 registerExtension({
@@ -925,21 +958,28 @@ registerExtension({
     _townBulbs = null;
     S.stats = { trees: 0, bulbs: 0, wreaths: 0, sites: 0 };
     if (S.planes && S.planes.worldBuilt) S.planes.worldBuilt(sim, group);
+    if (S.snow && S.snow.worldBuilt) S.snow.worldBuilt(sim, group);
     refresh(sim);
   },
   startMode(sim) {
     refresh(sim);
   },
+  stop(sim, why) {
+    if (why === 'menu' && S.snow && S.snow.rest) S.snow.rest();
+  },
   update(sim, dt) {
     // Settings → Graphics changed it: two compares a frame.
     const setting = sim && sim.settings ? sim.settings.festive : 'auto';
     const planes = sim && sim.settings ? sim.settings.festivePlanes : undefined;
-    if (setting !== S.lastSetting || planes !== S.lastPlanes) {
+    const snow = sim && sim.settings ? sim.settings.festiveSnow : undefined;
+    if (setting !== S.lastSetting || planes !== S.lastPlanes || snow !== S.lastSnow) {
       S.lastSetting = setting;
       S.lastPlanes = planes;
+      S.lastSnow = snow;
       refresh(sim);
     }
     if (S.planes && S.planes.update) S.planes.update(sim, dt);
+    if (S.snow && S.snow.update) S.snow.update(sim, dt);
     if (!S.on) return;
     if (S.outQueue.length) buildNextOutstation();
     else if (S.townQueue.length) buildNextTown(sim);
@@ -987,6 +1027,8 @@ export function festiveDebug() {
     sites: [...S.sites.entries()].map(([key, s]) => ({ key, x: s.x, y: s.y, z: s.z, shown: !!s.root.parent && s.root.visible, ...s.stats })),
     planes: S.planes && S.planes.debug ? S.planes : null,
     planesWanted: S.planesWanted,
+    snow: S.snow && S.snow.debug ? S.snow : null,
+    snowWanted: S.snowWanted,
     /** Build whatever is still queued, now (the tests do not wait a frame a field). */
     flush() {
       let n = 0;
@@ -995,7 +1037,7 @@ export function festiveDebug() {
       while (S.townQueue.length && n++ < 128) buildNextTown(S.sim);
       return S.outQueue.length + S.townQueue.length;
     },
-    whenReady: () => Promise.all([S.outMod, S.planes].filter((p) => p && p.then)),
+    whenReady: () => Promise.all([S.outMod, S.planes, S.snow].filter((p) => p && p.then)),
     /** Pretend it is another day ('auto' out of season), or null for the device's clock. */
     setToday(date) {
       S.today = date || null;

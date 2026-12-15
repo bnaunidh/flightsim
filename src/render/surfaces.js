@@ -53,6 +53,17 @@ const wet = [];
  * and wet. Shared by every terrain material, so no recompile.
  */
 export const SNOW_COVER = { value: 0 };
+/**
+ * The season's snow (features/festive/snow.js, only while the holiday snow is
+ * on; all zero otherwise, and then nothing here changes anything): `floor` is
+ * the least the lying snow may be, `fall` a gentle snowfall when the sky has
+ * none of its own (world/precip.js), `fade` its opacity (it thins out with
+ * height and speed), `share` how much of the flake block is drawn and `box`
+ * the half-width of the block round the camera, metres.
+ */
+export const SNOW_SEASON = { floor: 0, fall: 0, fade: 1, share: 0.5, box: 28 };
+/** 1 while the lying snow is the season's and not the weather's: it keeps off the sand (the beaches stay beaches). */
+export const SNOW_BEACH = { value: 0 };
 /** The in-cloud whiteout's colour by daylight (0..1): white by day, moonlit blue-grey at night. */
 const _wo = new THREE.Color();
 const _woDay = new THREE.Color(0xdfe6ee);
@@ -351,7 +362,9 @@ export function updateSurfaces(weather, dt = 1 / 60) {
   const want = Math.max(0, Math.min(1, Math.max(c.rain || 0, (c.snow || 0) * 1.3)));
   const step = dt > 0 ? dt : 0;
   // Lying snow: settles over about a minute of snow (a light fall lies thinner), melts over five once it stops.
-  const lie = Math.min(1, (c.snow || 0) * 1.7);
+  const fell = Math.min(1, (c.snow || 0) * 1.7);
+  const lie = Math.max(fell, SNOW_SEASON.floor);
+  SNOW_BEACH.value = lie > fell ? 1 : 0;
   const sc = SNOW_COVER.value;
   if (lie > sc) SNOW_COVER.value = Math.min(lie, sc + step / SNOW_SETTLE_S);
   else if (lie < sc) SNOW_COVER.value = Math.max(lie, sc - step / SNOW_MELT_S);

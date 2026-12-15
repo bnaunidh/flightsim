@@ -370,7 +370,7 @@ const FRAG_COVER = (detail, ring, ringSnow) => `
     // The cold band's low ground: lying in drifts, thin on the rock. And the weather's snow, over everything.
     // (Not past the sea: the ring keeps its own snow line.)
     snowC = max(snowC, cold * smoothstep(2.0, 16.0, vGroundY) * smoothstep(0.34, 0.56, wtNoise(wp / 260.0) * 0.6 + wtNoise(wp / 58.0) * 0.4) * (1.0 - vBlend.z * 0.7) * 0.92 * (1.0 - smoothstep(101000.0, 104000.0, max(abs(wp.x), abs(wp.y)))));
-    snowC = max(snowC, uSnowCover * smoothstep(0.5, 3.0, vGroundY) * mix(0.75, 1.0, tint) * (1.0 - vBlend.z * 0.55)) * (1.0 - townK);
+    snowC = max(snowC, uSnowCover * smoothstep(0.5, 3.0, vGroundY) * mix(0.75, 1.0, tint) * (1.0 - vBlend.z * 0.55) * (1.0 - uSnowBeach * clamp(bio.x + smoothstep(0.25, 0.6, vBlend.x), 0.0, 1.0))) * (1.0 - townK);
     base = mix(base, vec3(0.86, 0.89, 0.95), snowC);
     ${ring}
     // Grain close in.
