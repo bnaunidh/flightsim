@@ -40,6 +40,15 @@
  *      sky it sets nothing. The floor-path lights are a line each side of
  *      every aisle. The A380's front stair has a sweeping foot that is its
  *      look alone: the plan's ramp and walls are the straight stair's.
+ *  10. THE CHRISTMAS CABINS (2026-12-14), inside 6: the garland runs every
+ *      cabin's whole length (stopping at bulkheads, galleys, lavatories and
+ *      stairwells),
+ *      a festive tray at every galley, presents on the first-class ottomans
+ *      and a few empty seats, the two crew's scarves, the Christmas night
+ *      light (MOOD.xmas) — all of it steady and none of it on a clock; the
+ *      snow at the windows is a file of its own (window-snow.js: it is the
+ *      one thing that moves), behind its switch, only when it snows and only
+ *      slow; Low has the garland and the tree only.
  *   9. THE QUIET PODS (2026-12-11: what flickered as you walked the business
  *      cabins, by the flash gate's probe). A pod's rim is a shade under its
  *      shell, its lining and piping one tone, its pillow a soft grey, its
@@ -245,10 +254,33 @@ ok('the stairs have no key and no button: a stair is a ramp of floor in the plan
 const dc = src('src/features/interiors/decor.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 ok('the garland\'s bows and bulbs are a hook apart: under three a second walked past at any pace the game has (never a strobe)', (await load('src/features/interiors/decor.js')).GARLAND.hook >= 0.8 && (await load('src/features/interiors/walk.js')).PACE.brisk / 0.8 < 3 && /const WALK_MS = 1\.1;/.test(idx));
 ok('the decorations have no clock: nothing in decor.js reads time or animates (steady lights)', !/performance\.now|Date\.now|requestAnimationFrame|setInterval|setTimeout|update\s*\(|Math\.sin\([^)]*\b(t|time|clock)\b\s*\*/.test(dc.replace(/Math\.sin\(Math\.PI \* t\)/g, '')));
+{
+  const WS = await load('src/features/interiors/window-snow.js');
+  const ws = src('src/features/interiors/window-snow.js').replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  ok('the snow at the windows is the one thing of the cabin\'s Christmas that moves, and it is a file of its own behind one switch (WINDOW_SNOW)', WS.WINDOW_SNOW === true && /if \(!WINDOW_SNOW \|\| search === '0'\) return 0;/.test(ws) && !/window-snow/.test(dc) && !/performance\.now|Date\.now|setInterval|setTimeout|requestAnimationFrame/.test(ws));
+  {
+    // The season's snow (features/festive/snow.js holds the ground white through render/surfaces.js SNOW_SEASON.floor).
+    const SURF = await load('src/render/surfaces.js');
+    const was = { ...SURF.SNOW_SEASON };
+    const dry = WS.snowOutside({}, '');
+    SURF.SNOW_SEASON.floor = 0.92;
+    const lying = WS.snowOutside({}, '');
+    // Its own flakes stopped (the pilot's cabin walk is "indoors" to it), or on: the windows the same.
+    SURF.SNOW_SEASON.fall = 0.3;
+    const falling = WS.snowOutside({ weather: { cond: { snow: 0, rain: 0, cloud: 0 }, windVector: () => ({ x: 0, y: 0, z: 0 }) } }, '');
+    const over = WS.snowOutside({ seasonSnow: 0 }, '');
+    Object.assign(SURF.SNOW_SEASON, was);
+    const fsn = src('src/features/festive/snow.js');
+    ok('the windows follow the SEASON\'s snow (Settings → Snow; features/festive/snow.js): while it has the ground white it snows at the windows, whether or not its own flakes are falling round the camera; with it off, not', dry === 0 && lying === WS.SNOW.season && falling === WS.SNOW.season && over === 0 && WS.SNOW.season > 0.2 && WS.SNOW.season <= 1 && /SNOW_SEASON\.floor = COVER;/.test(fsn) && /SNOW_SEASON\.floor = 0;/.test(fsn) && /import \{ SNOW_SEASON \} from '\.\.\/\.\.\/render\/surfaces\.js';/.test(ws), `dry ${dry}, lying ${lying}, falling ${falling}`);
+  }
+  ok('it snows at the windows when the weather snows, or the season does (sim.seasonSnow), or ?cabinsnow=1 says so; ?cabinsnow=0 never', WS.snowOutside({ seasonSnow: 0.6 }, '') === 0.6 && WS.snowOutside({}, '') === 0 && WS.snowOutside(null, '') === 0 && WS.snowOutside({}, '1') === 1 && WS.snowOutside({ seasonSnow: 1 }, '0') === 0 && WS.snowOutside({ seasonSnow: 7 }, '') === 1 && /snowIntensity\(sim\.weather\)/.test(ws));
+  ok('gentle: a flake is a soft dot of nine pixels at most and a slow fall, fading in and out at the ends of its fall (no pop), gone between taxiing and flying speed', /clamp\(uPx \* \(0\.6 \+ seed\.z \* 0\.8\) \/ d, 2\.0, 9\.0\)/.test(ws) && /vA = smoothstep\(0\.0, 0\.12, f\) \* \(1\.0 - smoothstep\(0\.88, 1\.0, f\)\);/.test(ws) && WS.SNOW.fall <= 1.5 && WS.SNOW.opacity <= 0.8 && WS.SNOW.fadeFrom >= 10 && WS.SNOW.fadeTo <= 45 && !/smoothstep\((0\.5|1\.0), 0\.(12|88)/.test(ws));
+  ok('the passenger seat and the pilot\'s walk both ask the cabin what is outside, after its sky', /if \(S\.cabin\.setOutside\) S\.cabin\.setOutside\(sim, dt\);/.test(idx) && /if \(c\.setOutside\) c\.setOutside\(sim, dt\);/.test(wk));
+}
 const bd = src('src/features/interiors/build.js');
 ok('the decorations follow the game\'s own holiday setting (festive.js), not a date of their own', /festiveOn\(\)/.test(bd) && !/new Date|getMonth/.test(bd + dc) && /export function festiveOn/.test(src('src/features/festive.js')));
 const sw = src('sw.js');
-ok('every interiors file is precached (sw.js)', ['gate', 'plan', 'build', 'decor', 'hook', 'walk', 'furniture', 'materials'].every((f) => sw.includes(`'src/features/interiors/${f}.js'`)));
+ok('every interiors file is precached (sw.js)', ['gate', 'plan', 'build', 'decor', 'hook', 'walk', 'furniture', 'materials', 'window-snow'].every((f) => sw.includes(`'src/features/interiors/${f}.js'`)));
 // The interior builds without a browser (a stub canvas), High and Low, and is the generic cabin underneath.
 const BLD = await load('src/features/interiors/build.js');
 const CAB = await load('src/features/passenger/cabin.js');
@@ -265,8 +297,116 @@ for (const [idn, n] of [['a380', 'A380'], ['b747', '747']]) {
   hi.setDecor(true);
   const d = hi.stats().interior;
   ok(`${n}: decorations up: garland down both side bins at every cabin front, a tree, bulbs, bows`, d.decor && d.decorStats.garlands >= d.decorStats.fronts * 2 && d.decorStats.trees >= 1 && d.decorStats.bulbs >= d.decorStats.garlands * 3 && d.decorStats.bows > 20, JSON.stringify(d.decorStats));
+  /* ---- 10. the Christmas cabins ---- */
+  {
+    const DCX = await load('src/features/interiors/decor.js');
+    const P = hi.plan;
+    const st = d.decorStats;
+    const deckLen = Object.values(P.decks).reduce((q, k) => q + (k.zr - k.zf), 0);
+    ok(`${n}: the garland runs the whole length of the bins: well over the decks' own length of it (it was 2.4 m at each cabin's front)`, st.metres > deckLen * 1.7 && st.garlands > st.fronts * 2, `${st.metres} m in ${st.garlands} runs; decks ${deckLen.toFixed(0)} m`);
+    const bad = [];
+    for (const [dk, cab] of [['main', hi], ['upper', hi.upper]]) {
+      const lines = [[cab.binIn - 0.06, false]];
+      if (cab.cab.wide && cab.cols.aisles.length === 2) lines.push([cab.centerBin().x + 0.06, true]);
+      for (const [x, centre] of lines) {
+        const runs = DCX.garlandRuns(P, dk, x, centre);
+        if (!runs.length) bad.push(`${dk} ${x.toFixed(2)}: no garland`);
+        for (const run of runs) {
+          const z1 = run.z0 + run.len;
+          if (run.len < DCX.GARLAND.hook - 1e-9 || run.z0 < P.decks[dk].zf || z1 > P.decks[dk].zr) bad.push(`${dk} ${run.z0.toFixed(1)} off the deck`);
+          if (Math.abs(run.len / DCX.GARLAND.hook - Math.round(run.len / DCX.GARLAND.hook)) > 1e-6) bad.push(`${dk} ${run.z0.toFixed(1)}: not a whole number of hooks`);
+          for (const q of P.pieces) {
+            if (q.deck !== dk) continue;
+            if (q.kind === 'bulkhead' && q.z > run.z0 - 0.2 && q.z < z1 + 0.2) bad.push(`${dk} ${run.z0.toFixed(1)} through a bulkhead`);
+            if (['galley', 'lav'].includes(q.kind) && x > q.x0 && x < q.x1 && q.z1 > run.z0 - 0.1 && q.z0 < z1 + 0.1) bad.push(`${dk} ${run.z0.toFixed(1)} through a ${q.kind}`);
+          }
+          if (centre) for (const sw2 of P.stairs) if (sw2.lower === dk && !sw2.corridor && sw2.z1 > run.z0 && sw2.z0 < z1) bad.push(`${dk} ${run.z0.toFixed(1)} over a stairwell`);
+        }
+      }
+    }
+    ok(`${n}: dressed like the first build's at the front of each run (a bulb to a hook, the hooks ${DCX.GARLAND.hook} m apart) and sparser past it (a bow and a bauble every ${DCX.GARLAND.far} m, no bulbs): not a bright regular row the whole way`, DCX.GARLAND.far >= DCX.GARLAND.hook * 2 && st.bows > st.garlands * 3 && st.bows < st.metres / DCX.GARLAND.hook * 0.8 && st.bulbs < st.bows && /if \(!front\) continue;/.test(dc), `${st.bows} bows and ${st.bulbs} bulbs on ${st.metres} m`);
+    ok(`${n}: it stops at every bulkhead, at a galley or a lavatory that stands up into the bins, and (the centre bins) at a stairwell`, bad.length === 0, bad.slice(0, 4).join('; '));
+    ok(`${n}: no wreaths in the cabin: a ring at eye height beside an aisle goes by at arm's length (measured: +0.6% to +2.1% of the screen by the probe; the line is +0.5%)`, !('wreaths' in st) && !DCX.wreathSpots && !/function (wreath|swag)\(/.test(dc) && !/TorusGeometry/.test(dc));
+    const sp = DCX.spreadSpots(P);
+    const sideG = P.pieces.filter((k) => k.kind === 'galley' && DCX.bySide(k, P.decks[k.deck]));
+    ok(`${n}: a festive tray at every galley that stands against the side (${sideG.length} of ${P.counts.galleys}: the door lobbies' and the tail's), on its worktop and its own face; none on a galley between the aisles, an arm's length from the walk down the cabin`, st.spreads === sp.length && sp.length === sideG.length && sp.length >= 1 && sp.every((q) => {
+      const at = q.at(q.u, 0);
+      const g = sideG.find((k) => k.deck === q.deck && at[0] >= k.x0 - 1e-6 && at[0] <= k.x1 + 1e-6 && at[1] >= k.z0 - 1e-6 && at[1] <= k.z1 + 1e-6);
+      return !!g && q.w <= 0.34 && Math.abs(q.y - P.decks[q.deck].y - 1.006) < 1e-9 && Math.max(Math.abs(g.x0), Math.abs(g.x1)) > Math.max(...P.decks[q.deck].aisles.map(Math.abs)) + 0.6;
+    }) && P.pieces.some((k) => k.kind === 'galley' && !DCX.bySide(k, P.decks[k.deck])) && 0.19 <= PL.WALKER.r, `${st.spreads} trays`);
+    const suites = P.pieces.filter((q) => q.kind === 'suite');
+    const sg = DCX.suiteGifts(P);
+    ok(`${n}: a present on the ottoman of every first-class suite (${suites.length}): inside its suite, at the ottoman's height`, sg.length === suites.length && sg.every((q, i) => q.x > suites[i].x0 && q.x < suites[i].x1 && q.z > suites[i].z0 && q.z < suites[i].z0 + 0.5 && Math.abs(q.y - P.decks[q.deck].y - 0.38) < 1e-9));
+    const all = DCX.seatGifts(hi);
+    const upAll = DCX.seatGifts(hi.upper);
+    const taken = new Set(hi.taken);
+    const ncol = hi.cols.seats.length;
+    const seatOf = (q) => { const c = hi.cols.seats.findIndex((k) => Math.abs(k.x - q.x) < 1e-6); let rr = -1; for (let r = 0; r < hi.rows; r++) if (Math.abs(hi.zOf(r) - 0.02 - q.z) < 1e-6) rr = r; return rr * ncol + c; };
+    ok(`${n}: a present or a card on the empty seats (a flight is nearly full: a seat here and there), never your own seat, never a taken one, never two side by side, on the cushion`, all.length > 3 && all.every((q) => { const i = seatOf(q); return i >= 0 && !taken.has(i) && i !== hi.seatIndex && hi.rowOk(Math.floor(i / ncol)) && Math.abs(q.y - hi.y0 - 0.5) < 1e-9; }) && all.every((q, i) => !i || seatOf(q) - seatOf(all[i - 1]) >= 2) && st.gifts + st.cards === suites.length + all.length + upAll.length && st.cards === all.filter((q) => q.card).length + upAll.filter((q) => q.card).length, `${st.gifts} presents and ${st.cards} cards; ${all.length} + ${upAll.length} empty seats have one`);
+    const g = DCX.scarfGeometry(false);
+    g.computeBoundingBox();
+    const bb = g.boundingBox;
+    const col = g.attributes.color;
+    ok(`${n}: the crew's scarf: red, at the neck of a standing person (1.3 to 1.55 m up, within their shoulders), on both crew and only while the decorations are up`, d.scarves === 2 && hi.stats().interior.scarves === 2 && bb.min.y > 1.28 && bb.max.y < 1.56 && bb.max.x < 0.18 && bb.min.x > -0.18 && col.getX(0) > col.getY(0) * 3 && hi.scarves.count === 2 && hi.scarves.material === hi.standing.clothes.material);
+    hi.poseCrew(0.1, true);
+    const THREE = await load('src/vendor/three.module.js');
+    const A4 = new THREE.Matrix4();
+    const B4 = new THREE.Matrix4();
+    let follows = true;
+    for (let j = 0; j < 2; j++) {
+      hi.standing.clothes.getMatrixAt(j, A4);
+      hi.scarves.getMatrixAt(j, B4);
+      if (A4.elements.some((v, k) => Math.abs(v - B4.elements[k]) > 1e-9)) follows = false;
+    }
+    ok(`${n}: the scarves stand where the crew stand, as they walk the aisle`, follows);
+    // (poseCrew asks the game's holiday setting every half second, and in node there is none: up again.)
+    hi.setDecor(true);
+    ok(`${n}: all of it is two meshes on the cabin's own materials, under a tenth of the interior's triangles`, hi.decor.root.children.length === 2 && hi.decor.root.children[0].material === hi.mat && hi.decor.root.children[1].material === hi.glowMat && st.tris < a.tris * 0.1 && hi.stats().draws <= a.draws + 3, `${st.tris} of ${a.tris} triangles; ${hi.stats().draws} draws (${a.draws} without)`);
+    // The Christmas night light.
+    hi.setSky(0, -14);
+    const xg = hi.glowMat.color.toArray().map((v) => v.toFixed(3)).join('/');
+    const xl = hi.mat.emissive.r;
+    hi.setDecor(false);
+    const ng = hi.glowMat.color.toArray().map((v) => v.toFixed(3)).join('/');
+    const same = hi.setSky(0, -14) === false;
+    hi.setDecor(true);
+    ok(`${n}: at night with the decorations up the cabin's light is MOOD.xmas (a red-gold glow, a candle's warmth, dimmer than the plain night's never brighter); down, the plain night's at once; asked again with the same sky it sets nothing (steady)`, xg === BLD.MOOD.xmas.glow.map((v) => v.toFixed(3)).join('/') && ng === BLD.MOOD.night.glow.map((v) => v.toFixed(3)).join('/') && Math.abs(xl - BLD.MOOD.xmas.lit[0]) < 1e-9 && same && hi.glowMat.color.toArray().map((v) => v.toFixed(3)).join('/') === xg && BLD.MOOD.xmas.glow[0] > BLD.MOOD.xmas.glow[1] * 2 && BLD.MOOD.xmas.glow[1] > BLD.MOOD.xmas.glow[2] && BLD.MOOD.xmas.lit.reduce((q, v) => q + v, 0) <= BLD.MOOD.night.lit.reduce((q, v) => q + v, 0) && hi.upper.glowMat.color.equals(hi.glowMat.color), `glow ${xg} (plain ${ng})`);
+    hi.setSky(1, 60);
+    ok(`${n}: by day the decorations change nothing of the cabin's light`, Math.abs(hi.mat.emissive.r - BLD.MOOD.day.lit[0]) < 1e-9 && hi.glowMat.color.r === 1 && hi.glowMat.color.b === 1);
+    // Snow at the windows.
+    const WS = await load('src/features/interiors/window-snow.js');
+    const still = { aircraft: { groundSpeed: 0 }, weather: null };
+    ok(`${n}: no snow at the windows when it is not snowing: nothing is built`, hi.setOutside({ ...still }, 0.033) === false && !hi.snow && hi.stats().interior.snow === null);
+    const shown = hi.setOutside({ ...still, seasonSnow: 0.8 }, 0.033);
+    const sn = hi.stats().interior.snow;
+    const pos = hi.snow.points.geometry.attributes.position;
+    const bandA = hi.snow.points.geometry.attributes.band;
+    let inside = 0;
+    let offBand = 0;
+    const Wmin = Math.min(...Object.values(P.decks).map((k) => k.W));
+    const wys = Object.values(P.decks).map((k) => k.cab.windowY);
+    for (let i = 0; i < pos.count; i++) {
+      if (Math.abs(pos.getX(i)) < Wmin + 0.3) inside++;
+      if (!wys.some((wy) => bandA.getX(i) < wy - 0.5 && bandA.getX(i) + WS.SNOW.tall > wy + 0.5)) offBand++;
+    }
+    ok(`${n}: snowing (the season's snow, sim.seasonSnow), it goes by the windows of both decks: one Points draw, every flake outside the walls in a band about a deck's windows`, shown === true && sn.shown && sn.flakes === WS.SNOW.flakes * 4 && hi.snow.points.isPoints && (() => { const hits = []; hi.snow.points.raycast({ ray: null }, hits); return hits.length === 0; })() && hi.snow.points.parent === hi.root && inside === 0 && offBand === 0 && sn.opacity > 0.2 && sn.opacity <= WS.SNOW.opacity, JSON.stringify(sn));
+    const f0 = hi.snow.uniforms.uFall.value;
+    const v0 = pos.version;
+    hi.setOutside({ ...still, seasonSnow: 0.8 }, 1);
+    ok(`${n}: the flakes fall in the shader (a slow fall, ${WS.SNOW.fall} m/s): no buffer is touched from frame to frame, and their brightness does not change`, Math.abs(hi.snow.uniforms.uFall.value - f0 - WS.SNOW.fall) < 1e-9 && pos.version === v0 && hi.stats().interior.snow.opacity === sn.opacity && WS.SNOW.fall <= 1.5);
+    hi.setOutside({ aircraft: { groundSpeed: 60 }, seasonSnow: 0.8 }, 0.033);
+    const fast = hi.stats().interior.snow.shown;
+    hi.setOutside({ ...still, seasonSnow: 0.8 }, 0.033);
+    hi.setDecor(false);
+    hi.setOutside({ ...still, seasonSnow: 0.8 }, 0.033);
+    const offShown = hi.stats().interior.snow.shown;
+    hi.setDecor(true);
+    ok(`${n}: none at flying speed (they would be streaks at the glass), none with the decorations down, none on Low`, fast === false && offShown === false && WS.snowAtSpeed(0) === 1 && WS.snowAtSpeed(WS.SNOW.fadeTo) === 0 && (lo.setDecor(true), lo.setOutside({ ...still, seasonSnow: 1 }, 0.033)) === false && !lo.snow);
+    ok(`${n}: Low has the garland and the tree, and none of the small things (no trays or presents)`, (() => { const q = lo.stats().interior.decorStats; return q.garlands === st.garlands && q.trees === st.trees && q.spreads === 0 && q.gifts === 0 && q.cards === 0 && q.tris < st.tris * 0.7; })(), JSON.stringify(lo.stats().interior.decorStats));
+    lo.setDecor(false);
+  }
   hi.setDecor(false);
-  ok(`${n}: decorations down: hidden, the interior untouched`, !hi.stats().interior.decor && hi.stats().draws >= a.draws);
+  ok(`${n}: decorations down: hidden, the interior untouched`, !hi.stats().interior.decor && hi.stats().draws >= a.draws && hi.stats().interior.scarves === 0);
   // The polish pass: channels, baked light, the parts.
   const meshes = (I) => { const out = []; I.root.traverse((o) => { if (o.isMesh) out.push(o); }); return out; };
   const hm = meshes(hi);

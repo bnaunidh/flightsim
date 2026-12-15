@@ -439,7 +439,7 @@ export function boardCanvas() {
 }
 
 /** The departures board: `rows` are { time, flight, to, gate, status }. */
-export function drawBoard(c, title, rows) {
+export function drawBoard(c, title, rows, festive = false) {
   const g = c.getContext('2d');
   const W = c.width;
   const H = c.height;
@@ -458,7 +458,8 @@ export function drawBoard(c, title, rows) {
   for (const [x, t] of cols) g.fillText(t, x, 80);
   g.font = font(26);
   const rowH = 41;
-  rows.slice(0, 10).forEach((r, i) => {
+  // (While the holiday decorations are up the last line is the season's greeting: nine flights and it.)
+  rows.slice(0, festive ? 9 : 10).forEach((r, i) => {
     const y = 118 + i * rowH;
     if (i % 2) {
       g.fillStyle = '#141923';
@@ -476,4 +477,43 @@ export function drawBoard(c, title, rows) {
     g.fillStyle = '#9aa5b1';
     g.fillText('No departures just now', 22, 130);
   }
+  if (festive) drawBoardGreeting(g, W, H, rowH);
+}
+
+/** The words along the foot of a departures board while the holiday decorations are up. */
+export const BOARD_GREETING = 'Season’s Greetings  ·  Happy Holidays';
+
+/**
+ * The board's last line, as a real airport's has it in December: a deep red band, the greeting in cream, a sprig of
+ * holly each end. Drawn with the board (every twelve seconds, the same every time): nothing in it moves or blinks.
+ */
+function drawBoardGreeting(g, W, H, rowH) {
+  const y0 = H - rowH - 6;
+  g.fillStyle = '#7a1420';
+  g.fillRect(0, y0, W, H - y0);
+  g.fillStyle = '#8f6f2c';
+  g.fillRect(0, y0, W, 4);
+  const cy = y0 + (H - y0) / 2 + 2;
+  if (typeof g.beginPath === 'function' && typeof g.arc === 'function') {
+    for (const hx of [46, W - 46]) {
+      g.fillStyle = '#2c8a4a';
+      for (const s of [-1, 1]) {
+        g.beginPath();
+        if (typeof g.ellipse === 'function') g.ellipse(hx + s * 15, cy + 3, 17, 7, s * 0.5, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.fillStyle = '#e0303c';
+      for (const [bx, by] of [[-5, -3], [5, -3], [0, 5]]) {
+        g.beginPath();
+        g.arc(hx + bx, cy + by, 4.2, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+  }
+  g.fillStyle = '#fff4dc';
+  g.font = font(28);
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillText(BOARD_GREETING, W / 2, cy);
+  g.textAlign = 'left';
 }

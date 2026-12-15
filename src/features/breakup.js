@@ -683,6 +683,7 @@ export function breakModel(sim, model, type, hit) {
     midair: !!hit.midair,
     zones: hit.zones,
     zone: hit.zone,
+    tear: !!hit.tear,
   }, asg.boxes);
   // Every number a crash draws comes from its seed: the same crash twice is the same crash (the replay's).
   const rand = rng(hit.seed != null ? hit.seed : S.seed || ((S.clock * 1000) | 0));
@@ -1582,8 +1583,8 @@ function damaged(sim, d) {
   const ac = sim.aircraft;
   if (ac.crashed) return;
   poseLikeAircraft(sim.model, ac);
-  // The knock's severity (0.08..0.75) as closing energy: a hard knock snaps a tip.
-  const energy = clamp(d.severity, 0, 1) * 40;
+  // The knock's severity (0.08..0.75) as closing energy: a hard knock snaps a tip. (`energy`: the caller's own, knock().)
+  const energy = Number.isFinite(d.energy) ? d.energy : clamp(d.severity, 0, 1) * 40;
   const res = breakModel(sim, sim.model, sim.aircraftType, {
     world: d.point,
     normal: groundNormal(d.point.x, d.point.z, new THREE.Vector3()),
@@ -1591,6 +1592,8 @@ function damaged(sim, d) {
     survivable: true,
     // Which part the flight model says it was: a wing's tip, not whatever zone the point happens to be nearest.
     zones: KNOCK_ZONES[d.part] || null,
+    zone: d.zone || undefined,
+    tear: !!d.tear,
     bodyVel: ac.vel.clone(),
     omega: ac.omega.clone().applyQuaternion(ac.quat),
     owner: 'player',
@@ -1602,9 +1605,55 @@ function damaged(sim, d) {
   // this airframe is meant to look damaged and must not be tidied back.
   ac.lost = lostFrom(res.asg.layout, res.plan, ac.lost);
   const gone = res.plan.pieces.flat();
-  if (S.fx) S.fx.sparks(d.point.x, d.point.y, d.point.z, 12, 10, ac.vel);
+  if (S.fx && !d.quiet) S.fx.sparks(d.point.x, d.point.y, d.point.z, 12, 10, ac.vel);
   const say = gone.map((z) => DAMAGE_WORDS[z]).find(Boolean);
   if (say && sim.hud && sim.hud.notify) sim.hud.notify(say, 'warn', 5);
+  return res;
+}
+
+/**
+ * The damage model's own knocks (./damage-model.js), on a zone it names:
+ *   { point (world), part, zone ('gearL': that leg and no other), energy
+ *     (J/kg; a leg folds at 4), tear (a leg torn off, not folded), quiet }
+ * Returns what the break-up made of it (the plan's actions), or null.
+ */
+export function knock(sim, d) {
+  if (!live() || !d || !d.point) return null;
+  try {
+    const res = damaged(sim, d);
+    return res ? res.plan.actions.map((a) => ({ zone: a.zone, action: a.action })) : null;
+  } catch (err) {
+    if (!S.warned) console.warn('[breakup] a knock could not be shown:', err);
+    S.warned = true;
+    return null;
+  }
+}
+
+/** Ground Service's repair (./damage-model.js): the player's aeroplane as built again, everything that came off back on. */
+export function repairPlayer(sim) {
+  if (!sim || !sim.model || !sim.aircraft || sim.aircraft.crashed) return false;
+  const was = isBroken(sim.model) || !!sim.aircraft.lost;
+  if (S.models.has(sim.model)) unwatch(sim.model);
+  if (isBroken(sim.model)) putBack(sim.model);
+  for (let i = S.pieces.length - 1; i >= 0; i--) {
+    if (S.pieces[i].owner !== 'player') continue;
+    dropPiece(S.pieces[i]);
+    S.pieces.splice(i, 1);
+  }
+  sim.aircraft.lost = null;
+  return was;
+}
+
+/**
+ * Metal on the ground under a broken leg (./damage-model.js, every frame she
+ * slides): `n` sparks off a made surface, or dust off anything else. A few a
+ * frame, every frame — a steady trail, never a burst (flash safety).
+ */
+export function scrapeFx(x, y, z, speed, vel, paved, n = 1) {
+  if (!S.fx) return false;
+  if (paved) S.fx.sparks(x, y, z, speed, n, vel);
+  else S.fx.dust(x, y, z, 0.5 + Math.min(1, speed / 40), n);
+  return true;
 }
 
 /* ------------------------------------------------------------------ *

@@ -326,6 +326,17 @@ for (const id of ['skylark', 'meridian', 'tempest', 'f22', 'f35b', 'fa18', 'mass
       const k = plan(id, { point: centre(bx[z]), normal: [0, 1, 0], energy: 24, survivable: true });
       ok(`calibration: ${id} — a knock on ${z} takes engines only`, detached(k).every((q) => /^engine/.test(q)), names(k));
     }
+    // A leg the damage model says has gone (features/damage-model.js breakLeg, on an aeroplane that goes on): named,
+    // it folds and no other leg does; `tear`, it comes off — and nothing else comes off with it.
+    for (const z of lay.zones.filter((q) => /^gear[LRN]$/.test(q) && bx[q])) {
+      const fold = plan(id, { point: centre(bx[z]), normal: [0, 1, 0], energy: 12, survivable: true, zone: z, gearDown: 1 });
+      const legs = fold.actions.filter((a) => /^gear/.test(a.zone));
+      ok(`calibration: ${id} — ${z} giving way folds that leg, takes nothing off`, legs.some((a) => a.zone === z && a.action === 'fold') && legs.every((a) => a.zone === z || a.action !== 'detach') && detached(fold).length === 0, names(fold));
+      const tear = plan(id, { point: centre(bx[z]), normal: [0, 1, 0], energy: 60, survivable: true, tear: true, zone: z, gearDown: 1 });
+      ok(`calibration: ${id} — ${z} torn off comes off alone (no wing, no tail, no engine with it)`, detached(tear).includes(z) && detached(tear).every((q) => /^gear/.test(q)), names(tear));
+      const held = plan(id, { point: centre(bx[z]), normal: [0, 1, 0], energy: 60, survivable: true, zone: z, gearDown: 1 });
+      ok(`calibration: ${id} — (without tear, a knock you fly on from never takes a leg off)`, !detached(held).some((q) => /^gear/.test(q)), names(held));
+    }
     // A hard landing on the wheels (6 m/s down at 55 m/s along: twelve hundred feet a minute) bends things and folds
     // a leg, and tears nothing off.
     const spec = T.specFor(id);

@@ -954,7 +954,8 @@ export function planBreak(layout, hit, boxes = null) {
       continue;
     }
     if (Z.kind === 'gear') {
-      if (e >= Z.detach && gearOut > 0.5 && !hit.survivable) actions.push({ zone: id, action: 'detach', amount: 1, e, delay: id === hitZone ? 0 : clamp((dist[id] || 0) / CRACK_SPEED, 0.02, DELAY_MAX) });
+      // (`tear`: a leg torn off by something it ran into, on an aeroplane that goes on — features/damage-model.js.)
+      if (e >= Z.detach && gearOut > 0.5 && (!hit.survivable || hit.tear)) actions.push({ zone: id, action: 'detach', amount: 1, e, delay: id === hitZone ? 0 : clamp((dist[id] || 0) / CRACK_SPEED, 0.02, DELAY_MAX) });
       else if (e >= Z.fold) actions.push({ zone: id, action: 'fold', amount: clamp((e - Z.fold) / (Z.fold * 3), 0.35, 1), e, hidden: gearOut < 0.5 });
       continue;
     }

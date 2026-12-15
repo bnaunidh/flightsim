@@ -11,6 +11,13 @@
  * walls, and the floor is this building's (a second storey and stairs).
  * close() puts every bit of it back. A walker is the only thing that ever sees
  * it: an aeroplane still flies into the box.
+ *
+ * CHRISTMAS. While the game's holiday decorations are up (features/festive.js)
+ * the building is dressed: ./festive.js, fetched only then, built a part a
+ * frame with the rest (or at once if the setting is switched while somebody
+ * is inside), two meshes and a Points draw in this building's own group, a few
+ * solid things in its grid, and the greeting on the boards. Taken down and
+ * freed when the decorations come down (setFestive).
  */
 import * as THREE from '../../vendor/three.module.js';
 import { AIRPORT, OBSTACLES, MAP } from '../../world/terrain.js';
@@ -27,6 +34,7 @@ import { kerbPalms } from './dress.js';
 import { warmShadersAsync } from '../../render/shader-warm.js';
 import { Activities } from './activities.js';
 import { buildWings, Wings } from './wing.js';
+import { festiveOn } from '../festive.js';
 
 const CELL = 6;
 const STRIDE = 3.9;
@@ -50,6 +58,8 @@ export function busyness(lay) {
   return { kind: 'regional', max: 1, busy: 0.4 };
 }
 const BOARD_EVERY = 12;
+/** Seconds between looks at the holiday setting (features/festive.js): the decorations go up and come down with it. */
+const FESTIVE_EVERY = 0.5;
 /** Metres down a wing from the core's end wall: past this, the head house's own crowd is not drawn. */
 const HEAD_PEOPLE_M = 160;
 /**
@@ -229,6 +239,16 @@ export class Interior {
     this.jetFloor = null;
     this.jetCam = null;
     this.inJet = false;
+    /**
+     * Christmas (./festive.js, fetched only while the holiday decorations are up): `fest` what is built, `festOn`
+     * whether it is up, `festSolids` its solid things in the grid (they stay there, moved under the ground when it
+     * comes down: a grid has no way to take a box out).
+     */
+    this.fest = null;
+    this.festOn = false;
+    this.festT = 0;
+    this.festSolids = null;
+    this.festMod = null;
     this.hook = (x, z, y) => {
       const q = fromWorld(this.P, x, z);
       // Out past the glass, the only floor up there is a bridge's.
@@ -305,7 +325,7 @@ export class Interior {
     yield;
     this.boardCanvas = boardCanvas();
     const nowMin = new Date().getHours() * 60 + new Date().getMinutes();
-    drawBoard(this.boardCanvas, 'Departures', flightRows(this.sim, P, nowMin));
+    drawBoard(this.boardCanvas, 'Departures', flightRows(this.sim, P, nowMin), festiveOn());
     this.boardTex = new THREE.CanvasTexture(this.boardCanvas);
     this.boardTex.colorSpace = THREE.SRGBColorSpace;
     this.textures.push(this.boardTex);
@@ -336,6 +356,30 @@ export class Interior {
       this.acts = null;
     }
     yield;
+    // Christmas, if the decorations are up: fetched and hung now, a part a frame, so it is there (and its programs
+    // warm) when the doors open.
+    if (festiveOn()) {
+      this.waiting = true;
+      let mod = null;
+      const go = () => {
+        this.waiting = false;
+      };
+      this.festModule().then((m) => {
+        mod = m;
+      }).then(go, go);
+      yield;
+      if (mod && festiveOn() && !this.fest) {
+        const gen = mod.festiveSteps(P, e, this.festOpts());
+        let r = gen.next();
+        while (!r.done) {
+          yield;
+          r = gen.next();
+        }
+        this.festOn = true;
+        this.hangFestive(r.value);
+        yield;
+      }
+    }
     // Up to the GPU one a frame, and the programs linked off the main thread, before anybody looks.
     const r = this.sim.renderer;
     for (const t of this.textures) {
@@ -365,6 +409,78 @@ export class Interior {
         x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb),
         y0: this.e + s.y0, y1: this.e + s.y1, tag: s.tag,
       });
+    }
+  }
+
+  /**
+   * The holiday decorations, up or down (./festive.js: fetched the first time they go up, built once, freed when they
+   * come down). Resolves true when what is there has changed.
+   */
+  setFestive(on) {
+    on = !!on;
+    if (on === this.festOn) return Promise.resolve(false);
+    this.festOn = on;
+    this.boardT = 0;
+    if (!on) {
+      this.dropFestive();
+      return Promise.resolve(true);
+    }
+    return this.festModule().then((m) => {
+      // (It may have come down again, or the building gone, while this was fetched.)
+      if (!m || !this.festOn || this.fest || this.gone) return false;
+      this.hangFestive(m.buildFestive(this.P, this.e, this.festOpts()));
+      return true;
+    });
+  }
+
+  /** ./festive.js, fetched once (null if it would not load: the building is whole without it). */
+  festModule() {
+    if (!this.festMod) {
+      this.festMod = import('./festive.js').catch((e) => {
+        console.warn('[walk-in] the decorations did not go up', e);
+        this.festMod = null;
+        return null;
+      });
+    }
+    return this.festMod;
+  }
+
+  festOpts() {
+    const r = this.sim.renderer;
+    return { low: this.low, pixelRatio: r && r.getPixelRatio ? r.getPixelRatio() : 1 };
+  }
+
+  hangFestive(built) {
+    this.fest = built;
+    this.group.add(built.group);
+    this.solidFestive(true);
+    this.boardT = 0;
+  }
+
+  dropFestive() {
+    this.solidFestive(false);
+    if (this.fest) this.fest.dispose();
+    this.fest = null;
+  }
+
+  /** The decorations' solid things (the tree, the shops' trees, a pot by the seats): in the walker's way while they are up. */
+  solidFestive(on) {
+    if (on && !this.festSolids && this.fest) {
+      const F = this.P.F;
+      const fz = (b) => F.z(this.P.T.front + b);
+      this.festSolids = this.fest.plan.solids.map((s) => {
+        const xa = F.x(s.u0);
+        const xb = F.x(s.u1);
+        const za = fz(s.b0);
+        const zb = fz(s.b1);
+        const q = { x0: Math.min(xa, xb), x1: Math.max(xa, xb), z0: Math.min(za, zb), z1: Math.max(za, zb), y0: this.e + s.y0, y1: this.e + s.y1, tag: s.tag, up: [this.e + s.y0, this.e + s.y1] };
+        this.grid.add(q);
+        return q;
+      });
+    }
+    for (const q of this.festSolids || []) {
+      q.y0 = on ? q.up[0] : -1e6;
+      q.y1 = on ? q.up[1] : -1e6;
     }
   }
 
@@ -849,17 +965,25 @@ export class Interior {
     if (!away) this.stepPeople(dt, cam);
     if (this.wings) this.wings.update(dt, wu, walker.y > this.e + 2.5, cam);
     if (this.acts) this.acts.update(dt, walker);
+    this.festT -= dt;
+    if (this.festT <= 0) {
+      this.festT = FESTIVE_EVERY;
+      this.setFestive(festiveOn());
+    }
     this.boardT -= dt;
     if (this.boardT <= 0) {
       this.boardT = BOARD_EVERY;
       const now = new Date();
-      drawBoard(this.boardCanvas, 'Departures', flightRows(this.sim, this.P, now.getHours() * 60 + now.getMinutes()));
+      drawBoard(this.boardCanvas, 'Departures', flightRows(this.sim, this.P, now.getHours() * 60 + now.getMinutes()), this.festOn);
       this.boardTex.needsUpdate = true;
     }
   }
 
   dispose() {
     this.hide();
+    this.gone = true;
+    this.festOn = false;
+    this.dropFestive();
     if (this.acts) this.acts.dispose();
     this.acts = null;
     if (this.crowd) this.crowd.dispose();

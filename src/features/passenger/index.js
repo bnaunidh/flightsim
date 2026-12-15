@@ -595,6 +595,8 @@ export async function start(sim, opts = {}) {
     active: true,
     get pass() { return S.pass; },
     get phase() { return S.phase; },
+    /** In the cabin with the camera inside it (not the OUTSIDE view, not walked off): the season's snow stops falling. */
+    get inside() { return S.active && S.view !== 'outside' && !!S.cabin && !onFoot.active; },
     end: (w) => end(sim, w),
     state,
   };
@@ -1547,6 +1549,8 @@ function update(sim, dt) {
     // A real interior (the 747's, the A380's) follows the hour itself: the day round its windows, its night lights.
     const sky = S.cabin.setSky && sim.weather && sim.weather.timeInfo;
     if (sky) S.cabin.setSky(sky.daylight, sky.sunElev);
+    // ... and what is outside its windows (snow going by, while the holiday decorations are up and it is snowing).
+    if (S.cabin.setOutside) S.cabin.setOutside(sim, dt);
     // The rounded seats and the full people follow you up and down the aisle.
     S.cabin.setFocus(S.standing ? S.aisleZ : S.cabin.seatZ);
   }

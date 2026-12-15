@@ -68,7 +68,8 @@ import { doorsFor } from '../../aircraft/extra/airliners.js';
 import { seeded } from '../passengers/layout.js';
 import { festiveOn } from '../festive.js';
 import { planFor, stepWalk, floorAt, placeOf, solidAt, WALKER } from './plan.js';
-import { buildDecor, drawGreeting } from './decor.js';
+import { buildDecor, drawGreeting, scarfGeometry } from './decor.js';
+import { WindowSnow, snowOutside } from './window-snow.js';
 import { Materials, Parts, CHANNELS, TEXTURES, bakeShell, boxUV } from './materials.js';
 import { Fitter, ATLAS, COL } from './furniture.js';
 
@@ -78,6 +79,7 @@ import { Fitter, ATLAS, COL } from './furniture.js';
  * and its ceiling is lower.
  */
 const _mix = (a, b, t) => a + (b - a) * t;
+const _mx = new THREE.Matrix4();
 const _smooth = (t) => {
   const u = Math.max(0, Math.min(1, t));
   return u * u * (3 - 2 * u);
@@ -92,6 +94,12 @@ const _smooth = (t) => {
 export const MOOD = Object.freeze({
   day: Object.freeze({ lit: [0.52, 0.4836, 0.4264], glow: [1, 1, 1], screen: 1 }),
   night: Object.freeze({ lit: [0.17, 0.138, 0.098], glow: [0.86, 0.6, 0.36], screen: 0.8 }),
+  /**
+   * The night cabin while the holiday decorations are up: the "Christmas mood" a real crew sets — the cabin's own light
+   * a candle's warmth and a touch lower, the coves and lamps a deep red-gold. As steady as the other: it is set when
+   * the sky changes or the decorations go up or down, never from frame to frame.
+   */
+  xmas: Object.freeze({ lit: [0.18, 0.118, 0.074], glow: [0.95, 0.43, 0.25], screen: 0.8 }),
   /** The ceiling's light panels at night: out (a dull panel, not a hole). */
   panelsOff: 0.13,
 });
@@ -542,13 +550,14 @@ export class Interior extends DeckCabin {
    * part-way. Steady: nothing is set unless the daylight has changed.
    */
   setSky(daylight = 1, sunElev = 60) {
+    this.skyArgs = [daylight, sunElev];
     const d = this.mats.setSky(daylight, sunElev);
     const n = 1 - _smooth(d);
     if (this.dark != null && Math.abs(n - this.dark) < 0.004 && (n === this.dark || (n > 0 && n < 1))) return false;
     this.dark = n;
     this.hour.value = n;
     const A = MOOD.day;
-    const B = MOOD.night;
+    const B = this.decorOn ? MOOD.xmas : MOOD.night;
     const lit = [_mix(A.lit[0], B.lit[0], n), _mix(A.lit[1], B.lit[1], n), _mix(A.lit[2], B.lit[2], n)];
     const glow = [_mix(A.glow[0], B.glow[0], n), _mix(A.glow[1], B.glow[1], n), _mix(A.glow[2], B.glow[2], n)];
     for (const cabin of [this, this.upper]) {
@@ -693,10 +702,61 @@ export class Interior extends DeckCabin {
       }
     }
     if (this.decor) this.decor.root.visible = on;
+    this.setScarves(on);
+    // The night light is the season's while they are up (MOOD.xmas): asked again at the next setSky.
+    this.dark = null;
+    if (this.skyArgs) this.setSky(...this.skyArgs);
     this.drawAtlas();
     this.mapKey = null;
     if (this.mapArgs) this.drawMap(...this.mapArgs);
     return true;
+  }
+
+  /** The two cabin crew's red scarves (decor.js scarfGeometry): one instanced mesh that stands where they stand. */
+  setScarves(on) {
+    if (on && !this.scarves && this.standing && this.standing.clothes && !this.opts.noCrew) {
+      const im = new THREE.InstancedMesh(scarfGeometry(this.low), this.standing.clothes.material, 2);
+      im.name = 'interior: crew scarves';
+      im.frustumCulled = false;
+      im.castShadow = false;
+      im.receiveShadow = false;
+      im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      this.scarves = im;
+      this.root.add(im);
+      this.poseScarves();
+    }
+    if (this.scarves) this.scarves.visible = !!on;
+  }
+
+  poseScarves() {
+    const im = this.scarves;
+    if (!im || !im.visible || !this.standing) return;
+    for (let j = 0; j < 2; j++) {
+      this.standing.clothes.getMatrixAt(j, _mx);
+      im.setMatrixAt(j, _mx);
+    }
+    im.instanceMatrix.needsUpdate = true;
+  }
+
+  /**
+   * What is outside the windows this frame (the passenger seat and the pilot's walk ask it after setSky): while the
+   * decorations are up and it is snowing where the aeroplane is, snow going by both decks' windows (./window-snow.js).
+   * Built the first time it snows; never on Low.
+   */
+  setOutside(sim, dt) {
+    const amount = this.decorOn && !this.low ? snowOutside(sim) : 0;
+    if (amount <= 0 && !this.snow) return false;
+    if (!this.snow) {
+      try {
+        this.snow = new WindowSnow(this);
+        this.root.add(this.snow.points);
+      } catch (e) {
+        console.warn('[interiors] no snow at the windows', e);
+        this.snow = { set: () => false, stats: () => null, dispose() {} };
+      }
+    }
+    const ac = sim && sim.aircraft;
+    return this.snow.set(amount, ac ? ac.groundSpeed || 0 : 0, dt, this.dark || 0);
   }
 
   /** Your seat-back map, with the season's greeting along its foot while the decorations are up. */
@@ -728,6 +788,7 @@ export class Interior extends DeckCabin {
     super.poseCrew(dt, walking);
     if (!this.plan) return;
     this.upper.poseCrew(dt, false);
+    this.poseScarves();
     this.decorT += dt || 0;
     if (this.decorT > 0.5) {
       this.decorT = 0;
@@ -834,6 +895,8 @@ export class Interior extends DeckCabin {
         floors: Object.keys(this.floors),
         decor: this.decorOn && !!this.decor && this.decor.root.visible,
         decorStats: this.decor ? { ...this.decor.stats } : null,
+        scarves: this.scarves && this.scarves.visible ? this.scarves.count : 0,
+        snow: this.snow ? this.snow.stats() : null,
         dark: this.dark,
         pathLights: this.pathLights,
         walking: this.walking,
@@ -851,6 +914,14 @@ export class Interior extends DeckCabin {
   dispose() {
     if (this.decor) this.decor.dispose();
     this.decor = null;
+    if (this.scarves) {
+      if (this.scarves.parent) this.scarves.parent.remove(this.scarves);
+      this.scarves.geometry.dispose();
+      this.scarves.dispose();
+      this.scarves = null;
+    }
+    if (this.snow) this.snow.dispose();
+    this.snow = null;
     if (this.upper) this.upper.dispose();
     this.mats.dispose();
     super.dispose();

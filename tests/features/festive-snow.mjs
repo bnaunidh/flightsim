@@ -69,6 +69,7 @@ ok('...thins with speed and is gone by 70 m/s (an airliner at approach speed has
 ok('Low graphics has no flakes; Medium fewer than High', SN.FALL.share.low === 0 && SN.FALL.share.medium < SN.FALL.share.high && SN.FALL.share.high <= 0.5);
 ok('the flakes only ever lighten what is behind them (no dark specks over sunlit snow)', /blendEquation = seasonal \? THREE\.MaxEquation/.test(precip) && /uLighten/.test(precip));
 ok('no flakes indoors or on the menu', /cabinWalk && sim\.cabinWalk\.active/.test(snow) && /sim\.state === 'menu'/.test(snow));
+ok('no flakes round a seated passenger either (the cabin windows draw their own)', /sim\.paxTrip && sim\.paxTrip\.active && sim\.paxTrip\.inside/.test(snow) && /get inside\(\) \{ return S\.active && S\.view !== 'outside' && !!S\.cabin && !onFoot\.active; \}/.test(read('src/features/passenger/index.js')));
 ok('flash-safe: nothing in the snow is driven by a clock', !/requestAnimationFrame|Math\.sin\([^)]*(time|clock|now)|performance\.now|Date\.now|emissiveIntensity\s*=/.test(snow));
 
 /* ---- the cover ---- */

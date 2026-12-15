@@ -251,7 +251,8 @@ export function update(sim, dt) {
   // The fall: near the ground, out of doors, and not at speed.
   const share = FALL.share[tier] ?? FALL.share.high;
   const cam = sim.camera && sim.camera.position;
-  const indoors = !!(sim.cabinWalk && sim.cabinWalk.active);
+  // Indoors: the pilot's cabin walk, or a passenger in the cabin (its windows draw their own snow: interiors/window-snow.js).
+  const indoors = !!(sim.cabinWalk && sim.cabinWalk.active) || !!(sim.paxTrip && sim.paxTrip.active && sim.paxTrip.inside);
   if (!share || !cam || indoors || sim.state === 'menu') stopFall();
   else {
     const ac = sim.aircraft;

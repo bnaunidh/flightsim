@@ -278,7 +278,7 @@ export class Aircraft {
      * What the damage model (src/features/damage-model.js) has made of the
      * knocks: per-engine thrust, a jammed flap or rudder, a folded gear leg.
      * null until something is hurt, and handlingFor() skips it then.
-     *   { thrust, yawArm, flapsJam, rudderJam, gearGone: { left, right, nose } }
+     *   { thrust, yawArm, flapsJam, rudderJam, gearGone: { left, right, nose }, stump: { left, right, nose } }
      */
     this.hurt = null;
     /*
@@ -1884,8 +1884,12 @@ export class Aircraft {
         const local = this._tmp.copy(gp.pos);
         if (extend < 1) local.y = lerp(-0.35, gp.pos.y, extend);
         // A leg folded by a landing on a damaged undercarriage: the nacelle or the wing root scrapes on it instead.
+        // (`gearGone[leg]`: true, or 0..1 while it is giving way; `stump[leg]`: what she sits on there instead, when the damage model knows.)
         const folded = this.hurt && this.hurt.gearGone && this.hurt.gearGone[gp.name];
-        if (folded) local.y = lerp(-0.35, gp.pos.y, 0.2);
+        if (folded) {
+          const st = this.hurt.stump && this.hurt.stump[gp.name];
+          local.y = lerp(gp.pos.y, Number.isFinite(st) ? st : lerp(-0.35, gp.pos.y, 0.2), folded === true ? 1 : clamp(+folded || 1, 0, 1));
+        }
         const world = local.clone().applyQuaternion(this.quat).add(this.pos);
         const gh = Math.max(heightAt(world.x, world.z), deckY);
         const pen = gh - world.y;
@@ -1959,7 +1963,9 @@ export class Aircraft {
         const grip = surfaceGrip(paved, ice, weather.cond.rain);
         const muSide = grip.muSide;
         // A keel on land is a skid, not a wheel.
-        const muRoll = folded ? 0.5 : SPEC.floats ? SPEC.floats.skid : grip.muRoll;
+        // (A folded NOSE leg slides easier than a main one: far ahead of the centre of gravity and below it, half a g
+        // of drag there stands a light aeroplane on its nose and over it goes.)
+        const muRoll = folded ? (gp.brake ? 0.5 : 0.3) : SPEC.floats ? SPEC.floats.skid : grip.muRoll;
         // Braking is limited by the physical tip-over condition: the nose-down
         // moment it makes about the nose wheel can never exceed the moment the
         // aeroplane's own weight makes the other way. This is the real limit a
@@ -2012,6 +2018,8 @@ export class Aircraft {
     //
     // Over water the impact surface is the sea, not the sea bed — otherwise you
     // can fly thirty metres underwater quite happily.
+    // The rest of her — the wing between root and tip, the engines, the wheels (features/damage-model.js sweep): true = it crashed her.
+    if (this.sweepHook && this.sweepHook(this, dt)) return;
     for (const hp of SPEC.hardPoints) {
       const world = this._tmp.copy(hp.pos).applyQuaternion(this.quat).add(this.pos);
       const gh = heightAt(world.x, world.z);
@@ -2108,6 +2116,9 @@ export class Aircraft {
         this._reb = deck || grade.crashed ? 0 : reboundSpeed(-this.vs, SPEC);
       }
       grade.airS = airT;
+      // A hop off an undercarriage that is giving way is the same arrival, still happening: what breaks her now
+      // is whatever part meets the ground (the strike points below), not this grade.
+      if (grade.crashed && this.hurt && this.hurt.gearGone && airT < 1.5) grade.crashed = false;
       this.emit(EVENTS.TOUCHDOWN, grade);
       if (grade.crashed) {
         // A bad landing hits on the belly under the gear, not on whatever sits nearest the centre.
@@ -2439,7 +2450,10 @@ export class Aircraft {
      * speed made every contact at normal flying speed a near-certain crash,
      * which is the behaviour this was meant to replace.
      */
-    const blow = closing + speed * 0.08;
+    // Down on a broken undercarriage: her speed along the ground is the slide, not a blow, and the part coming
+    // down as the leg gives way is her sitting down on it, not the hit that ends the flight.
+    const sliding = !!(this.hurt && this.hurt.gearGone) && this.contactCount > 0 && closing < HARD * 0.6;
+    const blow = sliding ? Math.min(closing, SOFT) : closing + speed * 0.08;
     // A rub with the wheels carrying her (a nose or tail touching in the flare, barely coming down): pushed out, no hurt.
     if (!what && closing < 0.5 && this.contactCount > 0) {
       const up = surface - world.y + 0.02;
@@ -2466,10 +2480,11 @@ export class Aircraft {
      * slowly, and there is a made surface underneath.
      */
     const scraping =
-      this.gearDown
+      sliding
+      || (this.gearDown
       && this.gearPos > 0.5
       && closing < SOFT
-      && isPaved(this.pos.x, this.pos.z);
+      && isPaved(this.pos.x, this.pos.z));
     if (!scraping) {
       // Out of the ground, and a great deal slower for having hit it.
       const lift = surface - world.y + 0.05;

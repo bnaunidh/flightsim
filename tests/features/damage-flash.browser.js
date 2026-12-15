@@ -5,6 +5,8 @@
  *
  *   the fuel mist     a holed left tank on an airliner, chase view, 2 s
  *   the sea skim      a Skylark's wing tip in the sea, spray and all, 2 s
+ *   the gear scrape   a 737 sliding on a broken main leg at 55 m/s, the
+ *                     trail of sparks off the runway, 1.5 s
  *
  * Each against the same flight with nothing wrong (the difference is what the
  * effect adds). The diagram has no animation at all now (CSS: no dmgPulse).
@@ -83,6 +85,29 @@ export async function check(sim, r) {
     r.ok('damage flash: it was skimming when measured, and flew on (both runs)', bare.skimming && wet.skimming && bare.flewOn && wet.flewOn, `${bare.skimming}/${wet.skimming} ${bare.why} ${wet.why}`);
     r.ok(`damage flash: sea skim spray — adds under ${pct(FLICKER_MAX)} of the screen flickering`, wet.m.percArea <= bare.m.percArea + FLICKER_MAX, `${pct(wet.m.percArea)} with, ${pct(bare.m.percArea)} without`);
     r.ok(`damage flash: sea skim spray — adds under ${pct(FLICKER_MAX)} to WCAG flashing in any 10-degree field`, wet.m.wcagWindow <= bare.m.wcagWindow + FLICKER_MAX, `${pct(wet.m.wcagWindow)} with, ${pct(bare.m.wcagWindow)} without`);
+
+    // ---- a broken leg scraping the runway: the trail of sparks (damage-model.js updateScrape), measured the
+    // same way — the same slide twice, the break-up's points hidden and shown. A steady trail, not a burst.
+    if (sim._flickerRestore) sim._flickerRestore();
+    const scrapeRun = async (hide) => {
+      await sim.startMode('free', { ...(sim.freeOpts ? sim.freeOpts() : {}), map: 'kestrel', aircraft: 'b737', airborne: false, time: 'day', condition: 'clear', windSpeedKts: 0 });
+      if (sim.state === 'paused') sim.resume();
+      const a = sim.aircraft;
+      sim.override = { pitch: 0, roll: 0, yaw: 0, throttle: 0 };
+      sim.step(1, 1 / 30);
+      a.vel.copy(new THREE.Vector3(0, 0, -1).applyQuaternion(a.quat)).setY(0).normalize().multiplyScalar(55);
+      sim.step(0.2, 1 / 60);
+      sim.damageModel.breakLeg('left', { why: 'hard' });
+      sim.step(1.2, 1 / 60);
+      const s0 = sim.damageModel.stats().sparks;
+      const m = await P.measure(sim, { frames: 45, fps: 30, raycast: false, warm: 0, hide });
+      return { m, sparks: sim.damageModel.stats().sparks - s0, sliding: !a.crashed && a.groundSpeed > 15, why: a.crashReason || '' };
+    };
+    const dark = await scrapeRun(['breakup:glow', 'breakup:soft']);
+    const lit = await scrapeRun([]);
+    r.ok('damage flash: she was sliding on the broken leg, sparks trailing, when measured (both runs)', dark.sliding && lit.sliding && lit.sparks > 20 && dark.sparks > 20, `${dark.sparks}/${lit.sparks} sparks ${dark.why} ${lit.why}`);
+    r.ok(`damage flash: gear scrape sparks — add under ${pct(FLICKER_MAX)} of the screen flickering`, lit.m.percArea <= dark.m.percArea + FLICKER_MAX, `${pct(lit.m.percArea)} with, ${pct(dark.m.percArea)} without`);
+    r.ok(`damage flash: gear scrape sparks — add under ${pct(FLICKER_MAX)} to WCAG flashing in any 10-degree field`, lit.m.wcagWindow <= dark.m.wcagWindow + FLICKER_MAX, `${pct(lit.m.wcagWindow)} with, ${pct(dark.m.wcagWindow)} without`);
   } finally {
     if (sim._flickerRestore) sim._flickerRestore();
     sim.override = null;
