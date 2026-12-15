@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.4.5';
+const CACHE_VERSION = 'island-flight-v83.4.6';
 
 const PRECACHE = [
   './',
@@ -593,6 +593,10 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/features/festive.js',
   'src/features/festive/planes.js',
+  'src/features/holiday-notes.js',
+  'src/features/holiday/gift.js',
+  'src/features/holiday/wrapped-stats.js',
+  'src/features/holiday/wrapped-ui.js',
   // Added by tools/sync-precache.mjs.
   'src/features/scp-models.js',
   'src/features/world-traffic.js',

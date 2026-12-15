@@ -820,6 +820,9 @@ export class Menus {
             </span>
           </div>
 
+          <!-- The holiday shelf (the gift, Wrapped, the cabins note): features/holiday-notes.js fills it after the menu. -->
+          <div class="main-notes" data-main-notes hidden></div>
+
           <div class="stats" data-stats></div>
         </div>
 
