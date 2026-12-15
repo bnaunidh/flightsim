@@ -3,7 +3,8 @@
  * GOOD, actual INTERIORS" — a Christmas surprise). The real two-deck cabins
  * of the 747 and the A380 (./plan.js, ./build.js) are hidden until it:
  *
- *   interiorsOpen(now, search)   true from December 24th 2026, local time,
+ *   interiorsOpen(now, search)   true from December 14th 2026, local time
+ *                                (moved up from the 24th: "push christmas"),
  *                                onward (and for good: the interiors are
  *                                year-round, only their decorations are
  *                                seasonal), or with ?xmasinteriors=1 in the
@@ -15,8 +16,8 @@
  * they did. Numbers only: the node test reads it with a made-up date.
  */
 
-/** The first local day the interiors are in the game: December 24th, 2026. */
-export const DROP = Object.freeze({ year: 2026, month: 11, day: 24 });
+/** The first local day the interiors are in the game: December 14th, 2026 (the owner, 2026-12-14: "push christmas" — out ten days early). */
+export const DROP = Object.freeze({ year: 2026, month: 11, day: 14 });
 
 /** The aeroplanes with a real interior. */
 export const INTERIOR_TYPES = Object.freeze(['b747', 'a380']);

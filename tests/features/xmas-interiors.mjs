@@ -5,7 +5,7 @@
  *   node tests/features/xmas-interiors.mjs
  *
  *   1. THE DATE GATE. One exported function, both sides of it with a made-up
- *      date: shut on December 23rd 2026 23:59 local, open from December 24th
+ *      date: shut on December 13th 2026 23:59 local, open from December 14th
  *      00:00 and for good; ?xmasinteriors=1 opens it on any day, =0 shuts it.
  *      Only the 747 and the A380 have an interior.
  *   2. THE PLAN. The A380 has two full decks and three stairs (the flight
@@ -69,8 +69,8 @@ const ok = (name, pass, detail = '') => {
 const G = await load('src/features/interiors/gate.js');
 const day = (y, m, d, h = 12, mi = 0) => new Date(y, m, d, h, mi, 0, 0);
 ok('shut on December 10th 2026', G.interiorsOpen(day(2026, 11, 10), '') === false);
-ok('shut at 23:59 on December 23rd 2026 (local time)', G.interiorsOpen(day(2026, 11, 23, 23, 59), '') === false);
-ok('open at 00:00 on December 24th 2026 (local time)', G.interiorsOpen(day(2026, 11, 24, 0, 0), '') === true);
+ok('shut at 23:59 on December 13th 2026 (local time)', G.interiorsOpen(day(2026, 11, 13, 23, 59), '') === false);
+ok('open at 00:00 on December 14th 2026 (local time: "push christmas")', G.interiorsOpen(day(2026, 11, 14, 0, 0), '') === true);
 ok('open on Christmas Day', G.interiorsOpen(day(2026, 11, 25), '') === true);
 ok('and for good: open in January, in July and next December', [day(2027, 0, 7), day(2027, 6, 4), day(2027, 11, 1), day(2031, 2, 3)].every((d) => G.interiorsOpen(d, '')));
 ok('shut in every month of 2026 before it', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].every((m) => !G.interiorsOpen(day(2026, m, 28), '')));
@@ -78,8 +78,8 @@ ok('?xmasinteriors=1 opens it before the day (the tests)', G.interiorsOpen(day(2
 ok('?xmasinteriors=0 shuts it after the day', G.interiorsOpen(day(2026, 11, 25), '?xmasinteriors=0') === false);
 ok('another flag does not open it (?xmasinteriors=10, ?festive=1, ?xxmasinteriors=1)', !G.interiorsOpen(day(2026, 11, 10), '?xmasinteriors=10') && !G.interiorsOpen(day(2026, 11, 10), '?festive=1') && !G.interiorsOpen(day(2026, 11, 10), '?xxmasinteriors=1'));
 ok('a bad date is shut, never a throw', G.interiorsOpen(new Date('nope'), '') === false && G.interiorsOpen(null, '') === false);
-ok('the 747 and the A380 have an interior, after the day', G.hasInterior('b747', day(2026, 11, 24), '') && G.hasInterior('a380', day(2026, 11, 24), ''));
-ok('and not before it: they keep the generic wide cabin', !G.hasInterior('b747', day(2026, 11, 23), '') && !G.hasInterior('a380', day(2026, 11, 23), ''));
+ok('the 747 and the A380 have an interior, after the day', G.hasInterior('b747', day(2026, 11, 14), '') && G.hasInterior('a380', day(2026, 11, 14), ''));
+ok('and not before it: they keep the generic wide cabin', !G.hasInterior('b747', day(2026, 11, 13), '') && !G.hasInterior('a380', day(2026, 11, 13), ''));
 ok('no other type has one, on any day', ['a320', 'b777', 'b787', 'meridian', 'af1', ''].every((id) => !G.hasInterior(id, day(2026, 11, 25), '?xmasinteriors=1')));
 ok('the gate is numbers only (no THREE, no imports)', !/^import /m.test(src('src/features/interiors/gate.js')));
 

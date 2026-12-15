@@ -1,5 +1,5 @@
 /**
- * Christmas inside the 747 and the A380 (the owner: the drop ships Dec 24/25).
+ * Christmas inside the 747 and the A380 (the owner: the drop shipped Dec 14, "push christmas").
  * Tasteful, and only while the game's own holiday decorations are up
  * (features/festive.js: Settings → Graphics → Holiday decorations, 'auto' is
  * December 1st to January 6th; the interiors themselves are year-round):

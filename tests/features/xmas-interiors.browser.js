@@ -4,7 +4,7 @@
  *
  *   node one-check.mjs 'http://127.0.0.1:PORT/?mute=1&xmasinteriors=1' ./tests/features/xmas-interiors.browser.js check "" 1
  *
- *   1. HIDDEN. With the flag out of the address (before December 24th) a
+ *   1. HIDDEN. With the flag out of the address (before December 14th) a
  *      passenger in an A380 rides the generic wide cabin exactly as before,
  *      nothing of the interior is fetched and the SYSTEMS panel has no WALK
  *      THE CABIN. (The date itself: tests/features/xmas-interiors.mjs.)
@@ -138,7 +138,7 @@ export async function check(sim, r, say) {
       history.replaceState(null, '', location.pathname + '?mute=1');
       const shut = !GATE.interiorsOpen(new Date(2026, 11, 10)) && !GATE.hasInterior('a380', new Date(2026, 11, 10));
       const realDate = GATE.interiorsOpen();
-      const expectNow = Date.now() >= new Date(2026, 11, 24).getTime();
+      const expectNow = Date.now() >= new Date(GATE.DROP.year, GATE.DROP.month, GATE.DROP.day).getTime();
       ok('without the flag the gate goes by the date: shut on December 10th, and today as the calendar says', shut && realDate === expectNow, `today ${realDate ? 'open' : 'shut'}`);
       if (!realDate) {
         const { M, seated } = await board('a380');
