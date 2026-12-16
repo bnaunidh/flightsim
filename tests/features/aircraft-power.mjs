@@ -257,7 +257,8 @@ ok('the dock button is the dock\'s own .hud-btn, put before ⋯', /className = '
 ok('the panel is drawn with the touch sheets\' own classes (the same panel, buttons and fonts)', /touch-sheet sys-panel/.test(panel) && /touch-sheet-btn/.test(panel) && /touch-sheet-head/.test(panel) && /touch-sheet-close/.test(panel), '');
 ok('nothing in the panel blinks: no animation, no keyframes, no timer flipping a lamp', !/animation|@keyframes|setInterval|blink/i.test(panel.replace(/nothing here\s+\* blinks/, '')), '');
 ok('the parking brake\'s switch latches (main.js sets parkSet with it) and says it holds', /ac\.parkingBrake = ac\.parkSet = !ac\.parkingBrake;/.test(main) && /holds until you release it/.test(main), '');
-ok('the I key is still Quick Start unless the realistic start is on', /if \(P\.realistic && p && p\.kind !== 'rotor'/.test(apSrc) && /return P\.orig\.call\(this, fromPad\);/.test(apSrc), '');
+ok('the I key is still Quick Start unless the realistic start is on', /if \(realStart\(this\) && p && p\.kind !== 'rotor'/.test(apSrc) && /return P\.orig\.call\(this, fromPad\);/.test(apSrc), '');
+ok('the realistic start is the panel\'s switch, or the Realistic difficulty (never Easy or Normal by themselves)', /const realStart = \(sim\) => P\.realistic \|\| !!\(sim && sim\.settings && sim\.settings\.difficulty === 'realistic'\);/.test(apSrc), '');
 
 console.log(`\n${pass} passed, ${fail} failed`);
 if (fail) process.exitCode = 1;

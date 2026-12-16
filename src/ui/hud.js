@@ -2040,6 +2040,8 @@ export class Hud {
     if (this.damagePanel && !this.damagePanel.hidden) this.setDamageShape(sim.aircraftType);
     const ac = sim.aircraft;
     const r = ac.readouts();
+    // Realistic mode: the altimeter as it is set and a needle that lags (features/realism/core.js); never on Easy or Normal.
+    if (ac.rx && ac.rx.inst) ac.rx.inst(r);
     const w = sim.weather;
     // A passenger (sim.riding — Air Force One's President seat) has no key
     // or tap bound to "read it again", and walking a first-person cabin

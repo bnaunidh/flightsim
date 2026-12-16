@@ -30,16 +30,17 @@ const RHO0 = 1.225;
 const MAX_BANK_DEG = 70;
 
 /** CLmax of the wing as it stands: `flaps` 0..1. */
-export function clMax(spec, flaps = 0, icing = false, spoilers = 0) {
-  const a = spec.alphaStall - flaps * 0.03 - (icing ? 0.06 : 0);
+export function clMax(spec, flaps = 0, icing = false, spoilers = 0, cut = 0) {
+  // `cut`: radians more off the stalling angle (Realistic mode's ice, features/realism/core.js); 0 otherwise.
+  const a = spec.alphaStall - flaps * 0.03 - (icing ? 0.06 : 0) - cut;
   const cl = spec.CL0 + flaps * 0.62 + spec.CLa * a;
   return cl * (1 - 0.12 * (spec.spoilers ? spoilers : 0));
 }
 
 /** Indicated stall speed in knots for a spec and a state; 0 for a rotor (no wing to stall). */
-export function stallKnots(spec, { flaps = 0, bankDeg = 0, extraMass = 0, icing = false, spoilers = 0, liftShare = 1 } = {}) {
+export function stallKnots(spec, { flaps = 0, bankDeg = 0, extraMass = 0, icing = false, spoilers = 0, liftShare = 1, aStallCut = 0 } = {}) {
   if (spec.rotor || !(spec.wingArea > 0)) return 0;
-  const cl = clMax(spec, flaps, icing, spoilers) * liftShare;
+  const cl = clMax(spec, flaps, icing, spoilers, aStallCut) * liftShare;
   if (!(cl > 0.02)) return 0;
   const bank = Math.min(Math.abs(bankDeg), MAX_BANK_DEG) * (Math.PI / 180);
   const W = (spec.mass + extraMass) * G;
@@ -49,6 +50,19 @@ export function stallKnots(spec, { flaps = 0, bankDeg = 0, extraMass = 0, icing 
 /** The same for the aeroplane in flight. Nothing allocated while it is unhurt. */
 export function stallKnotsNow(ac) {
   const H = ac.damage ? handlingFor(ac.damage, ac.lost, SPEC) : null;
+  // Realistic mode (ac.rx): the weight it is at (fuel, load, ice) and the ice on the wing, as the flight model has them.
+  const rx = ac.rx;
+  if (rx) {
+    return stallKnots(SPEC, {
+      flaps: ac.flaps,
+      bankDeg: ac.bankAngleDeg ? ac.bankAngleDeg() : 0,
+      extraMass: (ac.extraMass || 0) + rx.massAdd,
+      icing: !!(ac.failures && ac.failures.icing),
+      spoilers: ac.spoilerPos || 0,
+      liftShare: (H ? H.lift : 1) * rx.liftK,
+      aStallCut: rx.aStallCut,
+    });
+  }
   return stallKnots(SPEC, {
     flaps: ac.flaps,
     bankDeg: ac.bankAngleDeg ? ac.bankAngleDeg() : 0,

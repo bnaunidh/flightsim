@@ -76,7 +76,7 @@ export function powerOf(sim) {
   const kind = PW.startKind(type || SPEC);
   const n = kind === 'rotor' ? 1 : PW.engineCountOf(type);
   const on = !!(ac.engineOn || ac.starting > 0);
-  const cold = !on && P.realistic && ac.onGround && (ac.groundSpeed || 0) < 1 && kind !== 'rotor';
+  const cold = !on && realStart(sim) && ac.onGround && (ac.groundSpeed || 0) < 1 && kind !== 'rotor';
   const p = PW.freshPower(kind, n, !cold);
   // Engines off on a quick (warm) start: the APU is running, as at any gate, so the screens are on.
   if (!on) {
@@ -227,6 +227,12 @@ export function setRealistic(sim, on) {
   return P.realistic;
 }
 export const realistic = () => P.realistic;
+/**
+ * Is this flight's start the realistic one? The panel's own switch — or the DIFFICULTY is Realistic (the owner,
+ * 2026-12-15: "in realistic mode use every real life mechanic"): a parked, engine-off aeroplane is then cold and
+ * dark whatever the switch says, and QUICK START is still one tap. Easy and Normal: the switch alone, as before.
+ */
+const realStart = (sim) => P.realistic || !!(sim && sim.settings && sim.settings.difficulty === 'realistic');
 
 /** The parking brake switch (the 2 key): main.js answers it, as the GROUND sheet's button. */
 function pressPark(sim) {
@@ -287,7 +293,7 @@ function step(sim, dt) {
   // No AC power (the battery alone, or nothing): the cockpit's screens are dark (cockpit/common.js).
   // Quick (warm) flights keep the screens on the battery as they always had; a realistic one needs AC.
   const b = PW.bus(p);
-  ac.screensOff = b === 'off' || (P.realistic && b !== 'ac');
+  ac.screensOff = b === 'off' || (realStart(sim) && b !== 'ac');
 
   // The parking brake set and full power against it: say it once, steadily, so nobody sits there wondering.
   if (ac.parkingBrake && ac.parkSet && ac.engineOn && ac.onGround && (ac.controls.throttle || 0) > 0.5) {
@@ -533,7 +539,7 @@ registerExtension({
       sim.pressStarter = function pressStarter(fromPad = false) {
         const ac = this.aircraft;
         const p = ac ? powerOf(this) : null;
-        if (P.realistic && p && p.kind !== 'rotor' && ac && !ac.engineOn && !(ac.starting > 0) && !ac.crashed) return realisticStarter(this, fromPad);
+        if (realStart(this) && p && p.kind !== 'rotor' && ac && !ac.engineOn && !(ac.starting > 0) && !ac.crashed) return realisticStarter(this, fromPad);
         return P.orig.call(this, fromPad);
       };
     }

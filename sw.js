@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.5.1';
+const CACHE_VERSION = 'island-flight-v83.6';
 
 const PRECACHE = [
   './',
@@ -553,6 +553,9 @@ const PRECACHE = [
   'src/features/wx-map.js',
   // The weather team: live weather, weather emergencies, the weather radar, the seasons.
   'src/features/weather-live.js',
+  'src/features/realism.js',
+  'src/features/realism/core.js',
+  'src/features/realism/rules.js',
   'src/features/weather/emergencies.js',
   'src/features/weather/emergency-rules.js',
   'src/features/weather/live-rules.js',
@@ -869,6 +872,11 @@ const PRECACHE = [
   // fetched the first time a packed model's maps are decoded and kept by the runtime cache.
   // AIRLINE LETTERING: the OFL faces each airline's name is lettered in
   // (src/render/airline-fonts.js, assets/fonts/FONTS.md), about 300 KB in all.
+  // HD TEXTURES: the code only. The photographs themselves (assets/textures/hd/, 2.7 MB on Medium,
+  // 5.6 MB on High) are NOT in this list on purpose -- Low never asks for them, and the cache-first
+  // handler below keeps each one once it has been fetched, so a quality seen once has them offline.
+  'src/features/textures-hd.js',
+  'src/features/textures-hd/manifest.js',
   'src/render/airline-fonts.js',
   // ...and the airlines' fin marks, drawn as brand marks (src/fleet/extra/emblems.js).
   'src/fleet/extra/emblems.js',

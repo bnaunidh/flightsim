@@ -223,6 +223,8 @@ export const TOUCH_COVERAGE = Object.freeze({
   /* ---- the weather (features/weather-live.js): the SYSTEMS sheet's Weather row, and the radar's own buttons ---- */
   wxRadar: { via: 'sheet', where: 'SYSTEMS → Weather → WX RADAR (and the pause menu\'s World → Weather)', file: 'src/features/weather-live.js', needle: "'wxRadar'" },
   wxRadarRange: { via: 'sheet', where: 'SYSTEMS → Weather → RADAR RANGE (and the radar\'s own RANGE button)', file: 'src/features/weather-live.js', needle: "'wxRadarRange'" },
+  realismCard: { via: 'sheet', where: 'SYSTEMS → Realistic mode → REFERENCE CARD (and the REALISTIC chip under the objective)', file: 'src/features/realism.js', needle: "'realismCard'" },
+  altimeterSet: { via: 'sheet', where: 'SYSTEMS → Realistic mode → ALTIMETER (and the SET QNH chip, and the card\'s own button)', file: 'src/features/realism.js', needle: "'altimeterSet'" },
   antiIce: { via: 'sheet', where: 'SYSTEMS → Weather → ANTI-ICE (and the icing cue\'s own button)', file: 'src/features/weather-live.js', needle: "'antiIce'" },
 });
 

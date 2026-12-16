@@ -34,3 +34,48 @@ drawn by the script.
 `interiors/vinyl.jpg` (the galley floor) and the two carpets' patterns are
 drawn by `tools/interiors/make-textures.py`. Game licence (`LICENSE`, credit
 thankdapro).
+
+## `hd/` — HD detail for the world and the aircraft (Medium, High and Ultra)
+
+Nine JPGs: `hd/1k/` (Medium) and `hd/2k/` (High and Ultra) hold the three a
+player stands on, and `hd/ground-n.jpg`, `hd/built.jpg` and `hd/skin.jpg` are
+one 1K file for every quality. About 2.7 MB is fetched on Medium and 5.6 MB on
+High, after the menu (`src/features/textures-hd.js`; the list and the budgets
+are in `src/features/textures-hd/manifest.js`), never in the first load and
+never on Low. All of them are made by `tools/textures-hd/make-textures.py`.
+
+Every one is from CC0 PBR sets by ambientCG (Lennart Demes,
+<https://ambientcg.com>), **Creative Commons CC0 1.0 Universal** (public
+domain, <https://creativecommons.org/publicdomain/zero/1.0/>). No credit is
+required; it is given here and on the in-game Credits screen
+(`src/ui/credits.js`).
+
+**Changes made for the game:** each set's colour (or roughness) map is divided
+by its own average, lit a little from its normal map and ambient-occlusion
+map, set to a chosen contrast and halved — a DETAIL map the game doubles and
+multiplies over the texture it already draws. Greyscale details are packed
+three to a file, one in each of red, green and blue.
+
+| File | Red | Green | Blue |
+|---|---|---|---|
+| `hd/{1k,2k}/ground-a.jpg` | "Asphalt 031" (runway, roads) | "Concrete 049" (apron, taxiways) | "Concrete 031" (stains, slab lines) |
+| `hd/ground-n.jpg` | "Asphalt 031" normal, x | "Asphalt 031" normal, y | "Asphalt 031" roughness |
+| `hd/{1k,2k}/terrain-grass.jpg` | "Grass 004" (colour) | "Grass 004" | "Grass 004" |
+| `hd/{1k,2k}/terrain-mix.jpg` | "Ground 054" (sand) | "Rock 030" (rock, cliffs) | "Snow 006" (snow) |
+| `hd/built.jpg` | "Concrete 048" (walls, cladding) | "Concrete 034" (roofs) | "Concrete 031" (weather stains) |
+| `hd/skin.jpg` | "Metal 027" (paint) | "Painted Metal 004" roughness (scratches) | "Asphalt 010" roughness (an uneven sheen) |
+
+| Source set | Source |
+|---|---|
+| "Asphalt 031" | https://ambientcg.com/a/Asphalt031 |
+| "Asphalt 010" | https://ambientcg.com/a/Asphalt010 |
+| "Concrete 031" | https://ambientcg.com/a/Concrete031 |
+| "Concrete 034" | https://ambientcg.com/a/Concrete034 |
+| "Concrete 048" | https://ambientcg.com/a/Concrete048 |
+| "Concrete 049" | https://ambientcg.com/a/Concrete049 |
+| "Grass 004" | https://ambientcg.com/a/Grass004 |
+| "Ground 054" | https://ambientcg.com/a/Ground054 |
+| "Rock 030" | https://ambientcg.com/a/Rock030 |
+| "Snow 006" | https://ambientcg.com/a/Snow006 |
+| "Metal 027" | https://ambientcg.com/a/Metal027 |
+| "Painted Metal 004" | https://ambientcg.com/a/PaintedMetal004 |

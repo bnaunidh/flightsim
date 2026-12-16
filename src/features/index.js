@@ -203,6 +203,9 @@ import './livemap/airspace.js';
 import './wx-map.js';
 // THE WEATHER TEAM: live weather events, weather emergencies, the cockpit weather radar (fetched when opened) and the seasons.
 import './weather-live.js';
+// After weather-live (it reads the anti-ice switch and the season's air): Realistic mode's own mechanics — thin hot
+// air, ice, hot brakes, limits that break things, the wing that drops, wake, the altimeter. Nothing on Easy or Normal.
+import './realism.js';
 // The map loading screen, about three seconds, in front of every way into a map (Free Flight, a
 // mission, a Story chapter, a multiplayer join, a boat or a van). Last, so its wrapper on the
 // game's startMode is the outermost one, over everything above that waits to be started.
@@ -218,3 +221,6 @@ import './demos-door.js';
 // Battery saver (Settings > Graphics) and the menus' idle frames: static screens drawn only when they change, the front
 // page's backdrop at 20 Hz (main.js coveredFrameSkipped asks it), 30 fps paced on the display's frames when it is on.
 import './battery-saver.js';
+// HD textures on Medium, High and Ultra: photographs' detail (CC0, ambientCG) over the drawn runway, apron, island,
+// buildings and paint, fetched after the menu; Low and a failed fetch keep the drawn ones (assets/textures/hd/).
+import './textures-hd.js';

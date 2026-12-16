@@ -152,6 +152,16 @@ export const CREDITS_HTML = `
   </div>
 
   <div class="credit-block">
+    <h3>HD textures (Medium, High and Ultra)</h3>
+    <table class="credit-table">
+      <thead><tr><th>In the game</th><th>Texture and creator</th><th>Licence</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>The runway, apron, grass, sand, rock, snow, walls, roofs and paint, as detail over the game&rsquo;s own textures</td><td>&ldquo;Asphalt 031&rdquo;, &ldquo;Asphalt 010&rdquo;, &ldquo;Concrete 031&rdquo;, &ldquo;Concrete 034&rdquo;, &ldquo;Concrete 048&rdquo;, &ldquo;Concrete 049&rdquo;, &ldquo;Grass 004&rdquo;, &ldquo;Ground 054&rdquo;, &ldquo;Rock 030&rdquo;, &ldquo;Snow 006&rdquo;, &ldquo;Metal 027&rdquo; and &ldquo;Painted Metal 004&rdquo; by ambientCG (Lennart Demes)</td><td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></td><td><a href="https://ambientcg.com" target="_blank" rel="noopener">ambientcg.com</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="credit-block">
     <h3>Sound</h3>
     <table class="credit-table">
       <thead><tr><th>Asset</th><th>Creator</th><th>Licence</th><th>How it is made</th></tr></thead>

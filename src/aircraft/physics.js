@@ -305,6 +305,14 @@ export class Aircraft {
      * played, so nobody's saved scores suddenly mean something different.
      */
     this.difficulty = 'normal';
+    /*
+     * REALISTIC MODE's own mechanics (features/realism/core.js): thin hot air,
+     * ice, hot brakes, a wing that drops in the stall, wake, limits. Null on
+     * Easy and Normal and until that feature attaches it — and every place
+     * below that reads it is `rx ? … : exactly what it was`, so with it null
+     * this file computes what it always did (tests/features/realism-pin.mjs).
+     */
+    this.rx = null;
 
     // Derived readouts.
     this.airspeed = 0;
@@ -791,12 +799,16 @@ export class Aircraft {
     const demand = rev.power > 0 ? Math.max(collective, rev.power) : collective;
     const targetRpm = this.engineOn ? idle + demand * (1 - idle) : 0;
     // Engines spool with lag; spin-down is slower than spin-up.
-    const spool = targetRpm > this.rpm ? 2.4 : 1.1;
+    const rx = this.rx;
+    const spool = rx ? (targetRpm > this.rpm ? 2.4 : 1.1) * rx.spoolK : targetRpm > this.rpm ? 2.4 : 1.1;
     this.rpm += (targetRpm - this.rpm) * Math.min(1, dt * spool);
     if (this.engineOn) {
       // Realistic fuel: a flat one per cent of the tank every thirty seconds,
       // so a full tank lasts fifty minutes whatever you do with the throttle.
-      const burn = this.realisticFuel
+      // Realistic mode (rx): by the power set and the height flown (features/realism/rules.js fuelFlowK).
+      const burn = rx && rx.fuelRate != null
+        ? rx.fuelRate
+        : this.realisticFuel
         ? SPEC.fuelCapacity * (0.01 / 30)
         : SPEC.fuelBurnMax * (0.16 + this.controls.throttle * 0.84);
       // A leak takes fuel whether the engine wants it or not.
@@ -885,6 +897,8 @@ export class Aircraft {
     const park = this.parkingBrake ? 1 : 0;
     this._brakeL = this.failures.brakes ? 0 : toe ? Math.max(this.controls.brakeL, park) * bk : brakeInput;
     this._brakeR = this.failures.brakes ? 0 : toe ? Math.max(this.controls.brakeR, park) * bk : brakeInput;
+    // Realistic mode: what the runway gives a braked tyre (wet, snow) and what hot brakes still give of it.
+    const rxBrake = rx ? rx.brakeK * rx.gripBrakeK : 1;
 
     // ---- Relative wind ------------------------------------------------
     /*
@@ -948,7 +962,8 @@ export class Aircraft {
 
     const V = this._airRel.length();
     this.airspeed = V;
-    const rho = this.density;
+    // Realistic mode: the air at the temperature it really is (a hot day is thin air: density altitude).
+    const rho = rx ? this.density * rx.rhoK : this.density;
     this.ias = V * Math.sqrt(rho / RHO0);
     this.groundSpeed = Math.hypot(this.vel.x, this.vel.z);
 
@@ -1335,7 +1350,9 @@ export class Aircraft {
 
     // Lift curve with a soft stall break.
     let CL;
-    const aStall = SPEC.alphaStall - this.flaps * 0.03 - (this.failures.icing ? 0.06 : 0);
+    const aStall = rx
+      ? SPEC.alphaStall - this.flaps * 0.03 - (this.failures.icing ? 0.06 : 0) - rx.aStallCut
+      : SPEC.alphaStall - this.flaps * 0.03 - (this.failures.icing ? 0.06 : 0);
     const aAbs = Math.abs(this.alpha);
     const sign = this.alpha < 0 ? -1 : 1;
     if (aAbs <= aStall) {
@@ -1380,6 +1397,11 @@ export class Aircraft {
       this.emit(warnStall ? EVENTS.STALL : EVENTS.STALL_RECOVER, { alpha: this.alpha });
     }
     this.buffet = aerodynamicStall ? clamp((aAbs - aStall) * 6, 0, 1) : 0;
+    if (rx) {
+      // Ice on the wing; Mach buffet past the limit.
+      CL *= rx.liftK;
+      if (rx.buffet > this.buffet) this.buffet = rx.buffet;
+    }
 
     const gearDrag = SPEC.gearDragArea * this.gearPos * 0.02;
     // Spoilers out: panels standing up in the airflow. Drag of about a
@@ -1424,7 +1446,7 @@ export class Aircraft {
     } else this._geMoment = 0;
     this.groundEffect = 1 - geInduced;
     const CD =
-      SPEC.CD0 + waveCD + (this.failures.icing ? 0.022 : 0) + flapCD + SPEC.k * geInduced * CL * CL + gearDrag + Math.abs(this.beta) * 0.36 + 0.028 * spoiled;
+      SPEC.CD0 + waveCD + (this.failures.icing ? 0.022 : 0) + flapCD + SPEC.k * geInduced * CL * CL + gearDrag + Math.abs(this.beta) * 0.36 + 0.028 * spoiled + (rx ? rx.cdAdd : 0);
 
     /*
      * What the damage does to the wing.
@@ -1461,6 +1483,7 @@ export class Aircraft {
     // It fades out as the roll ends (systems.js reverseShare), so held at a
     // standstill it does not blow the aeroplane backwards down the runway.
     // The forward ground speed is the ground velocity along the nose.
+    if (rx) thrust *= rx.thrustK; // carburettor ice
     this._rollFwd = -(this._revVel || (this._revVel = new THREE.Vector3())).copy(this.vel).applyQuaternion(this._invQ).z;
     if (this.reverse > 0 && this.onGround && !SPEC.rotor && SPEC.reversers) thrust = -Math.abs(thrust) * REVERSE_EFFICIENCY * reverseShare(this._rollFwd);
 
@@ -1559,7 +1582,7 @@ export class Aircraft {
 
     this._f.set(fx, fy, fz).applyQuaternion(this.quat);
     // Weight, including whatever the winch is carrying. See `extraMass`.
-    this._f.y -= (SPEC.mass + this.extraMass) * G;
+    this._f.y -= rx ? (SPEC.mass + this.extraMass + rx.massAdd) * G : (SPEC.mass + this.extraMass) * G;
 
     /*
      * The disc, going straight up and straight down.
@@ -1664,6 +1687,13 @@ export class Aircraft {
      * nuisance you can trim out with a little aileron held in.
      */
     if (H) Cl += H.roll;
+    if (rx) {
+      // The wing that drops in a stall and a heavy's wake (Cl, Cn), Mach tuck and the centre of gravity (Cm),
+      // and the ailerons' drag pulling the nose the wrong way (adverse yaw), all from features/realism/core.js.
+      Cl += rx.Cl;
+      Cn += rx.Cn + rx.adverseYaw * aileron * CL;
+      Cm += rx.Cm;
+    }
 
     // Torque about body axes: X = pitch, Y = yaw, Z = roll. Faded out with the
     // forward airflow for the same reason as the forces above.
@@ -1755,6 +1785,7 @@ export class Aircraft {
       this._t.y += clamp(this.groundSpeed / 18, 0, 1) * SPEC.mass * 0.9;
     }
     this._t.z += this.rpm * 90 * torqueScale;
+    if (rx && rx.ty) this._t.y += rx.ty; // P-factor and the slipstream: right rudder in the climb
 
     /*
      * Turbulence buffeting: the same strengths the sines had, driven by the
@@ -1961,7 +1992,7 @@ export class Aircraft {
         const paved = isPaved(world.x, world.z);
         const ice = iceAt(world.x, world.z);
         const grip = surfaceGrip(paved, ice, weather.cond.rain);
-        const muSide = grip.muSide;
+        const muSide = rx ? grip.muSide * rx.gripSideK : grip.muSide;
         // A keel on land is a skid, not a wheel.
         // (A folded NOSE leg slides easier than a main one: far ahead of the centre of gravity and below it, half a g
         // of drag there stands a light aeroplane on its nose and over it goes.)
@@ -1976,7 +2007,7 @@ export class Aircraft {
         const tipLimit = (0.7 * SPEC.mass * G * 1.15) / 1.5 / 2; // per braked wheel
         const brakeCap = gp.brake && !folded ? Math.min(N * grip.brake, tipLimit) : 0;
         const wheelBrake = gp.pos.x < -0.05 ? this._brakeL : gp.pos.x > 0.05 ? this._brakeR : brakeInput;
-        const brakeMu = N > 1 ? (wheelBrake * brakeCap) / N : 0;
+        const brakeMu = N > 1 ? (wheelBrake * brakeCap * rxBrake) / N : 0;
 
         // Tyre friction, impulse limited. Two rules keep this stable:
         //   1. The force is proportional to slip velocity near zero rather than
