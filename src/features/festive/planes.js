@@ -80,6 +80,8 @@ const P = {
   learnt: new Map(),
   jobs: [],
   mat: null,
+  /** The shader's share (uFestNight): written by update() and flush() when the time of day changes. */
+  nightLift: { value: 0 },
   clock: 0,
   count: 0,
   parked: { apron: null, sig: '', root: null, list: [], fits: new WeakMap(), job: null, lights: null, minPx: { value: 1.8 } },
@@ -165,7 +167,27 @@ function material() {
     polygonOffsetUnits: -3,
   });
   P.mat.name = 'Holiday livery';
+  /*
+   * After dark (the owner, 2026-12-15: "fix the night decals"): a deep red or green under the night's light is
+   * black on a white hull that the apron floods light up. The decals hold a steady share of their own colour,
+   * the way paint does in a flood's spill: set when the time of day changes (NIGHT_LIFT), never animated.
+   */
+  P.mat.onBeforeCompile = (sh) => {
+    sh.uniforms.uFestNight = P.nightLift;
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float uFestNight;')
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += diffuseColor.rgb * uFestNight;');
+  };
+  P.mat.customProgramCacheKey = () => 'festive-livery-night';
   return P.mat;
+}
+
+/** The decals' own-colour share by the time of day: none by day, a little at dusk, more at night. Steady. */
+export const NIGHT_LIFT = Object.freeze({ day: 0, dusk: 0.14, night: 0.3 });
+export function nightLift(weather) {
+  if (!weather) return NIGHT_LIFT.day;
+  if (weather.isNight) return NIGHT_LIFT.night;
+  return weather.time === 'dusk' || weather.time === 'sunset' ? NIGHT_LIFT.dusk : NIGHT_LIFT.day;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1380,6 +1402,7 @@ export function update(sim, dt) {
   if (!P.on) return;
   watchParked(sim);
   if (P.parked.lights) P.parked.lights.visible = night(sim);
+  P.nightLift.value = nightLift(sim && sim.weather);
 }
 
 /** For the tests and the console. */
@@ -1417,6 +1440,7 @@ export function flush(sim) {
   while (P.jobs.length && n++ < 200000) runJobs(50);
   sweep(sim || P.sim, true);
   if (P.parked.lights) P.parked.lights.visible = night(sim || P.sim);
+  P.nightLift.value = nightLift((sim || P.sim) && (sim || P.sim).weather);
   return P.jobs.length;
 }
 

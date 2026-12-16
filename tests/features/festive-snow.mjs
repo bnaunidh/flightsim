@@ -90,6 +90,30 @@ ok('no snowmen', !/snowm[ae]n/i.test(snow.replace(/No snowmen\./, '')) && !/carr
 
 ok('a wreck slides on what is under the dusting, as on any other day (the season\'s snow does not change the crash)', /SLIDE_PROBE\.snowCover = SNOW_BEACH\.value \? 0 : SNOW_COVER\.value/.test(read('src/features/breakup.js')));
 
+/* ---- the minimap under the snow (the owner, 2026-12-15: "fix the minimap") ---- */
+{
+  const CP = await import(SRC + 'ui/chart-palette.js');
+  const mm = read('src/ui/minimap.js');
+  const pal = {};
+  const bare = CP.chartColours(pal);
+  const snowy = CP.chartColours(pal, 0.92);
+  const at = (C, h, slope = 0) => CP.landColour(h, slope, C, [0, 0, 0]);
+  const white = (c) => c[0] > 200 && c[1] > 200 && c[2] > 205;
+  const green = (c) => c[1] > c[0] + 10 && c[1] > c[2] + 10;
+  ok('minimap: no snow, the hills are green as before (season 0 is today\'s chart)', green(at(bare, 40)) && JSON.stringify(at(bare, 40)) === JSON.stringify(at(CP.chartColours(pal, 0), 40)), JSON.stringify(at(bare, 40)));
+  ok('minimap: the holiday snow lies white on the hills', white(at(snowy, 40)) && white(at(snowy, 90)), JSON.stringify([at(snowy, 40), at(snowy, 90)].map((c) => c.map(Math.round))));
+  ok('minimap: ...but not on the beach or at the waterline (the terrain keeps the sand clear)', !white(at(snowy, 1.5)) && !white(at(snowy, 0.4)), JSON.stringify(at(snowy, 1.5).map(Math.round)));
+  ok('minimap: the boat chart\'s land is white under the snow too', snowy.LAND.every((v, i) => v === CP.SNOW_RGB[i]) && !bare.LAND.every((v, i) => v === CP.SNOW_RGB[i]));
+  ok('minimap: a chart is of the map AND the snow, so the snow coming or going builds a fresh one', /const chartMapId = \(\) => `\$\{MAP && MAP\.id\}\|\$\{SNOW_SEASON\.floor > 0/.test(mm) && (mm.match(/const id = chartMapId\(\);/g) || []).length === 2 && /chartColours\(pal, season\)/.test(mm));
+}
+
+/* ---- the decals after dark (the owner, 2026-12-15: "fix the night decals") ---- */
+{
+  const PLm = await import(SRC + 'features/festive/planes.js');
+  ok('night decals: by day nothing changes, at dusk a little, at night the decals hold a share of their own colour', PLm.nightLift({ isNight: false, time: 'day' }) === 0 && PLm.nightLift(null) === 0 && PLm.nightLift({ isNight: false, time: 'sunset' }) > 0 && PLm.nightLift({ isNight: true, time: 'night' }) > PLm.nightLift({ isNight: false, time: 'sunset' }) && PLm.NIGHT_LIFT.night <= 0.35);
+  ok('night decals: the share is the decal\'s own colour (red stays red), in the shader, steady (set by the time of day, never by a clock)', /totalEmissiveRadiance \+= diffuseColor\.rgb \* uFestNight/.test(planes) && /P\.nightLift\.value = nightLift\(/.test(planes) && /customProgramCacheKey = \(\) => 'festive-livery-night'/.test(planes));
+}
+
 /* ---- the aeroplanes ---- */
 ok('the aeroplanes: a crown dress the chase camera can see (snowflakes down the spine, a band over the top, a line along each shoulder)', /fitTop\(E, 'crown'/.test(planes) && /fitWrap\(E, 'band'/.test(planes) && /fitLine\(E, 'band'/.test(planes));
 ok('the aeroplanes: the band is red, gold and green', /#b5121b/.test(planes) && /#1e6b3a/.test(planes) && /#d9a520/.test(planes));

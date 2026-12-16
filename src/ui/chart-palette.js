@@ -39,14 +39,17 @@ function tint(r, g, b, mul) {
  * The chart's colour set for a palette, worked out once.
  *   { SAND, GRASS, ROCK, LAND, snow: [lo, hi] | null }
  */
-export function chartColours(pal) {
+export function chartColours(pal, season = 0) {
   const p = pal || {};
   return {
+    // The holiday snow (render/surfaces.js SNOW_SEASON.floor, features/festive/snow.js): lying over every
+    // map's land the way the terrain shader lays it — off the beaches and the waterline, thin on the crags.
+    season: season > 0 ? Math.min(1, season) : 0,
     SAND: tint(176, 158, 118, p.sand),
     GRASS: tint(74, 104, 62, p.grass),
     ROCK: tint(124, 116, 104, p.rock),
     // The boat chart's land: one flat buff (a snow map's is snow).
-    LAND: p.snow ? SNOW_RGB.slice() : tint(198, 184, 152, p.sand),
+    LAND: p.snow || season > 0 ? SNOW_RGB.slice() : tint(198, 184, 152, p.sand),
     snow: Array.isArray(p.snow) && p.snow.length === 2 ? [p.snow[0], p.snow[1]] : null,
   };
 }
@@ -118,6 +121,18 @@ export function landColour(h, slope, C, out = [0, 0, 0], noise = 0.5) {
       r += (sr - r) * s;
       g += (sg - g) * s;
       b += (sb - b) * s;
+    }
+  }
+  if (C.season) {
+    // The season's snow (terrain.js `lying` with uSnowBeach): none at the waterline, none on the sand,
+    // a little thinner on the crags, and blue-grey where the slope turns from the light.
+    let s = C.season * 0.9 * smoothstep(0.5, 3, h) * smoothstep(0.3, 0.75, beach);
+    s *= 1 - smoothstep(0.9, 1.8, steep) * 0.45;
+    if (s > 0) {
+      const k = 1 + Math.max(-0.3, Math.min(0.12, slope * 1.4));
+      r += (SNOW_RGB[0] * 0.97 * k - r) * s;
+      g += (SNOW_RGB[1] * 0.97 * (0.03 + k * 0.97) - g) * s;
+      b += (SNOW_RGB[2] * Math.min(1, 0.12 + k * 0.88) - b) * s;
     }
   }
   out[0] = r;

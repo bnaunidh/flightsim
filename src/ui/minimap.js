@@ -211,6 +211,13 @@ import { PADS, nearestPad } from '../world/pads.js';
 import { MINIMAP_HZ } from './frame-budget.js';
 import { SPEC } from '../aircraft/physics.js';
 import { chartColours, landColour, iceShapes, onIce, ICE_RGB } from './chart-palette.js';
+import { SNOW_SEASON } from '../render/surfaces.js';
+
+/**
+ * Which picture a chart is of: the map, and whether the holiday snow is lying on it (the owner, 2026-12-15:
+ * the minimap stayed green while the islands were white). A change of either builds a fresh chart.
+ */
+const chartMapId = () => `${MAP && MAP.id}|${SNOW_SEASON.floor > 0 ? 'snow' : ''}`;
 
 const SIZE = 190;
 const FONT = '"Titillium Web", Arial, sans-serif';
@@ -834,12 +841,14 @@ class Chart {
    */
   colours() {
     const pal = PALETTE || NO_OPTS;
-    if (this._cols && this._pal === pal && this._flats === FLATS) return this._cols;
+    const season = SNOW_SEASON.floor > 0 ? SNOW_SEASON.floor : 0;
+    if (this._cols && this._pal === pal && this._flats === FLATS && this._season === season) return this._cols;
     this._pal = pal;
     this._flats = FLATS;
+    this._season = season;
     // The terrain's own palette, snow line and all (chart-palette.js): a snow
     // map's chart is white, not green with a grey tint.
-    const c = chartColours(pal);
+    const c = chartColours(pal, season);
     c.ice = iceShapes(FLATS);
     this._cols = c;
     return c;
@@ -1359,7 +1368,7 @@ export class Minimap {
    * the image. Cached per map.
    */
   wholeChart(kind, create, far = 0) {
-    const id = MAP && MAP.id;
+    const id = chartMapId();
     if (this._wholeId !== id || this._wholeKind !== kind) {
       this._wholeId = id;
       this._wholeKind = kind;
@@ -1413,7 +1422,7 @@ export class Minimap {
    * position, so changing map mid-build does not swap in somewhere else.
    */
   windowChart(kind, extent, craft, recentre) {
-    const id = MAP && MAP.id;
+    const id = chartMapId();
     const b = this.windows[kind] || (this.windows[kind] = { cur: null, next: null, curFor: null, nextFor: null });
     /*
      * A chart centred on NaN samples NaN for a quarter of a million pixels
