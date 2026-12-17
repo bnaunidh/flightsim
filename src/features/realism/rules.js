@@ -480,3 +480,185 @@ export function spoolK(cls, propeller) {
   if (propeller || cls === 'light') return 1;
   return cls === 'fighter' ? 0.75 : 0.5;
 }
+
+/* ------------------------------------------------------------------ *
+ * The take-off: V1, rotate, V2
+ * ------------------------------------------------------------------ */
+
+/**
+ * How a type gets going and stops, when nobody has measured it
+ * (./vspeed-table.js has the measured ones, from the flight model itself):
+ * [ rotate speed over the ground (m/s), the mass it was measured at (kg),
+ *   a0 (m/s², the mean acceleration from a standstill at low speed),
+ *   beta (how much of it is gone by the rotate speed),
+ *   B (m/s², what full braking takes off on a dry runway),
+ *   res (m/s², the rest of the stop: drag, less the idle thrust) ].
+ */
+export function roughRun(spec = {}, vrKt = 60) {
+  const m = spec.mass || 1000;
+  return [vrKt / KT, m, (0.78 * (spec.thrustMax || 3000)) / m, 0.25, 2.7, 0.2 - (0.18 * (spec.thrustMax || 3000)) / m];
+}
+
+/** The brakes on a runway with `rain` (0..1) on it give this share of a dry one's (runwayGrip's own figure). */
+export const WET_BRAKE = 0.32;
+/** Seconds from "something is wrong" to the brakes full on: what the stop from V1 allows a pilot. */
+export const RTO_REACT_S = 1;
+/** Below this share of the rotate speed an aeroplane with an engine out cannot be kept straight to carry on: the least V1. */
+export const V1_MIN_SHARE = 0.75;
+
+/** Metres to reach `vg` (m/s over the ground) from a standstill at full power. `kA` scales the acceleration (thin air, weight). */
+export function accelDistM(vg, run, kA = 1) {
+  if (!(vg > 0)) return 0;
+  const [vr0, , a0, beta] = run;
+  const x = vg / Math.max(1, vr0);
+  const a = Math.max(0.08 * a0, a0 * kA * (1 - beta * x * x));
+  return (vg * vg) / (2 * a);
+}
+
+/**
+ * Metres to stop from `vg`: the pilot's second to react — with the engines
+ * still pushing, so it is faster at the end of that second than at the start
+ * (a fighter gains ten knots in it) — then full brakes, the throttle shut, no
+ * reverse (as it is certified).
+ */
+export function stopDistM(vg, run, { brakeK = 1, massK = 1, kA = 1, reactS = RTO_REACT_S } = {}) {
+  if (!(vg > 0)) return 0;
+  const [vr0, , a0, beta] = run;
+  const x = vg / Math.max(1, vr0);
+  const k = Math.max(0, 1 - beta * x * x);
+  const aNow = Math.max(0, a0 * kA * k * k);
+  const v = vg + aNow * reactS;
+  const d = Math.max(0.35, run[4] * brakeK + run[5] * massK);
+  return vg * reactS + 0.5 * aNow * reactS * reactS + (v * v) / (2 * d);
+}
+
+/**
+ * The take-off speeds for THIS runway, weight and day.
+ *
+ *   v1   the decision speed: the fastest from which the brakes still stop it
+ *        on the runway ahead (accelerate, a second to decide, stop), and never
+ *        above the rotate speed. An airliner's; a fighter's "refusal speed" is
+ *        the same sum. A light single has none (null): it flies by Vr alone.
+ *   short  true when the runway ahead is too short at this weight: it cannot
+ *        be airborne with fifteen per cent in hand, or (a transport) there is
+ *        no speed at which it can both stop and safely carry on.
+ *
+ * `vrKt`, `v2Kt` from vSpeeds(); `run` the type's row (vspeed-table.js or
+ * roughRun); `massKg` what it weighs now; `thrustK` what the day leaves of the
+ * power (density, carburettor ice); `brakeK` what the runway and the brakes'
+ * heat leave of the braking; `tasK` true airspeed per knot indicated (thin
+ * air: faster over the ground for the same needle); `headwindKt` along the
+ * runway (+ on the nose); `runwayM` the runway ahead (null: not known).
+ */
+export function takeoffData({ vrKt = 60, v2Kt = 66, cls = 'light', run = null, massKg = null, thrustK = 1, brakeK = 1, tasK = 1, headwindKt = 0, runwayM = null } = {}) {
+  const row = run || roughRun({}, vrKt);
+  const m0 = row[1] || 1000;
+  const massK = m0 / Math.max(1, massKg || m0);
+  const kA = clamp(thrustK, 0.2, 1.5) * massK;
+  const gs = (kt) => Math.max(0, (kt * tasK - headwindKt) / KT);
+  const hasV1 = cls !== 'light' && cls !== 'rotor';
+  const rollM = accelDistM(gs(vrKt), row, kA);
+  const stop = (kt) => accelDistM(gs(kt), row, kA) + stopDistM(gs(kt), row, { brakeK, massK, kA });
+  const out = {
+    v1: null, vr: Math.round(vrKt), v2: Math.round(v2Kt), cls,
+    rollM: Math.round(rollM), todM: Math.round(rollM * 1.15), asdM: null, needM: Math.round(rollM * 1.15),
+    runwayM: runwayM == null ? null : Math.round(runwayM), short: false, limited: false,
+  };
+  if (hasV1) {
+    // A transport must also be able to stop from the least speed it could carry on from with an engine out.
+    if (cls !== 'fighter') out.needM = Math.round(Math.max(rollM * 1.15, stop(vrKt * V1_MIN_SHARE)));
+    let v1 = vrKt;
+    if (runwayM != null) {
+      // What the aeroplane can use: all of it less a little for where the wheels really are and the line-up.
+      const usable = Math.max(0, runwayM * 0.97 - 15);
+      if (stop(vrKt) > usable) {
+        let lo = 0;
+        let hi = vrKt;
+        for (let i = 0; i < 24; i++) {
+          const mid = (lo + hi) / 2;
+          if (stop(mid) <= usable) lo = mid;
+          else hi = mid;
+        }
+        v1 = lo;
+        out.limited = true;
+      }
+    }
+    out.v1 = Math.max(0, Math.min(Math.round(vrKt), Math.floor(v1)));
+    out.asdM = Math.round(stop(out.v1));
+  }
+  if (runwayM != null) out.short = out.needM > runwayM;
+  return out;
+}
+
+/**
+ * The runway ahead of an aeroplane at (x, z) pointing `headingDeg` (90 is
+ * east, +x; 180 south, +z), from the field's runways
+ * [{ cx, cz, length, halfWidth, headingDeg, idents: ['09', '27'] }]
+ * (world/airport-layout.js runwayList: idents[0] is the end flown ON
+ * `headingDeg`). On one and lined up within 30 degrees:
+ * { aheadM, lengthM, name }. On one but across it, or on none: null.
+ */
+export function runwayAhead(x, z, headingDeg, rects = []) {
+  const h = (headingDeg * Math.PI) / 180;
+  const dx = Math.sin(h);
+  const dz = -Math.cos(h);
+  let best = null;
+  for (const r of rects) {
+    if (!r || !(r.length > 0)) continue;
+    const hr = ((r.headingDeg ?? 90) * Math.PI) / 180;
+    const ux = Math.sin(hr);
+    const uz = -Math.cos(hr);
+    const along = (x - r.cx) * ux + (z - r.cz) * uz;
+    const across = (x - r.cx) * -uz + (z - r.cz) * ux;
+    if (Math.abs(across) > (r.halfWidth || 15) + 2 || Math.abs(along) > r.length / 2 + 2) continue;
+    const dir = dx * ux + dz * uz;
+    if (Math.abs(dir) < 0.866) continue; // more than 30 degrees off its line
+    const aheadM = clamp(r.length / 2 - Math.sign(dir) * along, 0, r.length);
+    const name = r.idents ? r.idents[dir > 0 ? 0 : 1] || '' : '';
+    if (!best || aheadM > best.aheadM) best = { aheadM, lengthM: r.length, name };
+  }
+  return best;
+}
+
+/**
+ * What the other pilot calls on the take-off roll, in order, as [{ id, at,
+ * text, voice }]: `at` is knots indicated ('air' for the one called on the
+ * climb, not at a speed), `voice` the callout voice's slot
+ * (features/aural.js VOICE_LINES). `profile` is the cockpit (aural/profiles.js):
+ *
+ *   boeing   "Eighty knots" · "V1" · "Rotate" · "Positive rate" · "V2"
+ *   airbus   "One hundred knots" · "V1" · "Rotate" · "Positive climb" · "V2"
+ *            (the game's scaled airliners are at V1 before a hundred: then the
+ *            speed check is the eighty-knot one)
+ *   fighter  "V1" (its refusal speed) and "Rotate"
+ *   light    "Rotate" — nothing in a light aeroplane talks, the word is only on the screen
+ */
+export function takeoffCalls(to, { cls = 'light', profile = 'light' } = {}) {
+  if (!to) return [];
+  const out = [];
+  const big = cls === 'airliner' || cls === 'heavy' || cls === 'prop';
+  const first = to.v1 != null ? to.v1 : to.vr;
+  if (big) {
+    if (profile === 'airbus' && first >= 104) out.push({ id: 'v100kt', at: 100, text: '100 KNOTS', voice: 'v100kt' });
+    else if (first >= 84) out.push({ id: 'v80kt', at: 80, text: '80 KNOTS', voice: 'v80kt' });
+  }
+  if (to.v1 != null) out.push({ id: 'v1', at: to.v1, text: 'V1', voice: 'v1' });
+  out.push({ id: 'rotate', at: to.vr, text: 'ROTATE', voice: 'rotate' });
+  if (big) {
+    out.push(profile === 'airbus'
+      ? { id: 'positiveClimb', at: 'air', text: 'POSITIVE CLIMB', voice: 'positiveClimb' }
+      : { id: 'positiveRate', at: 'air', text: 'POSITIVE RATE', voice: 'positiveRate' });
+    out.push({ id: 'v2', at: to.v2, text: 'V2', voice: 'v2', air: true });
+  }
+  return out;
+}
+
+/** "V1 132 · VR 138 · V2 145 · flaps 1": the line a crew reads before they roll. */
+export function takeoffLine(to, { flaps = true } = {}) {
+  if (!to) return '';
+  const parts = [];
+  if (to.v1 != null) parts.push(`V1 ${to.v1}`);
+  parts.push(`VR ${to.vr}`, `V2 ${to.v2}`);
+  if (flaps) parts.push('flaps 1');
+  return parts.join(' · ');
+}

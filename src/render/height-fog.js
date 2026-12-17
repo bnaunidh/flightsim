@@ -35,6 +35,15 @@ import * as THREE from '../vendor/three.module.js';
  */
 export const HEIGHT_FOG = { x: 0, y: 1 / 150, z: 0, w: 1 };
 
+/**
+ * Aerial perspective (2026-12-16): the clear air's haze, 1 − e^(−k·d), capped. The even fog's depth goes with the
+ * SQUARE of the distance: nothing at 10 km, a wall at 40. x: k (1/m, set by world/sky.js) · y: the most it may take.
+ * Behind the layer's own switch (heightFog.w), so Low draws what it drew; 1% at 500 m.
+ */
+export const AERIAL_FOG = { x: 0, y: 0.5 };
+/** k at the ground on a clear day (1/m): 10% at 5 km, 19% at 10 km, 34% at 20 km. */
+export const AERIAL_K = 2.1e-5;
+
 let installed = false;
 
 /** Is the layer in the shaders (Medium and up; main.js leaves Low without it)? */
@@ -46,10 +55,15 @@ export function installHeightFog() {
   if (installed) return true;
   installed = true;
   const U = { value: HEIGHT_FOG };
+  const A = { value: AERIAL_FOG };
   THREE.UniformsLib.fog.heightFog = U;
+  THREE.UniformsLib.fog.aerialFog = A;
   for (const k of Object.keys(THREE.ShaderLib)) {
     const sh = THREE.ShaderLib[k];
-    if (sh && sh.uniforms && 'fogDensity' in sh.uniforms) sh.uniforms.heightFog = U;
+    if (sh && sh.uniforms && 'fogDensity' in sh.uniforms) {
+      sh.uniforms.heightFog = U;
+      sh.uniforms.aerialFog = A;
+    }
   }
   const C = THREE.ShaderChunk;
   C.fog_pars_vertex = /* glsl */ `
@@ -73,6 +87,7 @@ export function installHeightFog() {
 	varying float vFogDepth;
 	varying float vFogRelY;
 	uniform vec4 heightFog;
+	uniform vec2 aerialFog;
 	#ifdef FOG_EXP2
 		uniform float fogDensity;
 	#else
@@ -97,6 +112,8 @@ export function installHeightFog() {
 			float hfOD = heightFog.x * vFogDepth * hfAvg;
 			fogFactor = 1.0 - ( 1.0 - fogFactor ) * exp( - min( hfOD, 40.0 ) );
 		}
+		// Aerial perspective: the clear air's haze, linear in the distance and capped (AERIAL_FOG).
+		fogFactor = 1.0 - ( 1.0 - fogFactor ) * ( 1.0 - min( aerialFog.y, 1.0 - exp( - aerialFog.x * heightFog.w * vFogDepth ) ) );
 	#else
 		float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
 	#endif

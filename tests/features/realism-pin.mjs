@@ -16,6 +16,12 @@
  * The same flight on Realistic, with the feature, must NOT equal Normal's
  * (the mechanics are on), and with the feature never attached (ac.rx unset)
  * Realistic too is what it was: the hooks cost nothing until they are fed.
+ *
+ * THE TAKE-OFF SPEEDS (V1, rotate, V2: the marks, the calls) are words and
+ * marks only. So Realistic WITH the feature is pinned too (`<id>/realistic`,
+ * written from integrate/v832 5ac89aa4, before they existed): they move
+ * nothing in the flight model. And on Easy and Normal there is none of it —
+ * no numbers, no marks, not one call.
  */
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 
@@ -96,11 +102,18 @@ function fly(id, difficulty, { feature = true, ground = false } = {}) {
   const S = { vr: T.performanceFor(id).stallLanding * 1.25 / P.UNITS.KTS };
   const sim = { aircraft: ac, weather, settings: { difficulty }, state: 'flying', mode: 'free', aircraftType: T.getAircraft(id) };
   const marks = [];
+  // The take-off speeds, if anything made any: the numbers, the tape's marks, the calls.
+  const vs = { to: 0, bugs: 0, calls: [] };
   let t = 0;
   const secs = ground ? 30 : 70;
   for (let f = 0; f < secs * 60 && !ac.crashed; f++) {
     const c = ground ? groundHands(t) : hands(t, ac, S);
     if (feature && RX) RX.stepRealism(sim, 1 / 60);
+    if (ac.rx) {
+      if (ac.rx.to) vs.to++;
+      if (ac.rx.bugs) vs.bugs++;
+      while (ac.rx.calls && ac.rx.calls.length) vs.calls.push(ac.rx.calls.shift().id);
+    }
     for (let k = 0; k < 2; k++) {
       Object.assign(ac.controls, c);
       ac.update(1 / 120, weather);
@@ -112,7 +125,10 @@ function fly(id, difficulty, { feature = true, ground = false } = {}) {
     }
   }
   if (RX && RX.detach) RX.detach(ac);
-  return { marks, crashed: ac.crashed ? ac.crashReason : '', rx: !!sim.hadRx };
+  const out = { marks, crashed: ac.crashed ? ac.crashReason : '', rx: !!sim.hadRx };
+  // Not written to the pin (not enumerable): what the take-off speeds did on this flight.
+  Object.defineProperty(out, 'vs', { value: vs, enumerable: false });
+  return out;
 }
 
 const CASES = [];
@@ -128,6 +144,8 @@ if (WRITE) {
   for (const id of IDS) {
     out[`${id}/realistic-bare`] = fly(id, 'realistic', { feature: false });
     out[`${id}/realistic-bare/ground`] = fly(id, 'realistic', { feature: false, ground: true });
+    out[`${id}/realistic`] = fly(id, 'realistic');
+    out[`${id}/realistic/ground`] = fly(id, 'realistic', { ground: true });
   }
   writeFileSync(PIN, JSON.stringify(out) + '\n');
   console.log(`wrote ${Object.keys(out).length} flights to realism-pin.json`);
@@ -148,6 +166,7 @@ for (const [id, d] of CASES) {
     const what = ground ? 'the run and the stop on the brakes' : 'the whole scripted flight';
     ok(`${id} on ${d}: ${what} is the pinned one, to the digit (${want.marks.length} moments x 15 numbers)`, same(got.marks, want.marks) && got.crashed === want.crashed, firstDiff(want.marks, got.marks));
     ok(`${id} on ${d}: the realism feature never attaches (${ground ? 'ground' : 'flight'})`, got.rx === false);
+    ok(`${id} on ${d}: no take-off speeds, no marks on the tape and not one call (${ground ? 'ground' : 'flight'})`, got.vs.to === 0 && got.vs.bugs === 0 && got.vs.calls.length === 0);
   }
 }
 for (const id of IDS) {
@@ -157,6 +176,9 @@ for (const id of IDS) {
     ok(`${id} on realistic, the feature not attached (${ground ? 'ground' : 'flight'}): the flight model itself is unchanged`, same(bare.marks, pin[key].marks), firstDiff(pin[key].marks, bare.marks));
     const real = fly(id, 'realistic', { ground });
     ok(`${id} on realistic with the feature (${ground ? 'ground' : 'flight'}): the mechanics are on (attached, and the numbers differ)`, real.rx === true && !same(real.marks, bare.marks));
+    const was = pin[`${id}/realistic${ground ? '/ground' : ''}`];
+    ok(`${id} on realistic with the feature (${ground ? 'ground' : 'flight'}): the take-off speeds are marks and words only — it flies to the digit as it did before them`, !!was && same(real.marks, was.marks) && real.crashed === was.crashed, was ? firstDiff(was.marks, real.marks) : 'not pinned');
+    ok(`${id} on realistic (${ground ? 'ground' : 'flight'}): and they are there — the numbers, the marks${ground ? '' : ', the roll called ("rotate" at least)'}`, real.vs.to > 0 && real.vs.bugs > 0 && (ground || real.vs.calls.includes('rotate')), real.vs.calls.join(',') || 'no calls');
   }
 }
 

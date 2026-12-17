@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.6.1';
+const CACHE_VERSION = 'island-flight-v83.7';
 
 const PRECACHE = [
   './',
@@ -556,6 +556,8 @@ const PRECACHE = [
   'src/features/realism.js',
   'src/features/realism/core.js',
   'src/features/realism/rules.js',
+  'src/features/realism/vspeed-table.js',
+  'src/features/realism/vspeed-ui.js',
   'src/features/weather/emergencies.js',
   'src/features/weather/emergency-rules.js',
   'src/features/weather/live-rules.js',

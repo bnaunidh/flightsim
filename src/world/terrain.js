@@ -2489,6 +2489,17 @@ const RICH_FRAGMENT_ROCK = `
           }
         }`;
 // The cross-faded, drifting cloud shade (clouds.js CLOUD_SHADE_GLSL): 1 lit .. 0 shaded.
+/*
+ * The swash (Medium and up): a soft broken white line on the last half metre of sand. Drawn on the land, which knows
+ * where the waterline is (the sea knows its depth to a coarse texel). It does not move, so it cannot flicker.
+ */
+const RICH_FRAGMENT_SWASH = `
+        {
+          float up = vGroundY - max(uSeaCut, -9.0);
+          float lace = smoothstep(0.35, 0.6, tint * 0.75 + mask * 0.25);
+          float swash = (1.0 - smoothstep(0.1, 0.55 + 0.5 * lace, up)) * smoothstep(0.35, 0.8, vBlend.x) * (0.35 + 0.65 * lace);
+          blended.rgb = mix(blended.rgb, vec3(0.9, 0.93, 0.94), swash * 0.72);
+        }`;
 const RICH_FRAGMENT_SHADE = `
         float cloudShade = cloudShadeAt(vCloudXZ);`;
 const LIGHTS_WITH_CLOUD_SHADE = THREE.ShaderChunk.lights_fragment_begin.replace(
@@ -2658,7 +2669,7 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
         // into the shallow-water colour hides the geometry under a gradient
         // that matches the sea it meets.
         float wet = 1.0 - smoothstep(-0.6, 3.2, vGroundY - max(uSeaCut, -9.0));
-        blended.rgb = mix(blended.rgb, uShallow, wet * 0.88);
+        blended.rgb = mix(blended.rgb, uShallow, wet * 0.88);/*RICH_SWASH*/
         // Snow on the high ground. The splat noise ragged-edges the snow line
         // so it follows the terrain instead of drawing a contour ring, and
         // steep faces keep their rock — snow does not sit on a cliff.
@@ -2695,10 +2706,11 @@ export function makeTerrainMaterial(quality = 'high', climate = null) {
       shader.fragmentShader = shader.fragmentShader
         .replace('uniform vec2 uSnow;', 'uniform vec2 uSnow;' + RICH_FRAGMENT_COMMON)
         .replace('/*RICH_ROCK*/', RICH_FRAGMENT_ROCK)
+        .replace('/*RICH_SWASH*/', RICH_FRAGMENT_SWASH)
         .replace('diffuseColor *= blended;', 'diffuseColor *= blended;' + RICH_FRAGMENT_SHADE)
         .replace('#include <lights_fragment_begin>', LIGHTS_WITH_CLOUD_SHADE);
     } else {
-      shader.fragmentShader = shader.fragmentShader.replace('/*RICH_ROCK*/', '');
+      shader.fragmentShader = shader.fragmentShader.replace('/*RICH_ROCK*/', '').replace('/*RICH_SWASH*/', '');
     }
   };
   // Low and the richer tiers patch different shaders from this one function.

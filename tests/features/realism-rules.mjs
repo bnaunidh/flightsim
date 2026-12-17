@@ -9,7 +9,9 @@
  * grip, weight and centre of gravity, fuel flow, the stall's wing drop, the
  * propeller's yaw, Mach, wake, the instruments and the 250 kt rule; then the
  * chips and the card built from a state, and that every mechanic has its
- * line of help. The same rules flown are tests/features/realism-flight.mjs.
+ * line of help; and the take-off: V1 for the runway, the weight and the day,
+ * the runway ahead, the calls and their voice slots, the chip and the card.
+ * The same rules flown are tests/features/realism-flight.mjs.
  */
 globalThis.document = {
   createElement: () => ({
@@ -214,7 +216,123 @@ const state = (over = {}) => ({
   ok('the card: a helicopter gets the air and the altimeter only', cardCells(state({ plane: false })).speeds.length === 0 && cardCells(state({ plane: false })).now.length === 3);
   ok('the card: what is wrong is marked (hot brakes, heavy ice, a mis-set altimeter)', cardCells(state({ brakeC: 700 })).now[5].level === 'bad' && cardCells(state({ ice: 0.6 })).now[7].level === 'bad' && cardCells(state({ altState: 'reset' })).now[2].level === 'warn');
 }
-ok('help: a line for every mechanic (air, speeds, limits, the stall, feet, ice, brakes, fuel, wake, altimeter, rules), each a sentence', HELP.length === 11 && HELP.every(([k, v]) => k.length > 2 && v.length > 60 && v.length < 240));
+ok('help: a line for every mechanic (air, speeds, limits, the stall, feet, ice, brakes, fuel, wake, altimeter, rules, the take-off), each a sentence', HELP.length === 12 && HELP.every(([k, v]) => k.length > 2 && v.length > 60 && v.length < 240) && /V1/.test(HELP[11][1]));
+
+/* ---- the take-off: V1, rotate, V2 (the owner, 2026-12-16: "can we add v1 etc stuff") ---- */
+const TB = await import(SRC + 'features/realism/vspeed-table.js');
+const CORE = await import(SRC + 'features/realism/core.js');
+const { stallKnots } = await import(SRC + 'features/stall-speed.js');
+/** The take-off's numbers for a roster type on `runwayM` of runway, as the game works them out (a standard day, the weight it is measured at). */
+const takeoff = (id, runwayM, over = {}) => {
+  const sp = spec(id);
+  const type = T.getAircraft(id);
+  const V = R.vSpeeds({ stall: { clean: stallKnots(sp, { flaps: 0 }), landing: stallKnots(sp, { flaps: 1 }) }, spec: sp, type });
+  const run = TB.runFor(type);
+  return R.takeoffData({ vrKt: V.vr, v2Kt: V.v2, cls: V.cls, run, massKg: run ? run[1] : sp.mass, runwayM, ...over });
+};
+const fixed = T.AIRCRAFT.filter((t) => t.class !== 'Helicopter' && t.aero && t.aero.thrustMax);
+{
+  const missing = fixed.filter((t) => !TB.runFor(t)).map((t) => t.id);
+  ok('V-speeds: every fixed-wing type on the roster has its measured row (tools/vspeed-runs.mjs --write)', missing.length === 0 && fixed.length >= 30, missing.join(', ') || `${fixed.length} types`);
+  const bad = [];
+  for (const t of fixed) {
+    for (const L of [450, 700, 1100, 2000, 3800]) {
+      const d = takeoff(t.id, L);
+      const light = d.cls === 'light';
+      if (light ? d.v1 !== null : !(d.v1 <= d.vr && d.v1 >= 0)) bad.push(`${t.id}@${L}: V1 ${d.v1} VR ${d.vr}`);
+      if (!(d.vr < d.v2)) bad.push(`${t.id}@${L}: VR ${d.vr} V2 ${d.v2}`);
+    }
+  }
+  ok('V-speeds: V1 <= VR < V2 for every aeroplane on every length of runway; a light single has no V1 at all', bad.length === 0, bad.slice(0, 4).join('; '));
+  ok('V-speeds: the Skylark, the Courier and the floatplane have no V1 (they fly by VR alone)', takeoff('skylark', 1100).v1 === null && takeoff('courier', 1100).v1 === null && takeoff('petrel', 1100).v1 === null);
+  const a = [1100, 800, 650, 500].map((L) => takeoff('a320', L).v1);
+  ok('V-speeds: V1 falls as the runway gets shorter (an A320: 1,100 / 800 / 650 / 500 m)', a[0] > a[1] && a[1] > a[2] && a[2] > a[3], a.join(' / '));
+  const long = takeoff('a320', 3800);
+  ok('V-speeds: with room to stop from any speed, V1 is VR and nothing is limited', long.v1 === long.vr && !long.limited && !long.short, `V1 ${long.v1} VR ${long.vr}, needs ${long.needM} m`);
+  const m0 = TB.runFor(T.getAircraft('a320'))[1];
+  const light = takeoff('a320', 800, { massKg: m0 * 0.9 });
+  const heavy = takeoff('a320', 800, { massKg: m0 * 1.1 });
+  ok('V-speeds: on a runway that limits it, V1 falls as the weight goes up (and the runway needed grows)', heavy.v1 < light.v1 && heavy.needM > light.needM, `V1 ${light.v1} light, ${heavy.v1} heavy; needs ${light.needM} / ${heavy.needM} m`);
+  const dry = takeoff('a320', 900);
+  const wet = takeoff('a320', 900, { brakeK: 1 - R.WET_BRAKE * 0.8 });
+  const hot = takeoff('a320', 900, { thrustK: 0.9, tasK: 1 / Math.sqrt(0.9) });
+  const wind = takeoff('a320', 900, { headwindKt: 10 });
+  const tail = takeoff('a320', 900, { headwindKt: -10 });
+  ok('V-speeds: a wet runway, thin hot air and a tailwind each bring V1 down; a headwind lets it up', wet.v1 < dry.v1 && hot.v1 < dry.v1 && tail.v1 < dry.v1 && wind.v1 >= dry.v1, `dry ${dry.v1}, wet ${wet.v1}, hot ${hot.v1}, tail ${tail.v1}, head ${wind.v1}`);
+  const short = takeoff('a320', 420);
+  ok('V-speeds: 420 m is too short for an A320 at this weight, and it says how much it needs', short.short === true && short.needM > 420 && short.v1 < short.vr * R.V1_MIN_SHARE, `V1 ${short.v1}, needs ${short.needM} m`);
+  ok('V-speeds: a light single on a strip it cannot get off is too short too; on Kestrel it is not', takeoff('skylark', 150).short === true && takeoff('skylark', 1020).short === false, `needs ${takeoff('skylark', 150).needM} m`);
+  ok('V-speeds: with no runway known there is no warning, and V1 is VR', takeoff('a320', null).short === false && takeoff('a320', null).v1 === takeoff('a320', null).vr);
+  const fighter = takeoff('vanguard', 700);
+  ok('V-speeds: a fighter has a V1 too (its refusal speed): held down on a short runway', fighter.v1 !== null && fighter.v1 < fighter.vr && fighter.limited, `V1 ${fighter.v1} VR ${fighter.vr}`);
+  // The sums the number stands on.
+  const row = TB.runFor(T.getAircraft('a320'));
+  ok('V-speeds: the stop from V1 fits the runway ahead (accelerate, a second to decide with the engines still pushing, brake)', a.every((v1, i) => R.accelDistM(v1 / R.KT, row) + R.stopDistM(v1 / R.KT, row) <= [1100, 800, 650, 500][i]));
+  ok('V-speeds: a type nobody measured still gets sane numbers (roughRun)', (() => { const d = R.takeoffData({ vrKt: 90, v2Kt: 100, cls: 'airliner', run: R.roughRun({ mass: 18000, thrustMax: 63500 }, 90), runwayM: 700 }); return d.v1 > 40 && d.v1 < 90 && d.needM > 300; })());
+}
+{
+  const rw = [{ cx: 0, cz: 0, length: 1100, halfWidth: 17, headingDeg: 90, idents: ['09', '27'] }, { cx: 200, cz: 100, length: 900, halfWidth: 15, headingDeg: 180, idents: ['18', '36'] }];
+  const e = R.runwayAhead(-470, 0, 90, rw);
+  const w = R.runwayAhead(-470, 0, 270, rw);
+  const mid = R.runwayAhead(100, 3, 92, rw);
+  const s = R.runwayAhead(200, -250, 180, rw);
+  ok('the runway ahead: from the start of 09 it is the length less where you are; the other way it is what is behind', e.aheadM === 1020 && e.name === '09' && w.aheadM === 80 && w.name === '27', `${e.aheadM} m of ${e.name}, ${w.aheadM} m of ${w.name}`);
+  ok('the runway ahead: from an intersection there is less of it', mid.aheadM === 450 && mid.lengthM === 1100);
+  ok('the runway ahead: the crosswind runway by its own heading (18 southbound)', s && s.name === '18' && s.aheadM === 800, s ? `${s.aheadM} m of ${s.name}` : 'none');
+  ok('the runway ahead: across a runway, or off it, is no runway', R.runwayAhead(0, 0, 0, [rw[0]]) === null && R.runwayAhead(0, 60, 90, [rw[0]]) === null && R.runwayAhead(0, 0, 130, [rw[0]]) === null);
+}
+{
+  const to = { v1: 132, vr: 138, v2: 145 };
+  const ids = (list) => list.map((c) => c.id).join(',');
+  const boeing = R.takeoffCalls(to, { cls: 'airliner', profile: 'boeing' });
+  const airbus = R.takeoffCalls(to, { cls: 'airliner', profile: 'airbus' });
+  ok('the calls: a Boeing crew says "eighty knots", V1, rotate, positive rate, V2 — in that order', ids(boeing) === 'v80kt,v1,rotate,positiveRate,v2' && boeing[0].at === 80 && boeing[1].at === 132 && boeing[2].at === 138 && boeing[3].at === 'air' && boeing[4].at === 145);
+  ok('the calls: an Airbus crew says "one hundred knots" and "positive climb"', ids(airbus) === 'v100kt,v1,rotate,positiveClimb,v2' && airbus[0].at === 100 && /CLIMB/.test(airbus[3].text));
+  ok('the calls: the game\'s A320 is at V1 before a hundred, so its speed check is the eighty-knot one; with V1 under 84 there is none', ids(R.takeoffCalls({ v1: 92, vr: 92, v2: 105 }, { cls: 'airliner', profile: 'airbus' })) === 'v80kt,v1,rotate,positiveClimb,v2' && ids(R.takeoffCalls({ v1: 70, vr: 92, v2: 105 }, { cls: 'airliner', profile: 'boeing' })) === 'v1,rotate,positiveRate,v2');
+  ok('the calls: a fighter gets V1 and rotate; a light single only "rotate"', ids(R.takeoffCalls({ v1: 80, vr: 89, v2: 97 }, { cls: 'fighter', profile: 'fighter' })) === 'v1,rotate' && ids(R.takeoffCalls({ v1: null, vr: 52, v2: 57 }, { cls: 'light', profile: 'light' })) === 'rotate');
+  ok('the take-off line reads the way a crew briefs it', R.takeoffLine(to) === 'V1 132 · VR 138 · V2 145 · flaps 1' && R.takeoffLine({ v1: null, vr: 52, v2: 57 }) === 'VR 52 · V2 57 · flaps 1' && R.takeoffLine(null) === '');
+  // The voice: a slot for each call (the clips come later; the lines are the script), and nothing talks in a light aeroplane.
+  const A = await import(SRC + 'features/aural.js');
+  const every = [...boeing, ...airbus];
+  ok('the voice: every call has its line in the callout voice\'s script (v80kt, v100kt, v1, rotate, v2, positiveRate, positiveClimb)', every.every((c) => typeof A.VOICE_LINES[c.voice] === 'string' && A.voiceKey({ sound: 'callout', id: c.voice }, 'boeing') === c.voice) && A.VOICE_LINES.v1 === 'V one' && A.VOICE_LINES.rotate === 'Rotate' && A.VOICE_LINES.v80kt === 'Eighty knots' && A.VOICE_LINES.positiveClimb === 'Positive climb');
+}
+{
+  // The chip before the roll and the card's take-off section, from a state.
+  const to = { v1: 88, vr: 92, v2: 105, needM: 607, runwayM: 1020, short: false, limited: true, planned: false, name: '09', grip: 'dry', line: 'V1 88 · VR 92 · V2 105 · flaps 1' };
+  const onGround = (over = {}) => state({ cls: 'airliner', carb: false, ac: { onGround: true, pos: { y: 14 } }, to, roll: null, rto: null, wasAir: false, ...over });
+  const chip = flagsFor(onGround()).find((f) => f.id === 'to');
+  ok('chips: on the ground before the roll, the take-off line for this runway and weight (a button that opens the card)', !!chip && chip.text === 'V1 88 · VR 92 · V2 105 · flaps 1' && chip.act === 'realismCard' && chip.level === 'info');
+  const shortChip = flagsFor(onGround({ to: { ...to, short: true, needM: 1240 } })).find((f) => f.id === 'to');
+  ok('chips: lined up on a runway too short at this weight, it says so, in red, with what it needs', shortChip.level === 'bad' && shortChip.text === 'TOO SHORT FOR TAKE-OFF · 1,240 m needed');
+  ok('chips: no take-off line in the air, during the roll, on a landing\'s roll-out or with the engines shut down', !flagsFor(state({ to })).some((f) => f.id === 'to') && !flagsFor(onGround({ roll: {} })).some((f) => f.id === 'to') && !flagsFor(onGround({ wasAir: true })).some((f) => f.id === 'to')
+    && !flagsFor(onGround({ ac: { onGround: true, engineOn: false, pos: { y: 14 } } })).some((f) => f.id === 'to'));
+  const rto = flagsFor(onGround({ rto: { above: true, v1: 88 } })).find((f) => f.id === 'rto');
+  ok('chips: a take-off rejected above V1 says so (steady, red); below it, plainly', rto.level === 'bad' && /ABOVE V1/.test(rto.text) && flagsFor(onGround({ rto: { above: false } })).find((f) => f.id === 'rto').level === 'info');
+  const C = cardCells(onGround(), { typeName: 'A320' });
+  ok('the card: the take-off for this runway — V1, VR, V2, the flap and the runway needed — with the runway named', C.takeoff.cells.length === 5 && C.takeoff.cells[0].big === '88' && /V1/.test(C.takeoff.cells[0].small) && C.takeoff.cells[1].big === '92' && C.takeoff.cells[2].big === '105' && /runway 09 · 1,020 m ahead/.test(C.takeoff.title) && /held down to 88 kt/.test(C.takeoff.note), C.takeoff.title);
+  const S = cardCells(onGround({ to: { ...to, short: true, needM: 1240 } }));
+  ok('the card: "Runway too short at this weight", with what it needs and what there is', /^Runway too short at this weight: 1,240 m needed, 1,020 m ahead/.test(S.takeoff.note) && S.takeoff.level === 'bad' && S.takeoff.cells[4].level === 'bad');
+  ok('the card: a light single shows no V1 and says why', cardCells(onGround({ cls: 'light', to: { ...to, v1: null, limited: false } })).takeoff.cells[0].big === '—' && /no V1/.test(cardCells(onGround({ cls: 'light', to: { ...to, v1: null, limited: false } })).takeoff.note));
+  ok('the card: a helicopter has no take-off section', cardCells(state({ plane: false, to })).takeoff.cells.length === 0);
+}
+{
+  // The table is the flight model's: three types measured again, as the tool does.
+  const TOOL = await import(new URL('../../tools/vspeed-runs.mjs', import.meta.url).href);
+  const M = await TOOL.modules();
+  const prev = M.TER.MAP && M.TER.MAP.id;
+  M.TER.applyMap('gateway');
+  const drift = [];
+  for (const id of ['skylark', 'a320', 'vanguard']) {
+    const now = await TOOL.measureRow(M, id);
+    const was = TB.VSPEED_RUNS[id];
+    // What matters is the distance to go and to stop from the rotate speed, not each coefficient.
+    const acc = (r) => R.accelDistM(r[0], r);
+    const stp = (r) => R.stopDistM(r[0], r, { reactS: 0 });
+    if (!now || Math.abs(acc(now) / acc(was) - 1) > 0.1 || Math.abs(stp(now) / stp(was) - 1) > 0.1) drift.push(`${id}: ${JSON.stringify(now)} against ${JSON.stringify(was)}`);
+  }
+  if (prev) M.TER.applyMap(prev);
+  ok('V-speeds: the measured table has not drifted from the flight model (within 10%; node tools/vspeed-runs.mjs --write)', drift.length === 0, drift.join('; '));
+}
 
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

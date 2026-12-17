@@ -84,8 +84,10 @@ T.applyMap('kestrel');
   // The fine octave, the foam taps — and since the realism pass the cloud-shadow taps (clouds.js CLOUD_SHADE_GLSL) — are all behind WATER_DETAIL.
   ok('shader: Low drops the fine octave, the foam taps and the cloud-shadow taps', (FRAG.match(/#if WATER_DETAIL > 0/g) || []).length >= 2 && /#if WATER_DETAIL > 0\s*uniform sampler2D uCloudShadow/.test(FRAG) && /#if WATER_DETAIL > 0\s*float cloudShade = cloudShadeAt\(p\)/.test(FRAG));
   ok('shader: the depth field is read as depth and surf', FRAG.includes('texture2D(uDepthMap, duv).rg'));
+  // Low's own count, and Medium-and-up's (2026-12-16: the sea from the air), are in tests/features/ocean-air.mjs,
+  // which resolves the WATER_DETAIL blocks; this is the source's, every tier's lines together.
   const taps = (FRAG.match(/texture2D\(/g) || []).length;
-  ok('shader: at most six texture reads a pixel at High', taps <= 6, `${taps}`);
+  ok('shader: at most eight texture2D lines in the source', taps <= 8, `${taps}`);
   ok('shader: fresnel, a glitter lobe and a depth shelf are all there', /pow\(1\.0 - NdV, 5\.0\)/.test(FRAG) && /a2 \/ \(PI \* dd \* dd\)/.test(FRAG) && /exp\(-depth/.test(FRAG));
   const deep = DL.SEA_DEPTH.deep;
   ok('the sea is pushed behind the land by its depth layer', deep.polygonOffset === true && deep.polygonOffsetUnits >= 8);

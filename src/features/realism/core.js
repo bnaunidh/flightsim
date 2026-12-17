@@ -30,6 +30,7 @@
 import { SPEC } from '../../aircraft/physics.js';
 import { stallKnots } from '../stall-speed.js';
 import * as R from './rules.js';
+import { runFor } from './vspeed-table.js';
 
 const KT = R.KT;
 const FT = R.FT;
@@ -55,6 +56,13 @@ export const ENV = {
   payload: () => null,
   /** Other aircraft in the sky: [{ pos, vel, span, onGround }]. */
   bodies: () => null,
+  /**
+   * The runway for the take-off: { aheadM, lengthM, name, planned } — the one the aeroplane is lined up on and
+   * what is left of it ahead, or (planned: true) the field's main runway while it is still taxiing. null: no idea.
+   */
+  runway: () => null,
+  /** The cockpit's profile for the callouts (features/aural/profiles.js): 'airbus' | 'boeing' | 'fighter' | 'light'. */
+  profile: () => null,
 };
 
 /** Is Realistic's own set of mechanics on for this flight? */
@@ -82,6 +90,7 @@ function makeRx(sim) {
     big: cls === 'airliner' || cls === 'heavy' || cls === 'prop',
     engines: engineCount(type),
     carb: cls === 'light' && !!SPEC.propeller,
+    fixedGear: !(type.shape && type.shape.retractable),
     // ---- read by physics.js ----
     rhoK: 1, liftK: 1, aStallCut: 0, cdAdd: 0, thrustK: 1, spoolK: R.spoolK(cls, !!SPEC.propeller), fuelRate: null, massAdd: 0,
     Cl: 0, Cn: 0, Cm: 0, adverseYaw: cls === 'rotor' ? 0 : R.adverseYawK(cls, SPEC.wingSpan, !!SPEC.yawDamper), ty: 0,
@@ -98,6 +107,8 @@ function makeRx(sim) {
     grip: 'dry', wake: 0, wakeT: 0, stallDir: 0,
     fast250: false, fast250T: 0,
     load: null, speeds: null, speedsT: 0,
+    // ---- the take-off (V1, rotate, V2): the numbers, the roll in hand, the marks for the speed tape, what to call ----
+    to: null, toT: 0, roll: null, rollN: 0, rto: null, wasAir: false, departT: 0, bugs: null, calls: [],
     mach: 0, mmo: R.mmoFor(SPEC, type),
     said: {},
     notes: [],
@@ -165,6 +176,156 @@ export function speedsNow(sim) {
     landing: stallKnots(SPEC, { flaps: 1, extraMass: extra }),
   };
   return R.vSpeeds({ stall, spec: SPEC, type: sim.aircraftType || {} });
+}
+
+const _wind = { x: 0, y: 0, z: 0, set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } };
+
+/**
+ * The take-off's numbers for where the aeroplane stands now: V1 for the
+ * runway ahead, this weight and this day (rules.js takeoffData), with the
+ * runway's name and length. `sim.rxEnv.runwayM` pins the runway for a test
+ * (null there: no runway known).
+ */
+export function takeoffNow(sim) {
+  const ac = sim.aircraft;
+  const rx = ac && ac.rx;
+  if (!rx || !rx.plane || !rx.speeds) return null;
+  const env = sim.rxEnv || {};
+  const type = sim.aircraftType || {};
+  let rw = null;
+  if (env.runwayM !== undefined) rw = env.runwayM == null ? null : { aheadM: env.runwayM, lengthM: env.runwayM, name: '', planned: false };
+  else {
+    try { rw = ENV.runway(sim); } catch (e) { rw = null; }
+  }
+  // The wind along the way it points (only once it is lined up: a taxiing aeroplane's heading says nothing).
+  let headwindKt = 0;
+  if (rw && !rw.planned && sim.weather && typeof sim.weather.windVector === 'function') {
+    try {
+      const w = sim.weather.windVector(_wind);
+      const h = ((ac.heading || 0) * Math.PI) / 180;
+      headwindKt = -(w.x * Math.sin(h) - w.z * Math.cos(h)) * KT;
+    } catch (e) { headwindKt = 0; }
+  }
+  const V = rx.speeds;
+  const to = R.takeoffData({
+    vrKt: V.vr, v2Kt: V.v2, cls: rx.cls,
+    run: runFor(type) || R.roughRun(SPEC, V.vr),
+    massKg: SPEC.mass + (ac.extraMass || 0) + rx.massAdd,
+    thrustK: rx.sigma * rx.thrustK,
+    brakeK: rx.gripBrakeK * rx.brakeK,
+    tasK: 1 / Math.sqrt(clamp(rx.sigma, 0.3, 1.3)),
+    // Half a headwind and one and a half times a tailwind, as the performance charts take them.
+    headwindKt: headwindKt >= 0 ? headwindKt * 0.5 : headwindKt * 1.5,
+    runwayM: rw ? rw.aheadM : null,
+  });
+  to.name = rw ? rw.name || '' : '';
+  to.planned = !!(rw && rw.planned);
+  to.grip = rx.grip;
+  to.line = R.takeoffLine(to);
+  return to;
+}
+
+/** The marks on the speed tape now: { mode: 'to' | 'app', list: [{ id, kt, label }], sig }, or null. */
+function bugsFor(rx, ac, airborne) {
+  const V = rx.speeds;
+  if (!V) return null;
+  let mode = null;
+  if (rx.roll) mode = 'to';
+  else if (airborne) {
+    rx.wasAir = true;
+    // Configured to land and low — and not simply still climbing out with the gear down (a fixed gear says nothing).
+    const dirty = (!rx.fixedGear && (ac.gearPos || 0) > 0.5) || (ac.flaps || 0) > (rx.fixedGear ? 0.1 : 0.4);
+    if (dirty && (ac.agl || 0) < 1000 && !(rx.departT > 0)) mode = 'app';
+  } else if (rx.wasAir && (ac.groundSpeed || 0) > 12) mode = 'app';
+  else {
+    rx.wasAir = false;
+    if (rx.to) mode = 'to';
+  }
+  if (!mode) return null;
+  const B = rx.bugs && rx.bugs.mode === mode ? rx.bugs : { mode, list: [], sig: '' };
+  B.list.length = 0;
+  if (mode === 'to') {
+    const T = rx.roll ? rx.roll.to : rx.to;
+    if (T.v1 != null) B.list.push({ id: 'v1', kt: T.v1, label: '1' });
+    B.list.push({ id: 'vr', kt: T.vr, label: 'R' }, { id: 'v2', kt: T.v2, label: '2' });
+  } else B.list.push({ id: 'vref', kt: V.vref, label: 'REF' });
+  B.sig = mode + B.list.map((b) => `${b.label}${b.kt}`).join('');
+  return B;
+}
+
+/**
+ * The take-off roll: the calls as each speed comes ("Eighty knots", "V1",
+ * "Rotate", "Positive rate", "V2": rules.js takeoffCalls), and a rejected
+ * take-off — below V1 it stops on the runway, above it there may be no
+ * runway left to stop on, which is the whole meaning of V1.
+ */
+function takeoffStep(sim, rx, dt, iasKt, airborne) {
+  const ac = sim.aircraft;
+  const gs = ac.groundSpeed || 0;
+  // Leaving: a minute and a half from the roll, or until it is cleaned up or 1,500 ft up, the tape is not an approach's.
+  if (rx.departT > 0 && !rx.roll) {
+    rx.departT -= dt;
+    const clean = (rx.fixedGear || (ac.gearPos || 0) < 0.5) && (ac.flaps || 0) < 0.05;
+    if (!airborne || clean || (ac.agl || 0) > 450) rx.departT = 0;
+  }
+  const thr = (ac.controls && ac.controls.throttle) || 0;
+  // The numbers: once a second on the ground, for the runway ahead of where it is now (a roll in hand keeps the
+  // ones it began with; a touch-and-go gets what is left of the runway, worked as if from a standstill: the safe side).
+  if (!airborne && !rx.roll) {
+    rx.toT -= dt;
+    if (rx.toT <= 0 || !rx.to) {
+      rx.toT = 1;
+      rx.to = takeoffNow(sim);
+    }
+    if (rx.rto && gs < 1.5) rx.rto = null;
+  }
+  let roll = rx.roll;
+  if (!roll) {
+    if (airborne || !rx.to || gs < 5 || thr < 0.55 || rx.rto) return;
+    let profile = null;
+    try { profile = ENV.profile(sim); } catch (e) { profile = null; }
+    if (!profile) profile = rx.big ? 'boeing' : rx.cls === 'fighter' ? 'fighter' : 'light';
+    roll = rx.roll = { n: ++rx.rollN, to: rx.to, calls: R.takeoffCalls(rx.to, { cls: rx.cls, profile }), i: 0, peakKt: iasKt, airT: 0, climbT: 0, doneT: 0, idleT: 0, profile };
+    // Joined part-way (a touch-and-go): the speeds already behind it are not called late.
+    while (roll.i < roll.calls.length && typeof roll.calls[roll.i].at === 'number' && roll.calls[roll.i].at <= iasKt - 3) roll.i++;
+    // Said as the power goes on, while it can still be stopped at a walk (the chip was red before that; a landing's
+    // roll-out near the far end is not a take-off, and is told nothing).
+    if (rx.to.short && !rx.to.planned && rx.to.runwayM != null && iasKt < rx.to.vr * 0.5) {
+      tell(rx, 'short', `Runway too short at this weight: ${rx.to.needM.toLocaleString('en-US')} m needed, ${rx.to.runwayM.toLocaleString('en-US')} m ahead. Stop, and use the full length or go lighter.`, 'warn', 7, 90);
+    }
+  }
+  roll.peakKt = Math.max(roll.peakKt, iasKt);
+  rx.departT = 90;
+  if (airborne) roll.airT += dt;
+  roll.climbT = airborne && (ac.vs || 0) > 1 && (ac.agl || 0) > 3 ? roll.climbT + dt : 0;
+  // In order, never two steps ahead of the aeroplane.
+  for (let guard = 0; guard < 4 && roll.i < roll.calls.length; guard++) {
+    const c = roll.calls[roll.i];
+    const due = c.at === 'air' ? roll.climbT > 0.4 : iasKt >= c.at && (!c.air || airborne);
+    if (!due) break;
+    roll.i++;
+    rx.calls.push({ id: c.id, text: c.text, voice: c.voice, kt: Math.round(iasKt), n: roll.n });
+  }
+  // Rejected: the throttle shut and the brakes (or the reversers) on, on the runway, with real speed on.
+  const T = roll.to;
+  if (!airborne && roll.peakKt >= Math.max(30, T.vr * 0.35) && thr < 0.15 && (Math.max(ac._brakeL || 0, ac._brakeR || 0) > 0.3 || (ac.reverse || 0) > 0)) {
+    const past = T.v1 != null && roll.peakKt > T.v1 + 1;
+    // "Above V1" is the danger where the runway set V1; where there was room to stop from the rotate speed it is only late.
+    const above = past && T.limited;
+    rx.rto = { above, atKt: Math.round(roll.peakKt), v1: T.v1 };
+    if (T.v1 != null) {
+      if (above) note(rx, 'rtoHigh', `Rejected above V1 (${T.v1} kt): there may not be enough runway left to stop. Full brakes, reverse, spoilers. After V1, the safe thing is to go.`, 'bad', 8);
+      else if (past) note(rx, 'rtoLate', `Rejected after V1 (${T.v1} kt): the stop is no longer sure. Full brakes, reverse, spoilers.`, 'warn', 6);
+      else note(rx, 'rtoLow', `Rejected take-off below V1 (${T.v1} kt): it will stop on the runway. Throttle shut, full brakes, reverse.`, 'info', 6);
+    }
+    rx.roll = null;
+    return;
+  }
+  // The roll is over: well up and away, everything called, or given up without the brakes (the power off and coasting:
+  // if it comes back on, that is a new roll with what is left of the runway).
+  if (roll.i >= roll.calls.length) roll.doneT += dt;
+  roll.idleT = !airborne && thr < 0.15 ? roll.idleT + dt : 0;
+  if ((airborne && ((ac.agl || 0) > 300 || roll.airT > 45)) || roll.doneT > 6 || roll.idleT > 2.5 || (!airborne && gs < 3 && thr < 0.3)) rx.roll = null;
 }
 
 const _wake = { gen: { span: 0, speed: 0 }, own: { span: 0 } };
@@ -341,6 +502,8 @@ export function stepRealism(sim, dt) {
   }
   const V = rx.speeds;
   const S = rx.strain;
+  takeoffStep(sim, rx, dt, iasKt, airborne);
+  rx.bugs = bugsFor(rx, ac, airborne);
   // Flaps out too fast.
   const vfe = R.vfeAt(rx.flapsJam != null ? 0 : ac.flaps || 0, V.vfe);
   S.flaps = R.strainStep(S.flaps, dt, airborne && Number.isFinite(vfe) ? iasKt / vfe - 1 : 0);

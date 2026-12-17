@@ -79,6 +79,14 @@ export const VOICE_LINES = {
   minimums: 'Minimums',
   minimum: 'Minimum',
   retard: 'Retard',
+  // The take-off (Realistic mode: features/realism/rules.js takeoffCalls). "One hundred knots" and "Positive climb" are the Airbus wordings.
+  v80kt: 'Eighty knots',
+  v100kt: 'One hundred knots',
+  v1: 'V one',
+  rotate: 'Rotate',
+  v2: 'V two',
+  positiveRate: 'Positive rate',
+  positiveClimb: 'Positive climb',
 };
 
 /** The voice slot for what the rules decided, or null. */

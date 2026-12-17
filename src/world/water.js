@@ -102,6 +102,27 @@ function crestImage() {
   crestCanvas = c;
   return c;
 }
+/** The surf line's picture: the foam's flecks (a tenth of white on average: nothing from the air) over a thin white wash. */
+function surfTexture() {
+  const foam = foamTexture();
+  if (typeof document === 'undefined' || !foam.image || !foam.image.getContext) return foam.clone();
+  const S = foam.image.width || 256;
+  const c = document.createElement('canvas');
+  c.width = c.height = S;
+  const g = c.getContext('2d');
+  g.fillStyle = 'rgba(255,255,255,0.3)';
+  g.fillRect(0, 0, S, S);
+  g.drawImage(foam.image, 0, 0);
+  g.drawImage(foam.image, S / 2, S / 2);
+  g.drawImage(foam.image, S / 2 - S, S / 2 - S);
+  g.drawImage(foam.image, S / 2, S / 2 - S);
+  g.drawImage(foam.image, S / 2 - S, S / 2);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = foam.colorSpace;
+  tex.anisotropy = foam.anisotropy;
+  tex.name = 'surf';
+  return tex;
+}
 // Scratch colours and vectors for update(), which runs every frame and used
 // to allocate three THREE.Colors each time it did.
 const _base = new THREE.Color();
@@ -109,6 +130,8 @@ const _tint = new THREE.Color();
 const _swell = new THREE.Color();
 const _dir = new THREE.Vector3();
 const SUNSET_SEA = new THREE.Color(0x2b3d78);
+/** The deep sea under an overcast (Medium and up). */
+const SLATE_SEA = new THREE.Color(0x2c3f4a);
 /** Moonlight on the near sea's crests at night: see update(). */
 const NIGHT_CRESTS = new THREE.Color(0x1c2c40);
 /** The moon's light on the water, as a glitter path and a faint body light. */
@@ -210,6 +233,11 @@ export class Ocean {
     deep.name = 'sea';
     this.group.add(deep);
     this.deep = deep;
+    // Medium and up: the eye's speed over the sea, for the shader's slide (render/ocean-material.js SLIDE_S).
+    this.slide = 0;
+    this._eye = null;
+    this._eyeT = -1;
+    if (this.u.uSlide) deep.onBeforeRender = (renderer, scene, camera) => this.trackEye(camera);
 
     this.t = 0;
 
@@ -334,26 +362,39 @@ export class Ocean {
     const uvs = [];
     const cols = [];
     const idx = [];
+    // Three rows: densest just off the waterline, nothing at either edge (a soft line, never a hard ring). The
+    // picture is laid along the coast a tile every 44 m, not 26 times round whatever the island's size (streaks).
+    const midOffset = innerOffset + (outerOffset - innerOffset) * 0.42;
+    const midY = innerY + (outerY - innerY) * 0.42;
+    let along = 0;
     for (let i = 0; i <= SEG; i++) {
       const a = (i / SEG) * Math.PI * 2;
       const dx = Math.cos(a);
       const dz = Math.sin(a);
       const r = rs[i];
-      const ix = isl.cx + dx * (r + innerOffset);
-      const iz = isl.cz + dz * (r + innerOffset);
-      const ox = isl.cx + dx * (r + outerOffset);
-      const oz = isl.cz + dz * (r + outerOffset);
-      verts.push(ix, innerY, iz);
-      verts.push(ox, outerY, oz);
-      const u = (i / SEG) * 26;
-      uvs.push(u, 0, u, 1);
-      cols.push(1, 1, 1, this.bandWeight(ix, iz), 1, 1, 1, this.bandWeight(ox, oz));
+      if (i > 0) {
+        const a0 = ((i - 1) / SEG) * Math.PI * 2;
+        along += Math.hypot(dx * r - Math.cos(a0) * rs[i - 1], dz * r - Math.sin(a0) * rs[i - 1]);
+      }
+      const u = along / 44;
+      const rows = [
+        [innerOffset, innerY, 0, 0],
+        [midOffset, midY, 0.42, 1],
+        [outerOffset, outerY, 1, 0],
+      ];
+      for (const [off, y, v, alpha] of rows) {
+        const x = isl.cx + dx * (r + off);
+        const z = isl.cz + dz * (r + off);
+        verts.push(x, y, z);
+        uvs.push(u, v);
+        cols.push(1, 1, 1, alpha * this.bandWeight(x, z));
+      }
     }
     const jump = Math.max(40, ((Math.PI * 2 * isl.radius) / SEG) * 0.5);
     for (let i = 0; i < SEG; i++) {
       if (Math.abs(rs[i + 1] - rs[i]) > jump) continue;
-      const a = i * 2;
-      idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      const a = i * 3;
+      idx.push(a, a + 1, a + 3, a + 1, a + 4, a + 3, a + 1, a + 2, a + 4, a + 2, a + 5, a + 4);
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
@@ -367,7 +408,7 @@ export class Ocean {
   /** Trace the coastline and build a translucent foam band along it. */
   buildFoam(isl) {
     const geo = this.traceCoast(isl, -26, 34, 0.5, 0.35, 128);
-    const tex = foamTexture().clone();
+    const tex = surfTexture();
     tex.needsUpdate = true;
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     const mat = new THREE.MeshBasicMaterial({
@@ -845,6 +886,25 @@ export class Ocean {
     this.deep.position.z = Math.round(pos.z / FOLLOW_STEP) * FOLLOW_STEP;
   }
 
+  /** The eye's speed (m/s), eased over a third of a second (a camera cut fades, not snaps); the first draw of a step only. */
+  trackEye(camera) {
+    const e = camera.matrixWorld.elements;
+    const o = this.u.uRenderOrigin.value;
+    const x = e[12] + o.x;
+    const y = e[13];
+    const z = e[14] + o.y;
+    const dt = this.t - this._eyeT;
+    if (this._eye && dt > 1e-4) {
+      const v = Math.min(400, Math.hypot(x - this._eye[0], y - this._eye[1], z - this._eye[2]) / dt);
+      this.slide += (v - this.slide) * (1 - Math.exp(-dt / 0.33));
+    }
+    if (!this._eye || dt > 1e-4) {
+      this._eye = [x, y, z];
+      this._eyeT = this.t;
+    }
+    this.u.uSlide.value = this.slide;
+  }
+
   /** Release every GPU resource this ocean owns. */
   dispose() {
     this.group.traverse((o) => {
@@ -912,6 +972,12 @@ export class Ocean {
     const sh = this.pal.shallow;
     u.uShallow.value.setRGB(sh[0], sh[1], sh[2]);
     if (sunset) u.uShallow.value.lerp(p.sun, 0.35);
+    if (this.quality !== 'low') {
+      // Medium and up: slate, not navy, under a heavy sky.
+      u.uDeep.value.lerp(SLATE_SEA, cloud * 0.3);
+      // The shelf is dimmer at dusk (it glowed).
+      if (sunset) u.uShallow.value.multiplyScalar(0.78);
+    }
     u.uSandy.value.copy(SANDY);
     u.uFoamColor.value.copy(p.horizon).lerp(WHITE, night ? 0.2 : 0.75).multiplyScalar(night ? 0.35 : 1);
     u.uCaps.value = THREE.MathUtils.smoothstep(turb, 0.3, 1) * 0.55 + THREE.MathUtils.smoothstep(weather.windSpeedKts, 14, 32) * 0.3;

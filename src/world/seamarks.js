@@ -74,7 +74,8 @@ export class SeaMarks {
         ]) {
           pos.push(s.cx + ca * r, 0.32, s.cz + sa * r);
           uv.push((i / seg) * 6, v);
-          col.push(bright, bright, bright);
+          // Faded by alpha: as a colour the fade drew the rim as BLACK flecks.
+          col.push(1, 1, 1, bright);
         }
       }
       for (let i = 0; i < seg; i++) {
@@ -90,7 +91,7 @@ export class SeaMarks {
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 4));
     geo.setIndex(idx);
 
     const tex = foamTexture();

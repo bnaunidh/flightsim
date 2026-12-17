@@ -16,6 +16,9 @@
  *   the ground   brakes heat and fade; wet and snowy runways are slippery; tyres have a speed limit
  *   wake         a heavy aeroplane's vortices roll you if you follow below its path
  *   instruments  the altimeter needs setting (QNH, STANDARD above 18,000 ft); the vertical speed lags
+ *   the take-off V1, rotate and V2 for THIS runway, weight and day: marks on a speed tape, the calls as each
+ *                comes ("80 knots", "V1", "Rotate", "Positive rate"), Vref on the approach; a take-off
+ *                rejected above V1 may not stop on the runway (./realism/vspeed-ui.js draws them)
  *   procedures   250 kt below 10,000 ft; a take-off clearance before you roll
  *
  * EASY AND NORMAL ARE NOT TOUCHED: off Realistic nothing here draws, says or
@@ -36,12 +39,13 @@
  */
 import { registerExtension, extLayer } from '../game/extensions.js';
 import { registerActions, isKey, keyName } from '../flight/input.js';
-import { snowCoveredField } from '../world/airport.js';
-import { isPaved } from '../world/terrain.js';
+import { snowCoveredField, airportLayout } from '../world/airport.js';
+import { isPaved, otherRunwayAt } from '../world/terrain.js';
 import { bodies } from './sky.js';
 import * as EM from './weather/emergencies.js';
 import * as CORE from './realism/core.js';
 import * as R from './realism/rules.js';
+import * as VS from './realism/vspeed-ui.js';
 
 registerActions({
   realismCard: { label: 'Realistic mode: the reference card (speeds, limits, the air, the brakes)', group: 'Flying', ctx: ['plane', 'heli'], default: ['F7'] },
@@ -66,6 +70,29 @@ CORE.ENV.snow = (sim) => {
 };
 CORE.ENV.antiIce = () => !!EM.E.antiIce;
 CORE.ENV.bodies = () => bodies();
+/*
+ * The runway for the take-off: the one it is lined up on and what is left of it ahead (from an intersection, less);
+ * while it is still on the apron or a taxiway, the field's main runway from the usual start (80 m in).
+ */
+CORE.ENV.runway = (sim) => {
+  const ac = sim.aircraft;
+  if (!ac) return null;
+  let list = null;
+  try { list = airportLayout().runwayList; } catch (e) { list = null; }
+  if (!list || !list.length) return null;
+  let on = ac.onGround ? R.runwayAhead(ac.pos.x, ac.pos.z, ac.heading || 0, list) : null;
+  // Another field's strip on the World Map (world/terrain.js keeps those as plain east-west rectangles, unnamed).
+  if (!on && ac.onGround) {
+    const far = otherRunwayAt(ac.pos.x, ac.pos.z, 2);
+    if (far) on = R.runwayAhead(ac.pos.x, ac.pos.z, ac.heading || 0, [{ ...far, headingDeg: 90 }]);
+  }
+  if (on) return { ...on, planned: false };
+  const main = list[0];
+  // Not near this field at all (a strip somewhere else on the World Map): nothing to say about its runway.
+  if (Math.hypot(ac.pos.x - main.cx, ac.pos.z - main.cz) > main.length / 2 + 1500) return null;
+  return { aheadM: Math.max(0, main.length - 80), lengthM: main.length, name: main.name || '', planned: true };
+};
+CORE.ENV.profile = (sim) => (sim.warnings && sim.warnings.profile) || null;
 let PAX = null;
 CORE.ENV.payload = () => {
   if (!PAX || !PAX.active || !PAX.cabin) return null;
@@ -100,6 +127,8 @@ const CSS = `
 .rx-btns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 8px; }
 .rx-help { margin: 4px 0 0; padding: 0 0 0 16px; font-size: 12px; line-height: 1.45; color: var(--text-dim, #9fb0c6); }
 .rx-help b { color: var(--text, #eef3fa); font-weight: 640; }
+.rx-line { margin: 6px 0 0; font-size: 12px; line-height: 1.4; color: var(--text-dim, #9fb0c6); }
+.rx-line.is-bad { color: #ffb3ac; font-weight: 640; }
 `;
 
 /** What Realistic adds, a line each: the card's own help, and the pause menu's. */
@@ -115,6 +144,7 @@ export const HELP = Object.freeze([
   ['Wake', 'A heavy aeroplane leaves vortices that sink behind it and roll you. Stay above its path, or two minutes behind.'],
   ['Altimeter', 'The altimeter is only right at the pressure it is set to. Set it when the chip asks (QNH), and to STANDARD above 18,000 ft.'],
   ['Rules', '250 kt is the limit below 10,000 ft. Ask the tower for take-off clearance before you roll (RADIO).'],
+  ['Take-off', 'V1 is the last speed you can still stop from on the runway ahead: reject before it, go after it. Rotate at VR, climb at V2. The speed tape marks them 1, R and 2 and they are called as they come; REF is for landing.'],
 ]);
 
 const U = {
@@ -225,6 +255,13 @@ export function flagsFor(rx, { keys = {}, touch = false, anti = 'ANTI-ICE' } = {
   if (rx.altState === 'std') push('alt', 'warn', 'SET STANDARD 1013', 'altimeterSet');
   else if (rx.altState === 'qnh' || rx.altState === 'reset') push('alt', 'warn', `SET QNH ${Math.round(rx.qnh)}`, 'altimeterSet');
   if (rx.fast250) push('250', 'warn', '250 KT BELOW 10,000');
+  if (rx.rto && rx.ac.onGround) push('rto', rx.rto.above ? 'bad' : 'info', rx.rto.above ? 'REJECTED ABOVE V1 — STOP' : 'REJECTED TAKE-OFF');
+  // Before the roll: the take-off's numbers for this runway and weight (the tape has them once it is rolling).
+  // (Not with the engines shut down: parked, there is no take-off to brief.)
+  else if (rx.plane && rx.to && rx.ac.onGround && !rx.roll && !rx.wasAir && rx.ac.engineOn !== false) {
+    if (rx.to.short && !rx.to.planned) push('to', 'bad', `TOO SHORT FOR TAKE-OFF · ${num(rx.to.needM)} m needed`);
+    else push('to', 'info', rx.to.line);
+  }
   if (rx.plane && rx.grip !== 'dry' && rx.ac.onGround) push('grip', 'info', rx.grip === 'snow' ? 'RUNWAY: SNOW' : 'RUNWAY: WET');
   const rank = { bad: 0, warn: 1, info: 2 };
   out.sort((a, b) => rank[a.level] - rank[b.level]);
@@ -314,6 +351,9 @@ function buildCard(sim) {
   root.setAttribute('aria-label', 'Realistic mode reference card');
   root.innerHTML = `
     <div class="touch-sheet-head"><strong data-rx="title">Reference card</strong><button type="button" class="touch-sheet-close" aria-label="Close">✕</button></div>
+    <h4 data-rx="to-title">Take-off</h4>
+    <div class="rx-grid" data-rx="takeoff"></div>
+    <p class="rx-line" data-rx="to-note"></p>
     <h4>Speeds at this weight (knots indicated)</h4>
     <div class="rx-grid" data-rx="speeds"></div>
     <h4>Now</h4>
@@ -366,6 +406,27 @@ export function cardCells(rx, { typeName = '', anti = 'ANTI-ICE' } = {}) {
       { big: `${V.tyreKt}`, small: 'Tyre limit · on the ground' },
     );
   }
+  // The take-off: V1, VR, V2 for the runway ahead (or the field's main runway while it is still taxiing).
+  const T = rx.plane ? rx.to : null;
+  const takeoff = { title: 'Take-off', cells: [], note: '', level: '' };
+  if (T) {
+    const where = T.runwayM == null ? '' : ` · runway ${T.name ? `${T.name} · ` : ''}${num(T.runwayM)} m ${T.planned ? 'from the start' : 'ahead'}${T.grip && T.grip !== 'dry' ? ` · ${T.grip.toUpperCase()}` : ''}`;
+    takeoff.title = `Take-off${where}`;
+    if (T.v1 != null) takeoff.cells.push({ big: `${T.v1}`, small: rx.cls === 'fighter' ? 'V1 · refusal: stop before, go after' : 'V1 · decision: stop before, go after', level: T.limited ? 'warn' : '' });
+    else takeoff.cells.push({ big: '—', small: 'V1 · none in a light single' });
+    takeoff.cells.push(
+      { big: `${T.vr}`, small: 'VR · rotate' },
+      { big: `${T.v2}`, small: 'V2 · climb away' },
+      { big: '1', small: 'Flaps for take-off' },
+      { big: `${num(T.needM)} m`, small: 'Runway needed', level: T.short ? 'bad' : '' },
+    );
+    if (T.short) {
+      takeoff.level = 'bad';
+      takeoff.note = `Runway too short at this weight: ${num(T.needM)} m needed, ${num(T.runwayM)} m ${T.planned ? 'from the start' : 'ahead'}. Use the full length, or go lighter (less fuel, fewer aboard).`;
+    } else if (T.v1 != null && T.limited) takeoff.note = `V1 is held down to ${T.v1} kt by the runway: past it there is not room left to stop.`;
+    else if (T.v1 != null) takeoff.note = 'Room to stop from any speed up to rotate: V1 is VR here.';
+    else takeoff.note = 'A light single has no V1: keep it on the ground to VR, then fly.';
+  }
   const now = [];
   const isa = rx.oatC - R.isaTempC(rx.ac.pos.y);
   now.push({ big: `${Math.round(rx.oatC)} °C`, small: `Outside air (ISA ${isa >= 0 ? '+' : ''}${Math.round(isa)})`, level: rx.plane && rx.oatC <= 0 ? 'warn' : '' });
@@ -380,7 +441,7 @@ export function cardCells(rx, { typeName = '', anti = 'ANTI-ICE' } = {}) {
     now.push({ big: `${Math.round(rx.ice * 100)}%`, small: `Airframe ice · ${anti} ${rx.antiIce ? 'ON' : 'off'}`, level: rx.ice >= R.ICE.badAt ? 'bad' : rx.ice >= R.ICE.warnAt ? 'warn' : '' });
     if (rx.carb) now.push({ big: `${Math.round(rx.carbIce * 100)}%`, small: 'Carburettor ice', level: rx.carbIce >= 0.25 ? 'warn' : '' });
   }
-  return { title: `Reference card${typeName ? ` · ${typeName}` : ''}`, speeds, now };
+  return { title: `Reference card${typeName ? ` · ${typeName}` : ''}`, takeoff, speeds, now };
 }
 
 function paintCard(sim, rx) {
@@ -397,6 +458,17 @@ function paintCard(sim, rx) {
   U.cardKey = key;
   U.card.querySelector('[data-rx="title"]').textContent = C.title;
   U.card.querySelector('[data-rx="speeds"]').innerHTML = C.speeds.map((c) => cell(c.big, c.small, c.level)).join('');
+  const toTitle = U.card.querySelector('[data-rx="to-title"]');
+  const toGrid = U.card.querySelector('[data-rx="takeoff"]');
+  const toNote = U.card.querySelector('[data-rx="to-note"]');
+  const hasTo = C.takeoff.cells.length > 0;
+  toTitle.hidden = toGrid.hidden = toNote.hidden = !hasTo;
+  if (hasTo) {
+    toTitle.textContent = C.takeoff.title;
+    toGrid.innerHTML = C.takeoff.cells.map((c) => cell(c.big, c.small, c.level)).join('');
+    toNote.textContent = C.takeoff.note;
+    toNote.className = C.takeoff.level ? `rx-line is-${C.takeoff.level}` : 'rx-line';
+  }
   U.card.querySelector('[data-rx="now"]').innerHTML = C.now.map((c) => cell(c.big, c.small, c.level)).join('');
   const ab = U.card.querySelector('.rx-btns [data-act="antiIce"]');
   const at = `${anti}: ${rx.antiIce ? 'ON' : 'OFF'}`;
@@ -472,6 +544,18 @@ function clearanceCheck(sim, rx) {
   U.wasGround = !air;
 }
 
+/**
+ * A take-off call in the cockpit's own voice: the callout voice's clip when it exists (aural.js VOICE_LINES; never in a
+ * light aeroplane, where nothing talks), and nothing at all until then — the word is on the screen.
+ */
+function sayCall(c) {
+  const sim = U.sim;
+  if (sim && sim.rxLog) sim.rxLog.push(`call:${c.id}`);
+  try {
+    if (sim && sim.aural && typeof sim.aural.play === 'function') sim.aural.play({ sound: 'callout', id: c.voice });
+  } catch (e) { void e; }
+}
+
 function update(sim, dt) {
   U.sim = sim;
   const rx = CORE.stepRealism(sim, dt);
@@ -481,8 +565,10 @@ function update(sim, dt) {
       paint(sim, true);
     }
     if (U.sheet && U.sheet.on !== false) paintSheet(null);
+    VS.hide();
     return;
   }
+  VS.update(sim, rx, dt, sayCall);
   if (!U.built) buildFlags(sim);
   touchButtons(sim);
   while (rx.notes.length) {
@@ -508,6 +594,7 @@ registerExtension({
   startMode(sim) {
     // A new flight: the aeroplane as it leaves the hangar (cold brakes, no ice, the altimeter set).
     CORE.resetFlight(sim);
+    VS.reset();
     U.wasGround = true;
     U.cardKey = '';
     if (U.open) toggleCard(sim, false);
@@ -515,6 +602,7 @@ registerExtension({
   },
   stop(sim) {
     CORE.resetFlight(sim);
+    VS.reset();
     if (U.open) toggleCard(sim, false);
     if (U.built) paint(sim, true);
   },
@@ -548,4 +636,4 @@ registerExtension({
   ],
 });
 
-export const __realism = { U, CORE, R, flagsFor, cardCells, HELP };
+export const __realism = { U, CORE, R, VS, flagsFor, cardCells, HELP };

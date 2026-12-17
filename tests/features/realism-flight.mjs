@@ -15,6 +15,9 @@
  *    lengthens the stop; the wing drops in a yawed stall and recovers with the
  *    stick forward; fuel goes with the power and the height; the altimeter
  *    reads wrong until it is set.
+ * 3. THE TAKE-OFF SPEEDS: the roll is called in order at the right speeds;
+ *    rejected below V1 it stops on the runway, above V1 it runs off the end;
+ *    a wet runway and a hot day bring V1 down; REF on the approach.
  */
 globalThis.document = {
   createElement: () => ({
@@ -395,6 +398,86 @@ function stopFrom(id, opts, kt) {
   const F = flight('a320', { air: { altM: 2000, speed: 150 } });
   F.step({ throttle: 1, pitch: -0.15, roll: 0, yaw: 0 }, 60 * 12);
   ok('over 250 kt below 10,000 ft is called', F.ac.rx.fast250 && F.ac.rx.notes.some((n) => n.id === '250'), `${Math.round(F.ac.ias * KT)} kt`);
+}
+
+// The take-off: V1, rotate, V2 (the owner, 2026-12-16: "can we add v1 etc stuff").
+{
+  /** A take-off roll from the start of Kestrel's 09 with `runwayM` of runway ahead, the feet keeping it straight. */
+  const roll = (id, { runwayM = 1020, rain = 0, difficulty = 'realistic', abortAt = null, rotate = true, secs = 60, env = {} } = {}) => {
+    const F = flight(id, { difficulty, rain, env: { runwayM, ...env } });
+    const { ac, rw } = F;
+    ac.setFlaps(1);
+    const feet = () => -clamp((ac.pos.z - rw.z) * 0.05 + (ac.vel.z || 0) * 0.3, -1, 1);
+    F.step({ throttle: 0, brakes: 1, pitch: 0, roll: 0, yaw: 0 }, 90);
+    const to = ac.rx ? { ...ac.rx.to } : null;
+    const bugs0 = ac.rx && ac.rx.bugs ? { mode: ac.rx.bugs.mode, list: ac.rx.bugs.list.map((b) => `${b.label}${b.kt}`).join(' ') } : null;
+    const calls = [];
+    const x0 = ac.pos.x;
+    const drain = () => { if (ac.rx) while (ac.rx.calls.length) { const c = ac.rx.calls.shift(); calls.push({ ...c, air: !ac.onGround }); } };
+    const cut = abortAt ? abortAt(to) : Infinity;
+    let frozen = true;
+    for (let f = 0; f < 60 * secs && !ac.crashed; f++) {
+      if (ac.ias * KT >= cut && ac.onGround) break;
+      F.step({ throttle: 1, brakes: 0, pitch: rotate && to && ac.ias * KT >= to.vr ? (ac.onGround ? 0.3 : 0.1) : 0, roll: ac.onGround ? 0 : -ac.bankAngleRad() * 1.2, yaw: ac.onGround ? feet() : 0 });
+      drain();
+      if (ac.rx && ac.rx.roll && ac.rx.roll.to.v1 !== to.v1) frozen = false;
+      if (!ac.onGround && (ac.agl > 250 || calls.some((c) => c.id === 'v2'))) break;
+    }
+    const cutKt = ac.ias * KT;
+    if (abortAt) {
+      // Half a second to see it, then the throttle shut and the brakes full on, to a stop.
+      F.step({ throttle: 1, brakes: 0, pitch: 0, roll: 0, yaw: feet() }, 30);
+      for (let f = 0; f < 60 * 90 && ac.groundSpeed > 0.5 && !ac.crashed; f++) F.step({ throttle: 0, brakes: 1, pitch: 0, roll: 0, yaw: feet() });
+    }
+    drain();
+    const notes = ac.rx ? ac.rx.notes.map((n) => n.id) : [];
+    return { F, ac, to, bugs0, calls, frozen, cutKt, used: ac.pos.x - x0, notes, rto: ac.rx ? ac.rx.rto : null };
+  };
+  const A = roll('a320');
+  const ids = A.calls.map((c) => c.id).join(',');
+  ok('an A320\'s take-off on Realistic: V1 at or under VR, VR under V2, for Kestrel\'s runway', A.to && A.to.v1 <= A.to.vr && A.to.vr < A.to.v2 && A.to.runwayM === 1020 && !A.to.short, A.to ? A.to.line : 'no data');
+  ok('standing at the start, the speed tape carries the marks 1, R and 2', A.bugs0 && A.bugs0.mode === 'to' && A.bugs0.list === `1${A.to.v1} R${A.to.vr} 2${A.to.v2}`, A.bugs0 ? A.bugs0.list : 'none');
+  ok('the roll is called in order: eighty knots, V1, rotate, positive rate, V2', ids === 'v80kt,v1,rotate,positiveRate,v2', ids);
+  const at = Object.fromEntries(A.calls.map((c) => [c.id, c]));
+  ok('each call comes at its speed (within three knots), "positive rate" and "V2" only once it is climbing', !!at.v2 && at.v80kt.kt >= 80 && at.v80kt.kt <= 83 && at.v1.kt >= A.to.v1 && at.v1.kt <= A.to.v1 + 3 && at.rotate.kt >= A.to.vr && at.rotate.kt <= A.to.vr + 3 && at.positiveRate.air && at.v2.air && at.v2.kt >= A.to.v2 && !at.v1.air,
+    A.calls.map((c) => `${c.id}@${c.kt}`).join(' '));
+  ok('the numbers a roll began with stay its numbers to the end (V1 does not move as the runway goes by)', A.frozen);
+  const S = roll('skylark');
+  ok('a light single: no V1 on the card, R and 2 on the tape, and the only call is "rotate"', S.to.v1 === null && S.bugs0.list === `R${S.to.vr} 2${S.to.v2}` && S.calls.map((c) => c.id).join() === 'rotate', `${S.bugs0.list}; ${S.calls.map((c) => c.id).join()}`);
+  const N = roll('a320', { difficulty: 'normal', secs: 30 });
+  ok('on Normal the same roll has no V-speeds, no marks and no calls at all', N.to === null && N.bugs0 === null && N.calls.length === 0 && !N.ac.rx);
+  // Rejected: 650 m of runway ahead holds an A320's V1 well under its rotate speed.
+  const D = roll('a320', { runwayM: 650, abortAt: () => Infinity, secs: 0 });
+  ok('650 m ahead holds the A320\'s V1 down, well under VR', D.to.limited && D.to.v1 < D.to.vr - 8, D.to.line);
+  const lo = roll('a320', { runwayM: 650, abortAt: (t) => t.v1 - 2 });
+  ok('rejected just BELOW V1: it stops on the runway that was ahead, and is told it will', lo.used < 650 && lo.notes.includes('rtoLow') && !lo.notes.includes('rtoHigh') && lo.ac.onGround, `cut at ${Math.round(lo.cutKt)} kt (V1 ${lo.to.v1}), stopped after ${Math.round(lo.used)} m of 650`);
+  const hi = roll('a320', { runwayM: 650, abortAt: (t) => t.v1 + 10 });
+  ok('rejected ten knots ABOVE V1: it runs off the end, and is told once what V1 meant', hi.used > 650 && hi.notes.includes('rtoHigh') && hi.notes.filter((n) => n === 'rtoHigh').length === 1, `cut at ${Math.round(hi.cutKt)} kt (V1 ${hi.to.v1}), stopped after ${Math.round(hi.used)} m of 650`);
+  ok('a rejected roll makes no more calls (no "rotate" after the brakes went on)', !lo.calls.some((c) => c.id === 'rotate') && lo.calls.every((c) => c.id === 'v80kt' || c.id === 'v1'), lo.calls.map((c) => c.id).join() || 'none');
+  const late = roll('a320', { runwayM: 3000, abortAt: (t) => t.vr + 3, rotate: false });
+  ok('with room to stop from any speed (3 km ahead, V1 = VR), a late rejection is called late, not an overrun — and it stops', !late.to.limited && late.notes.includes('rtoLate') && !late.notes.includes('rtoHigh') && late.used < 3000, `stopped after ${Math.round(late.used)} m`);
+  const wet = roll('a320', { runwayM: 900, rain: 0.8, abortAt: () => Infinity, secs: 0 });
+  const dry = roll('a320', { runwayM: 900, abortAt: () => Infinity, secs: 0 });
+  ok('a wet runway brings V1 down (the brakes give a quarter less)', wet.to.v1 < dry.to.v1 && wet.to.grip === 'wet', `dry ${dry.to.v1}, wet ${wet.to.v1}`);
+  const hot = roll('a320', { runwayM: 900, abortAt: () => Infinity, secs: 0, env: { surfaceC: 40 } });
+  ok('so does a hot day (thin air: slower to speed, faster over the ground)', hot.to.v1 < dry.to.v1 && hot.to.needM > dry.to.needM, `15 C ${dry.to.v1} (${dry.to.needM} m), 40 C ${hot.to.v1} (${hot.to.needM} m)`);
+  const still = roll('a320', { runwayM: 480, abortAt: () => Infinity, secs: 0 });
+  const short = roll('a320', { runwayM: 480, abortAt: () => 30 });
+  ok('480 m ahead: "Runway too short at this weight" — on the card while it stands, and said once as the power goes on', still.to.short && still.to.needM > 480 && !still.notes.includes('short') && short.notes.filter((n) => n === 'short').length === 1, `needs ${short.to.needM} m`);
+  const V = roll('vanguard', { runwayM: 700, abortAt: (t) => t.v1 - 2 });
+  ok('a fighter rejected below its V1 (refusal speed) stops too, for all the push it has', V.to.v1 < V.to.vr && V.used < 700, `V1 ${V.to.v1} of VR ${V.to.vr}; stopped after ${Math.round(V.used)} m of 700`);
+  // The approach: REF on the tape.
+  const L = flight('a320', { air: { altM: 400, speed: 80 } });
+  L.ac.gearDown = true;
+  L.ac.gearPos = 1;
+  L.ac.flaps = 1;
+  L.ac.flapsTarget = 1;
+  L.step({ throttle: 0.5, pitch: 0.02, roll: 0, yaw: 0 }, 30);
+  const b = L.ac.rx.bugs;
+  ok('on the approach (gear or flaps out, low) the tape carries REF at 1.3 times the stall', b && b.mode === 'app' && b.list.length === 1 && b.list[0].label === 'REF' && b.list[0].kt === L.ac.rx.speeds.vref, b ? `${b.list[0].label} ${b.list[0].kt}` : 'none');
+  const U = flight('a320', { air: { altM: 3000, speed: 150 } });
+  U.step({ throttle: 0.7, pitch: 0, roll: 0, yaw: 0 }, 30);
+  ok('clean and high there are no marks', U.ac.rx.bugs === null);
 }
 
 function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }

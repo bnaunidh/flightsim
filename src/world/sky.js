@@ -9,7 +9,7 @@
 
 import * as THREE from '../vendor/three.module.js';
 import { dim, CAPS, FLASH } from '../render/flash-safety.js';
-import { HEIGHT_FOG, heightFogDepth } from '../render/height-fog.js';
+import { HEIGHT_FOG, heightFogDepth, AERIAL_FOG, AERIAL_K } from '../render/height-fog.js';
 import { fogThinning } from './atmos.js';
 import { cloudWhiteout } from '../render/surfaces.js';
 
@@ -483,6 +483,8 @@ export class SkyDome {
     const fogDensity = p.fogDensity * fogThinning(eyeY);
     this.fogThin = fogDensity / Math.max(1e-12, p.fogDensity);
     this.scene.fog.density = fogDensity;
+    // Aerial perspective's other half (render/height-fog.js AERIAL_FOG): the clear air's haze, thinning the same way.
+    AERIAL_FOG.x = AERIAL_K * this.fogThin;
 
     /*
      * Light scattering toward a low sun, at no shader cost.

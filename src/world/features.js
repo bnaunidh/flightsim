@@ -890,8 +890,9 @@ export class MapFeatures {
     // Crops, as sRGB — pasture, barley, kale, ploughed, stubble, rapeseed —
     // and which of them a climate grows.
     const CROPS = [
-      [0.42, 0.56, 0.24], [0.8, 0.7, 0.36], [0.3, 0.45, 0.2],
-      [0.46, 0.35, 0.24], [0.74, 0.66, 0.42], [0.88, 0.8, 0.24],
+      // (A shade off the paint-box since 2026-12-16: from the air the farm was the one candy patch on the island.)
+      [0.4, 0.5, 0.25], [0.71, 0.63, 0.36], [0.29, 0.41, 0.2],
+      [0.45, 0.36, 0.26], [0.68, 0.61, 0.41], [0.76, 0.69, 0.3],
     ];
     const flora = MAP.scenery && MAP.scenery.flora;
     const pick = flora === 'boreal' ? [0, 0, 0, 2, 4, 3] : flora === 'arid' ? [4, 4, 1, 3, 0, 1] : [0, 0, 1, 2, 3, 4, 1, 5];

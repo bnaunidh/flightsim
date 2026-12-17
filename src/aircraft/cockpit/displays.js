@@ -78,6 +78,8 @@ export function readFlight(ac, sim, out = {}, engines = 2) {
   out.onGround = !!ac.onGround;
   out.stalled = !!ac.stalled;
   out.vsNow = ac.stallKt;
+  // Realistic mode's take-off and landing speeds for the tape (features/realism/core.js); never there on Easy or Normal.
+  out.vbugs = (ac.rx && ac.rx.bugs) || null;
   out.clock = (sim && sim.clockText) || '';
   out.failures = ac.failures || null;
   out.x = (ac.pos && ac.pos.x) || 0;
@@ -275,7 +277,7 @@ function aircraftSymbol(g, cx, cy, s = 1) {
 }
 
 /** A vertical tape (speed or height) with its rolling readout box. */
-function tape(g, { x, y, w, h, value, step, pxPer, labelEvery, side, bands = [], bug = null, bugCol = COL.magenta, decimals = 0, trend = 0 }) {
+function tape(g, { x, y, w, h, value, step, pxPer, labelEvery, side, bands = [], bug = null, bugCol = COL.magenta, decimals = 0, trend = 0, marks = null }) {
   g.save();
   g.fillStyle = 'rgba(40, 46, 56, 0.92)';
   g.fillRect(x, y, w, h);
@@ -317,6 +319,21 @@ function tape(g, { x, y, w, h, value, step, pxPer, labelEvery, side, bands = [],
     line(g, tx, mid, tx, ty, COL.green, 3);
   }
   g.restore();
+  // The V-speed marks (Realistic mode), on the tape's outer edge as a real one carries them: a short line at each speed
+  // with its letter beside it, 1 R 2 on the roll (V2 magenta, the speed to fly), REF on the approach.
+  if (marks) {
+    let lastY = Infinity;
+    for (const m of marks) {
+      const yy = mid - (m.kt - value) * pxPer;
+      if (yy < y + 4 || yy > y + h - 4) continue;
+      const col = m.id === 'v2' ? COL.magenta : COL.green;
+      line(g, x + w - 10, yy, x + w + 7, yy, col, 3);
+      // Two a few knots apart (V1 at the rotate speed): the second letter steps down clear of the first.
+      const ty = Math.abs(lastY - yy) < 15 ? lastY + 15 : yy;
+      text(g, m.label, x + w + 9, ty, m.label.length > 1 ? 11 : 15, col, 'left', 700);
+      lastY = ty;
+    }
+  }
   // The readout box, proud of the tape.
   const bw = w + 10;
   const bx = side === 'left' ? x - 4 : x - 6;
@@ -368,7 +385,7 @@ export function paintPFD(g, W, H, d, o = {}) {
   tape(g, {
     x: 22, y: 64, w: 82, h: 340, value: Math.max(0, d.ias), step: 10, pxPer: 3.2, labelEvery: 20, side: 'left',
     bands: [[0, stall, COL.red], [stall, stall * 1.15, COL.amber], [vmax, vmax + 400, COL.red]],
-    bug: d.ap ? d.selSpd : null, trend: 0,
+    bug: d.ap ? d.selSpd : null, trend: 0, marks: d.vbugs ? d.vbugs.list : null,
   });
   tape(g, {
     x: W - 112, y: 64, w: 82, h: 340, value: d.alt, step: 100, pxPer: 0.32, labelEvery: 500, side: 'right',
@@ -423,6 +440,7 @@ export function paintPFD(g, W, H, d, o = {}) {
   text(g, 'STD', W - 71, 432, 18, COL.cyan);
   if (d.clock) text(g, d.clock, W - 71, 456, 18, COL.white, 'center', 700, MONO);
   d.shown.pfd = { ias: Math.round(Math.max(0, d.ias)), alt: Math.round(d.alt), hdg: Math.round(d.hdg) % 360 };
+  if (d.vbugs) d.shown.pfd.bugs = d.vbugs.sig;
 }
 
 /* ------------------------------------------------------------------ *
@@ -1131,7 +1149,7 @@ const q = (v, step) => Math.round((v || 0) / step);
 export function signature(d, kind = 'flight') {
   const base = `${q(d.ias, 1)}|${q(d.alt, 10)}|${q(d.hdg, 1)}|${q(d.vs, 50)}|${q(d.throttle, 0.02)}|${q(d.fuel, 0.01)}|${q(d.gear, 0.1)}|${q(d.flaps, 0.05)}|${d.ap ? 1 : 0}|${q(d.selHdg, 1)}|${q(d.selAlt, 10)}|${q(d.selSpd, 1)}|${q(d.selVs, 50)}|${d.engineOn ? 1 : 0}|${q(d.rpm, 0.01)}|${d.stalled ? 1 : 0}|${q(d.vsNow, 1)}|${d.clock}`;
   if (kind === 'text') return base;
-  return `${base}|${q(d.pitch, 0.25)}|${q(d.bank, 0.4)}|${q(d.fpmX, 0.2)}|${q(d.fpmY, 0.2)}|${q(d.g, 0.05)}|${q(d.x, 15)}|${q(d.z, 15)}|${q(d.gs, 1)}|${q(d.slip, 0.05)}|${d.realistic ? 1 : 0}|${q(d.agl, 10)}`;
+  return `${base}|${q(d.pitch, 0.25)}|${q(d.bank, 0.4)}|${q(d.fpmX, 0.2)}|${q(d.fpmY, 0.2)}|${q(d.g, 0.05)}|${q(d.x, 15)}|${q(d.z, 15)}|${q(d.gs, 1)}|${q(d.slip, 0.05)}|${d.realistic ? 1 : 0}|${q(d.agl, 10)}${d.vbugs ? `|${d.vbugs.sig}` : ''}`;
 }
 
 /**
