@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.6';
+const CACHE_VERSION = 'island-flight-v83.6.1';
 
 const PRECACHE = [
   './',

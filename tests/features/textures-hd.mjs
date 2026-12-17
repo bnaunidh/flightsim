@@ -18,6 +18,9 @@
  *      finds every place it writes to (nothing is silently skipped), the
  *      result still has one main(), and the two places it writes to in the
  *      terrain's shader are still in world/terrain.js as written.
+ *      Round 2, drawn in the shader and fetching nothing: the aircraft's
+ *      panel seams, the runway's rubber, the stands' oil (standBlots), the
+ *      curtain wall's panes, the land's slow shades.
  *   5. A DETAIL MAP'S AVERAGE IS ONE HALF (so from far off it changes
  *      nothing and cannot shimmer): read from the JPEGs' own DC terms is
  *      more than node has without a decoder, so the tool's own output is
@@ -174,9 +177,20 @@ if (H) {
   const src = { grass: {}, asphalt: {}, runway: {}, walls: new Set([{}]), hangar: {}, roof: {}, skin: {} };
   const wall = [...src.walls][0];
   const mat = (o) => ({ isMeshStandardMaterial: true, userData: {}, ...o });
-  ok('the runway is asphalt, a road is asphalt, the apron (it goes wet) is concrete', H.kindOf(mat({ map: { source: src.runway } }), src) === 'asphalt' && H.kindOf(mat({ map: { source: src.asphalt } }), src) === 'asphalt' && H.kindOf(mat({ map: { source: src.asphalt }, userData: { surface: { kind: 'wet' } } }), src) === 'concrete');
+  ok('the runway is the runway (asphalt, with its rubber), a road is asphalt, the apron (it goes wet) is concrete', H.kindOf(mat({ map: { source: src.runway } }), src) === 'runway' && H.kindOf(mat({ map: { source: src.asphalt } }), src) === 'asphalt' && H.kindOf(mat({ map: { source: src.asphalt }, userData: { surface: { kind: 'wet' } } }), src) === 'concrete');
   ok('the terrain, a wall, the cladding, a roof and the paint are told apart', H.kindOf(mat({ map: { source: src.grass }, normalMap: {} }), src) === 'terrain' && H.kindOf(mat({ map: { source: wall } }), src) === 'wall' && H.kindOf(mat({ map: { source: src.hangar } }), src) === 'clad' && H.kindOf(mat({ map: { source: src.roof } }), src) === 'roof' && H.kindOf(mat({ map: { source: {} }, normalMap: { source: src.skin } }), src) === 'skin');
   ok('anything else is left alone (a basic material, an unknown texture, no texture)', H.kindOf({ isMeshBasicMaterial: true, map: { source: src.runway } }, src) === null && H.kindOf(mat({ map: { source: {} } }), src) === null && H.kindOf(mat({}), src) === null && H.kindOf(null, src) === null);
+  ok("a modelled aircraft's painted parts are skin by their names; its windows and hardware are not", ['Real_livery', 'Airliner_livery', 'Airliner_cowl', 'Aircraft_skin', 'Aircraft_wing', 'Aircraft_tail', 'Aircraft_livery_tail'].every((n) => H.kindOf(mat({ name: n, map: { source: {} } }), src) === 'skin') && ['Airliner_cabin_window', 'Aircraft_bare_metal', 'Aircraft_dark_hardware', ''].every((n) => H.kindOf(mat({ name: n, map: { source: {} } }), src) === null) && H.kindOf(mat({ name: 'Aircraft_wing' }), src) === null);
+  ok('the curtain wall is glass that wears a picture and is not see-through (a see-through pane is left alone)', H.kindOf(mat({ map: { source: {} }, userData: { surface: { kind: 'glass' } } }), src) === 'glass' && H.kindOf(mat({ map: { source: {} }, transparent: true, userData: { surface: { kind: 'glass' } } }), src) === null && H.kindOf(mat({ userData: { surface: { kind: 'glass' } } }), src) === null);
+  // The stands' oil: where it lies.
+  const stand = { x: 0, z: 35, noseX: 0, noseZ: 0, size: 'heavy' };
+  const blots = H.standBlots(stand, 3);
+  const onStand = blots.every((b) => b.z > -2 && b.z < 72 && Math.abs(b.x) < 26 && b.r > 0.3 && b.r < 4 && b.a > 0 && b.a <= 1);
+  ok('a heavy stand: blots under the nose gear, both main gears, four engines and the APU, and drips, all on the stand', blots.length >= 20 && onStand && blots.some((b) => b.x < -15) && blots.some((b) => b.x > 15), `${blots.length} blots`);
+  ok('...the same every time (nothing is rolled per frame or per load)', JSON.stringify(H.standBlots(stand, 3)) === JSON.stringify(blots) && JSON.stringify(H.standBlots(stand, 4)) !== JSON.stringify(blots));
+  const ga = H.standBlots({ x: 10, z: 0, noseX: 0, noseZ: 0, size: 'light' }, 1);
+  ok('a light stand: one engine on the nose, laid along the way the stand points', ga.length >= 6 && ga.every((b) => b.x > -2 && b.x < 22 && Math.abs(b.z) < 4));
+  ok('the panels and the panes have sizes a person would give them', H.PANEL_M >= 0.8 && H.PANEL_M <= 2 && H.PANE_M >= 1 && H.PANE_M <= 4 && H.SEAM_FAR > 0.3 && H.SEAM_FAR <= 1);
   ok('nothing is fetched and nothing is dressed in node (no page)', H.hdState().fetched.length === 0 && Object.keys(H.hdState().dressed).length === 0);
 }
 

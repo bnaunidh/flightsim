@@ -15,7 +15,8 @@
  *      the fade runs once, up.
  *      THE PICTURE, standing on the runway and on the grass: sharper (more
  *      fine contrast than the drawn textures alone), no darker or lighter on
- *      average, nothing black. FROM 1,000 M: the same picture as without.
+ *      average, nothing black. FROM 1,100 M: nothing finer than without.
+ *      The modelled airliners' skins, the curtain wall and the stands' oil.
  *   4. A FILE THAT IS NOT THERE: every group stays as the first load drew it
  *      (the same picture as with the detail off; nothing black, no error).
  *   5. MEDIUM: the 1K set, and only it (its bytes: tests/features/textures-hd.mjs).
@@ -152,7 +153,20 @@ export async function check(sim, r, say = () => {}) {
     H.hdSweep(sim);
     st = H.hdState();
     const d = st.dressed;
-    r.ok('textures-hd: the runway, the apron, the island, the buildings and the paint are dressed', d.asphalt >= 1 && d.concrete >= 1 && d.terrain >= 1 && d.wall + (d.clad || 0) + (d.roof || 0) >= 2 && d.skin >= 1, JSON.stringify(d));
+    r.ok('textures-hd: the runway, the apron, the island, the buildings and the paint are dressed', d.runway >= 1 && d.concrete >= 1 && d.terrain >= 1 && d.wall + (d.clad || 0) + (d.roof || 0) >= 2 && d.skin >= 1, JSON.stringify(d));
+    // Round 2: the modelled airliner's skin by its materials' names, the curtain wall, the stands' oil.
+    const named = [];
+    let glass = 0;
+    sim.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (m && /^(Airliner_livery|Aircraft_wing|Aircraft_tail)$/.test(m.name || '') && m.map) named.push(H.hdKind(m));
+        if (m && H.hdKind(m) === 'glass') glass++;
+      }
+    });
+    r.ok('textures-hd: the airliners\' modelled skins (fuselage, wing, tail) wear the panels', named.length >= 3 && named.every((k) => k === 'skin'), `${named.filter((k) => k === 'skin').length} of ${named.length}`);
+    r.ok('textures-hd: the terminal\'s curtain wall has its panes', glass >= 1 && d.glass >= 1, `${glass} mesh material(s)`);
+    r.ok('textures-hd: every stand has its oil, in one small map', st.oilStands >= 4 && st.oil && st.oil.w >= 8 && st.oil.w <= 1024 && st.oil.h <= 1024, JSON.stringify(st.oil));
     r.ok('textures-hd: every place the detail is written to was found in every shader', st.misses.length === 0, st.misses.join(' | '));
 
     const ac = sim.aircraft.pos;
@@ -174,7 +188,7 @@ export async function check(sim, r, say = () => {}) {
     const farOff = look(...far);
     H.hdSettle(1);
     const farOn = look(...far);
-    r.ok('textures-hd: from 1,100 m the picture is the one it was (nothing fine left to shimmer)', diff(farOn, farOff) < 1.0 && farOn.fine < farOff.fine * 1.1 + 0.05, `mean pixel change ${diff(farOn, farOff).toFixed(3)} of 255, fine contrast ${farOff.fine.toFixed(2)} → ${farOn.fine.toFixed(2)}`);
+    r.ok('textures-hd: from 1,100 m nothing is finer than it was (the slow shades of the land only: nothing to shimmer), and no darker or lighter overall', farOn.fine < farOff.fine * 1.1 + 0.05 && Math.abs(farOn.mean - farOff.mean) < farOff.mean * 0.1, `mean pixel change ${diff(farOn, farOff).toFixed(3)} of 255, fine contrast ${farOff.fine.toFixed(2)} → ${farOn.fine.toFixed(2)}`);
     const bad = (sim.renderer.info.programs || []).filter((p) => p.diagnostics && p.diagnostics.runnable === false);
     r.ok('textures-hd: no shader program failed', bad.length === 0, bad.map((p) => p.name || p.cacheKey.slice(-40)).join(' | '));
 
