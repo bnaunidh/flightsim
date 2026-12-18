@@ -252,7 +252,7 @@ export async function check(sim, r, say) {
     })());
     place(400, 5);
     cruise(400, leverFor(5), 2);
-    r.ok('sleigh: low and fast, the ground streams (the speed blur is on, for it alone)', SB.speedBlurState().keep > 0.5 && SB.speedBlurState().wrapped, JSON.stringify(SB.speedBlurState()));
+    r.ok('sleigh: low and fast, the ground streams (the speed blur is on)', SB.speedBlurState().keep > 0.5 && SB.speedBlurState().wrapped, JSON.stringify(SB.speedBlurState()));
     place(400, 0.1);
     cruise(400, leverFor(0.1), 2);
     r.ok('sleigh: slow, the picture is as sharp as any aeroplane’s', SB.speedBlurState().keep === 0, `keep ${SB.speedBlurState().keep}`);

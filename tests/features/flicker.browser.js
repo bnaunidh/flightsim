@@ -90,6 +90,25 @@ export const SPOTS = [
    * that catches one coming back.
    */
   { name: 'the helicopter Free Flight start: the Kestrel Cottage Hospital roof pad, the town behind, chase', map: 'kestrel', aircraft: 'harrier', altFt: 0, speed: 0, windKts: 0, view: 'chase', look: 'level', was: null },
+  /*
+   * LOW AND FAST (2026-12-17). Every place above is high or parked; none flew low. Low over the land every tree,
+   * roof and rock is somewhere else on each frame, and the sleigh lane's probe found ordinary types flashing there
+   * (snow or no snow): measured on v83.7, the share of the screen flickering / WCAG's worst 10-degree field,
+   *   an F-22 at 300 m/s, 400 ft, east over the island    22.6% / 43.0%
+   *   a Skylark at 70 m/s, 400 ft, over the airfield        2.5% /  7.0%
+   *   an F-22 at 250 m/s, 500 ft, over Kestrel town         7.9% / 28.3%
+   *   an F-22 at 300 m/s, 400 ft, over the open sea         0.02% / 0.00%  (the sea slides for itself: the guard)
+   * The speed blur (src/features/speed-blur.js: on for every aircraft with Reduce flashing, by how fast the ground
+   * streams past the eye) is what holds them: 0.20% / 0.00%, 0.19% / 0.25%, 0.00% / 0.00%. tests/features/
+   * speed-blur.browser.js flies the same four and the rest of its law. (No pinned sky here: pinning it puts the
+   * sea's clock back and its eye tracker must then be reset, as sleigh.browser.js does.)
+   */
+  ...[
+    { name: 'low and fast: an F-22 at 300 m/s, 400 ft over the island, chase', aircraft: 'f22', speed: 300, altFt: 400, at: { x: 1500, z: 0 }, heading: 90, was: 0.2259 },
+    { name: 'low and fast: a Skylark at 70 m/s, 400 ft over the airfield, chase', aircraft: 'skylark', speed: 70, altFt: 400, at: { x: 1500, z: 0 }, heading: 90, was: 0.0253 },
+    { name: 'low and fast: an F-22 at 250 m/s, 500 ft over Kestrel town, chase', aircraft: 'f22', speed: 250, altFt: 500, at: { x: 700, z: 620 }, heading: 45, was: 0.079 },
+    { name: 'low and fast: an F-22 at 300 m/s, 400 ft over the open sea, chase', aircraft: 'f22', speed: 300, altFt: 400, at: { x: 8000, z: 8000 }, heading: 135, was: null },
+  ].map((s) => ({ map: 'kestrel', view: 'chase', look: 'level', windKts: 10, lowFast: true, ...s })),
 ];
 
 export async function check(sim, r, say = () => {}) {
@@ -313,6 +332,16 @@ export async function check(sim, r, say = () => {}) {
       sim.step(1);
       ac.vel.set(Math.sin((ac.heading * Math.PI) / 180) * 67, 0, -Math.cos((ac.heading * Math.PI) / 180) * 67);
       sim.step(0.3);
+      /*
+       * Like for like (2026-12-17): the speed blur (features/speed-blur.js) now softens a fast roll, by the
+       * speed, and the chute is a brake: with it the roll is slower, so less blurred, than the roll it is
+       * measured against (as played: 1.06% / WCAG 1.42% alone, 2.58% / 1.88% with the chute out, where the
+       * same two were 29.17% / 21.07% and 25.31% / 15.03% without the blur). What the CHUTE adds is measured
+       * as it always was, with no blur under either; the roll as played has its own line below.
+       */
+      const SBm = await load('../../src/features/speed-blur.js');
+      const hold = (k) => { if (SBm.speedBlurForce) SBm.speedBlurForce(k); };
+      hold(0);
       const without = await P.measure(sim, { frames: 30, fps: 30, raycast: false });
       ac.vel.set(Math.sin((ac.heading * Math.PI) / 180) * 67, 0, -Math.cos((ac.heading * Math.PI) / 180) * 67);
       const key = (type) => window.dispatchEvent(new KeyboardEvent(type, { code: 'Semicolon', key: ';', bubbles: true }));
@@ -326,6 +355,14 @@ export async function check(sim, r, say = () => {}) {
       r.ok(`flicker: the SR-71's drag chute on the roll, chase: adds under ${pct(FLICKER_MAX)} of flicker and ${pct(WCAG_WINDOW_MAX)} of WCAG flashing to the roll itself`,
         chute && mc.percArea <= without.percArea + FLICKER_MAX && mc.wcagWindow <= without.wcagWindow + WCAG_WINDOW_MAX,
         `with ${pct(mc.percArea)} / WCAG ${pct(mc.wcagWindow)}, roll alone ${pct(without.percArea)} / WCAG ${pct(without.wcagWindow)}${chute ? '' : ' (chute NOT out)'}`);
+      // As played (the blur by its own law), the chute still out and the roll put back to 130 knots.
+      hold(null);
+      ac.vel.set(Math.sin((ac.heading * Math.PI) / 180) * 67, 0, -Math.cos((ac.heading * Math.PI) / 180) * 67);
+      sim.step(0.3);
+      const played = await P.measure(sim, { frames: 30, fps: 30, raycast: false });
+      r.ok(`flicker: the SR-71's roll with the chute out, as played (the speed blur on): WCAG flashing under ${pct(SLIDE_MAX)} of any 10-degree field, and under the roll's own without the blur`,
+        played.wcagWindow <= SLIDE_MAX && played.wcagWindow <= mc.wcagWindow && played.percArea <= mc.percArea,
+        `${pct(played.percArea)} / WCAG ${pct(played.wcagWindow)} (no blur: ${pct(mc.percArea)} / ${pct(mc.wcagWindow)})`);
       sim.override = null;
       if (sim._flickerRestore) sim._flickerRestore();
       sim.quitToMenu('main');
@@ -336,6 +373,11 @@ export async function check(sim, r, say = () => {}) {
   } finally {
     if (sim._flickerRestore) sim._flickerRestore();
     sim.override = null;
+    // The speed blur back to its own law, whatever stopped the chute's check.
+    try {
+      const SBm = await load('../../src/features/speed-blur.js');
+      if (SBm.speedBlurForce) SBm.speedBlurForce(null);
+    } catch (e) { /* */ }
     if (sim.settings.reduceFlashing !== startReduce) sim.applySetting('reduceFlashing', startReduce !== false);
     if (sim.state !== 'menu' && typeof sim.quitToMenu === 'function') sim.quitToMenu('main');
     if (startMap && sim.settings.map !== startMap) {

@@ -421,7 +421,7 @@ function fly({ alt = 300, thr = 1, secs = 150, mode = 'simplified', start = 60, 
   for (let v = 0; v < 6000; v += 20) if (SB.keepFor(v + 20, 100) < SB.keepFor(v, 100) - 1e-9) mono = false;
   ok('speed blur: it only grows with speed (eased in, never switched)', mono && SB.keepFor(SB.FROM + 5, 100) < 0.05);
   ok('speed blur: the same time constant at 30 frames a second', Math.abs(SB.keepFor(5000, 100, 1 / 30) - SB.KEEP_MAX ** 2) < 1e-3);
-  ok('speed blur: only a model that asks (nothing else in the game changes)', /ud\.speedBlur/.test(read('src/features/speed-blur.js')));
+  ok('speed blur: its own law is for a model that asks (the others have theirs: tests/features/speed-blur.mjs)', /ud\.speedBlur/.test(read('src/features/speed-blur.js')) && SB.keepNow({ state: 'flying', reduce: false, sleigh: true, acSpeed: 5000, agl: 100 }) > 0.9 && SB.keepNow({ state: 'flying', reduce: false, sleigh: false, acSpeed: 5000, agl: 100, eyeSpeed: 5000, eyeHeight: 100 }) === 0);
   // The follow view and the streaks.
   const SF = await load('src/features/speed-feel.js');
   ok('the air streaks never pass faster than their limit', SF.REL_MAX > 1400 && SF.REL_MAX <= 1500);
