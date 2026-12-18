@@ -272,6 +272,19 @@ function gearKind() {
 const legGone = (ac, leg) => !!(ac.hurt && ac.hurt.gearGone && ac.hurt.gearGone[leg]);
 
 /**
+ * A knock to the gear that this module tells in its own words (a leg gone, a hard landing, a bump, rough
+ * ground): main.js's generic "Undercarriage scraped" line stays quiet for it, so the player reads one notice.
+ */
+function toldHit(ac, part, sev, why, at = null) {
+  ac.hitTold = true;
+  try {
+    ac.takeHit(part, sev, why, at);
+  } finally {
+    ac.hitTold = false;
+  }
+}
+
+/**
  * A leg gives way: folded under her, or (`tear`) torn off. The flight model
  * stands her on the stump from here (physics.js `hurt.gearGone`); the
  * break-up folds or takes off that leg on the drawn model; the diagram shows
@@ -296,12 +309,15 @@ export function breakLeg(ac, leg, { tear = false, why = 'hard' } = {}) {
   S.stats.sounds.crack++;
   const at = gp.pos.clone().applyQuaternion(ac.quat).add(ac.pos);
   // No point with it: the break-up is told which leg below, not left to pick the nearest zone to a knock.
-  ac.takeHit('gear', tear ? 0.45 : 0.3, `The ${LEG_WORDS[leg]} ${tear ? 'was torn off' : 'collapsed'}`, null);
   const sim = S.sim;
+  const says = !!(sim && S.ac === ac && LEG_SAYS[why] && sim.hud && sim.hud.notify);
+  const why2 = `The ${LEG_WORDS[leg]} ${tear ? 'was torn off' : 'collapsed'}`;
+  if (says) toldHit(ac, 'gear', tear ? 0.45 : 0.3, why2);
+  else ac.takeHit('gear', tear ? 0.45 : 0.3, why2, null);
   if (!sim || S.ac !== ac) return true;
   if (S.bu) S.lastKnock = S.bu.knock(sim, { part: 'gear', point: at, zone: LEG_ZONE[leg], energy: tear ? 60 : 12, tear, severity: 0.3 });
   if (sim.audio && sim.audio.available && sim.audio.mixer) gearCrack(sim.audio.mixer, tear ? 1 : 0.7);
-  if (LEG_SAYS[why] && sim.hud && sim.hud.notify) sim.hud.notify(LEG_SAYS[why](LEG_WORDS[leg], tear), 'warn', 5);
+  if (says) sim.hud.notify(LEG_SAYS[why](LEG_WORDS[leg], tear), 'warn', 5);
   if (sim.rig && sim.rig.kick) sim.rig.kick(0.7);
   paintHud(sim, true);
   return true;
@@ -391,8 +407,8 @@ export function touchdown(ac, grade) {
   const res = gearBreak({ kind, sinkFpm: sink, sideMs, bankDeg, noseFirst, rough, forgiving: gearForgiving(ac.difficulty) });
   if (!res) return false;
   if (res.knock) {
-    ac.takeHit('gear', res.knock, 'A hard landing', null);
     const sim = S.sim;
+    toldHit(ac, 'gear', res.knock, 'A hard landing');
     if (sim && S.ac === ac && sim.hud && sim.hud.notify) sim.hud.notify('Hard landing — the undercarriage took a knock', 'warn', 4);
     return false;
   }
@@ -417,7 +433,7 @@ export function roughRoll(ac, dt, rough = null) {
   S.wear += rate * dt;
   if (S.wear < 0.1) return;
   S.wear -= 0.1;
-  ac.takeHit('gear', 0.1, 'Rough ground', null);
+  toldHit(ac, 'gear', 0.1, 'Rough ground');
   const sim = S.sim;
   if (!S.roughSaid && sim && sim.hud && sim.hud.notify) {
     S.roughSaid = true;
@@ -748,7 +764,7 @@ function wheelStrike(ac, s, world, o) {
     if (into > 0.5 && !(last != null && S.sw.clock - last < SWEEP.bumpGap)) {
       S.bumped.set(o, S.sw.clock);
       S.stats.bumps++;
-      ac.takeHit('gear', t.knock, 'Bumped into something', null);
+      toldHit(ac, 'gear', t.knock, 'Bumped into something');
       if (sim && S.ac === ac && sim.hud && sim.hud.notify) sim.hud.notify('Bumped into something — the undercarriage took a knock', 'warn', 3.5);
       if (sim && sim.rig && sim.rig.kick) sim.rig.kick(0.25);
     }

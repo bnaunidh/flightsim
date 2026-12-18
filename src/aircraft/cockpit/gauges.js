@@ -348,6 +348,7 @@ export class GaugePanel {
       [-width / 2, height / 2],
     ];
     pts.forEach(([u, v], i) => (i ? shape.lineTo(u, v) : shape.moveTo(u, v)));
+    this.outline = pts;
     shape.closePath();
     const fg = new THREE.ShapeGeometry(shape);
     const uv = fg.attributes.uv;
@@ -552,10 +553,102 @@ export class GaugePanel {
     const n = this._needle(u, v, R * 0.86, R * 0.045);
     this._hub(u, v, R * 0.08);
     const max = (o.max || 170) + 5;
-    this.live.push((s) => {
+    let bugs = null;
+    this.live.push((s, dt, ac) => {
       n.rotation.z = -a(clamp(s.ias, o.min || 40, max));
+      // Realistic's take-off / approach speeds (features/realism/core.js rx.bugs), as bugs on the rim.
+      const B = ac && ac.rx && ac.rx.bugs;
+      if (B || bugs) bugs = this._asiBugs(bugs, u, v, R, a, B, o.min || 40, max);
     });
     return this;
+  }
+
+  /**
+   * The ASI's speed bugs (Realistic only): a wedge on the rim at each of V1,
+   * VR and V2 (V2 magenta, the speed to fly) or at VREF on the approach, its
+   * letter on the bezel beside it. Built the first time there are marks; hidden when there
+   * are none (Normal never builds them).
+   */
+  _asiBugs(st, u, v, R, a, B, lo, hi) {
+    if (!st) {
+      st = { sig: null, pivs: [], shown: null };
+      // On the scale's outer band (inside the bezel's lip, which stands proud of the face), pointing in.
+      const wedge = new THREE.Shape();
+      wedge.moveTo(0, R * 0.74);
+      wedge.lineTo(-R * 0.065, R * 0.88);
+      wedge.lineTo(R * 0.065, R * 0.88);
+      wedge.closePath();
+      const wg = new THREE.ShapeGeometry(wedge);
+      const magenta = new THREE.MeshBasicMaterial({ color: 0xff4fd8 });
+      for (let i = 0; i < 3; i++) {
+        const piv = new THREE.Group();
+        piv.position.set(u, v, 0.0035);
+        piv.userData.dynamic = true;
+        piv.name = 'ASI speed bug';
+        piv.visible = false;
+        const w = new THREE.Mesh(wg, this.symbolMat);
+        const c = document.createElement('canvas');
+        c.width = 64;
+        c.height = 32;
+        const tex = canvasTexture(c, { aniso: 2 });
+        // Its letter inside the numbers, on the same line from the hub.
+        const lab = new THREE.Mesh(new THREE.PlaneGeometry(R * 0.28, R * 0.14), new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }));
+        lab.position.set(0, R * 0.36, 0.0005);
+        piv.add(w, lab);
+        this.group.add(piv);
+        st.pivs.push({ piv, w, lab, c, tex, text: '', magenta });
+      }
+    }
+    this.bugState = st;
+    const sig = B ? B.sig : '';
+    if (sig === st.sig) return st;
+    st.sig = sig;
+    st.shown = B ? B.list.map((b) => `${b.label}${b.kt}`).join(' ') : null;
+    let prevAng = null;
+    let prevR = 0;
+    st.pivs.forEach((p, i) => {
+      const b = B && B.list[i];
+      p.piv.visible = !!b && b.kt >= lo && b.kt <= hi;
+      if (!p.piv.visible) return;
+      const ang = a(b.kt);
+      p.piv.rotation.z = -ang;
+      // Two bugs a few knots apart (VR and V2 on a light aeroplane): the second letter steps in toward the hub.
+      const lr = prevAng !== null && Math.abs(ang - prevAng) < 0.3 && prevR > 0.3 ? 0.22 : 0.36;
+      p.lab.position.y = R * lr;
+      prevAng = ang;
+      prevR = lr;
+      // A dial set close to the cabin wall loses its rim to it (the panel's outline): there, the bug comes in to the ticks.
+      const k = this._onFace(u + Math.sin(ang) * R * 0.88, v + Math.cos(ang) * R * 0.88) ? 1 : 0.72;
+      p.w.scale.setScalar(k);
+      // The letter stays upright as the bug goes round.
+      p.lab.rotation.z = ang;
+      p.w.material = b.id === 'v2' ? p.magenta : this.symbolMat;
+      if (p.text !== b.label) {
+        p.text = b.label;
+        const g = p.c.getContext('2d');
+        g.clearRect(0, 0, 64, 32);
+        g.fillStyle = b.id === 'v2' ? '#ff4fd8' : '#ffb21a';
+        g.font = `700 ${b.label.length > 1 ? 20 : 26}px "Titillium Web", Arial, sans-serif`;
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.fillText(b.label, 32, 17);
+        p.tex.needsUpdate = true;
+      }
+    });
+    return st;
+  }
+
+  /** Is (u, v) on the panel's face (inside its outline)? */
+  _onFace(u, v) {
+    const pts = this.outline;
+    if (!pts || pts.length < 3) return true;
+    let inside = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [ui, vi] = pts[i];
+      const [uj, vj] = pts[j];
+      if (vi > v !== vj > v && u < ((uj - ui) * (v - vi)) / (vj - vi) + ui) inside = !inside;
+    }
+    return inside;
   }
 
   ai({ u, v, R }) {
@@ -885,8 +978,10 @@ export class GaugePanel {
     if (dead) return;
     const k = clamp(dt * 10, 0, 1);
     s.ias = lerp(s.ias, (ac.ias || 0) * KTS, k);
-    s.alt = lerp(s.alt, (ac.alt || 0) * FT, k);
-    s.vs = lerp(s.vs, (ac.vs || 0) * FPM, clamp(dt * 6, 0, 1));
+    // Realistic: the altimeter as set and the needle's lag (features/realism/core.js), as the HUD.
+    const rx = ac.rx;
+    s.alt = lerp(s.alt, (ac.alt || 0) * FT + ((rx && rx.altErrFt) || 0), k);
+    s.vs = rx ? rx.vsShown || 0 : lerp(s.vs, (ac.vs || 0) * FPM, clamp(dt * 6, 0, 1));
     const dh = (((ac.heading || 0) - s.hdg + 540) % 360) - 180;
     s.hdg = (s.hdg + dh * k + 360) % 360;
     const fwd = typeof ac.forward === 'function' ? ac.forward(this._f) : null;

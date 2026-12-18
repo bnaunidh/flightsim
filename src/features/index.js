@@ -228,3 +228,6 @@ import './battery-saver.js';
 // HD textures on Medium, High and Ultra: photographs' detail (CC0, ambientCG) over the drawn runway, apron, island,
 // buildings and paint, fetched after the menu; Low and a failed fetch keep the drawn ones (assets/textures/hd/).
 import './textures-hd.js';
+// The made ground streams under a fast eye instead of sparkling: the apron's, the runway's and the roads' lookups cover the
+// ground that passes a pixel in a shutter's time (after textures-hd: its photographs' lookups stream too).
+import './ground-calm.js';

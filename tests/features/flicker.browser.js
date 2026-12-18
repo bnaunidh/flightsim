@@ -109,7 +109,45 @@ export const SPOTS = [
     { name: 'low and fast: an F-22 at 250 m/s, 500 ft over Kestrel town, chase', aircraft: 'f22', speed: 250, altFt: 500, at: { x: 700, z: 620 }, heading: 45, was: 0.079 },
     { name: 'low and fast: an F-22 at 300 m/s, 400 ft over the open sea, chase', aircraft: 'f22', speed: 300, altFt: 400, at: { x: 8000, z: 8000 }, heading: 135, was: null },
   ].map((s) => ({ map: 'kestrel', view: 'chase', look: 'level', windKts: 10, lowFast: true, ...s })),
+  /*
+   * LOW AND SLOW (2026-12-18). Too slow for the speed blur to hold without blurring an approach, so the picture
+   * must be calm on its own (src/features/ground-calm.js: the made ground reads its textures over the ground a
+   * pixel passes in a shutter's time, lines thinner than a pixel keep one brightness; world/woods.js: the far woods
+   * read their pictures a step softer). Measured on v83.9 (the blur on): 1.69% / 2.36%, 1.41% / 2.64%,
+   * 2.02% / 2.90%. Settled for SETTLE seconds first (the woods planting, the blur easing in), as flown.
+   * Measured in December, the holiday snow down (2026-12-18: 0.35%, 0.36%, 0.46%). With the snow switched off and
+   * the decorations still up the first and third read 0.55-0.59% and 0.52%: the terminal's block and its lights
+   * at 2,000 ft. When the snow goes (January) these lines may need that last step; never a looser limit.
+   */
+  ...[
+    { name: 'low and slow: a Skylark at 70 m/s, 2,000 ft over the airfield, chase', speed: 70, altFt: 2000, was: 0.0169 },
+    { name: 'low and slow: a Skylark at 45 m/s, 400 ft over the airfield, chase', speed: 45, altFt: 400, was: 0.0141 },
+    { name: 'low and slow: a Skylark at 55 m/s, 1,000 ft over the airfield, chase', speed: 55, altFt: 1000, was: 0.0202 },
+  ].map((s) => ({ map: 'kestrel', view: 'chase', look: 'level', windKts: 10, aircraft: 'skylark', at: { x: 1500, z: 0 }, heading: 90, settle: true, ...s })),
 ];
+/** Seconds of flight (and a moment of the wall clock for what arrives by import) before a settled place is measured. */
+export const SETTLE = 3;
+
+/** Set up, fly SETTLE seconds and let the imports land, put the aeroplane back where it was, then measure. */
+async function settled(sim, P, s) {
+  await P.setupScenario(sim, s);
+  try {
+    // (The probe pins the sea's clock: its eye tracker starts again, as sleigh.browser.js does.)
+    if (sim.ocean) { sim.ocean._eye = null; sim.ocean._eyeT = 0; }
+    const p0 = sim.aircraft.pos.clone();
+    sim.step(SETTLE);
+    await new Promise((f) => setTimeout(f, 1500));
+    sim.step(0.5);
+    sim.aircraft.pos.copy(p0);
+    sim.rig.initialised = false;
+    sim.step(0.2);
+    sim.aircraft.pos.copy(p0);
+    return await P.measure(sim, { frames: 60, fps: 30, raycast: false });
+  } finally {
+    sim.override = null;
+    if (sim._flickerRestore) sim._flickerRestore();
+  }
+}
 
 export async function check(sim, r, say = () => {}) {
   say('flicker: loading');
@@ -157,7 +195,7 @@ export async function check(sim, r, say = () => {}) {
     /* ---- 2. the worst places ---- */
     for (const s of SPOTS) {
       say(`flicker: ${s.name}`);
-      const m = await P.runScenario(sim, s, { frames: 60, fps: 30, raycast: false });
+      const m = s.settle ? await settled(sim, P, s) : await P.runScenario(sim, s, { frames: 60, fps: 30, raycast: false });
       r.ok(`flicker: ${s.name} — under ${pct(FLICKER_MAX)} of the screen flickers${s.was != null ? ` (was ${pct(s.was)})` : ''}`, m.percArea <= FLICKER_MAX,
         `${pct(m.percArea)}, worst window ${pct(m.percWindow)}`);
       r.ok(`flicker: ${s.name} — WCAG flashing under ${pct(WCAG_WINDOW_MAX)} of any 10-degree field`, m.wcagWindow <= WCAG_WINDOW_MAX,

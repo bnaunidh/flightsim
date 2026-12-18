@@ -31,6 +31,14 @@ export const TIERS = Object.freeze({
 });
 /** The cards' pictures are not equally bright (the real oak and palm are dark, the drawn hardwood bluish): brought to one wood. */
 const TINT = { 0: [1.7, 1.75, 1.3], 1: [1.75, 1.8, 1.35], 2: [1.35, 1.4, 1.2], 4: [1.25, 1.25, 1.1], 6: [0.98, 0.86, 0.62] };
+/*
+ * The far woods' pictures read softer (2026-12-18). A card a few pixels across still showed its leaves at the mip-map
+ * the card's footprint asked for, and dark leaf on white snow at a pixel or two crawled as the camera slid past: at
+ * a Skylark's 45 m/s and 400 ft the woods were half of what flickered. Read two mip-maps further down from two
+ * texels a pixel (and one more from eight), a far crown is its own shape and shade and its leaves run together, as
+ * from a real aeroplane. A card near enough to show a texel a pixel is as drawn. Positive only: never sharper.
+ */
+export const WOOD = { bias: { value: 2 }, far: { value: 1 } };
 const TILE = 1200; // (Low's tiles are bigger: fewer draw calls)
 const BUDGET_MS = 1.5;
 // tree-cards.js species: 0 palm 1 broadleaf 2 conifer 4 birch 6 hardwood; [species, share, height m]
@@ -215,7 +223,16 @@ export class Woods {
     const fade = [this.tier.reach * 0.65, this.tier.reach].map((v) => v.toFixed(1));
     mat.onBeforeCompile = (sh, r) => {
       own(sh, r);
-      sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>\n  diffuseColor.a *= 1.0 - smoothstep(${fade[0]}, ${fade[1]}, length(vViewPosition));`);
+      sh.uniforms.uWoodBias = WOOD.bias;
+      sh.uniforms.uWoodFar = WOOD.far;
+      sh.fragmentShader = `uniform float uWoodBias;\nuniform float uWoodFar;\n${sh.fragmentShader}`.replace('#include <map_fragment>', `
+  {
+    vec2 wD = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(textureSize(map, 0));
+    float wLod = log2(max(max(wD.x, wD.y), 1e-4));
+    vec4 wS = texture(map, vMapUv, uWoodBias * smoothstep(0.0, 2.0, wLod) + uWoodFar * smoothstep(3.0, 5.0, wLod));
+    diffuseColor *= wS;
+  }
+  diffuseColor.a *= 1.0 - smoothstep(${fade[0]}, ${fade[1]}, length(vViewPosition));`);
     };
     mat.customProgramCacheKey = () => 'tree-cards-woods-' + fade[1];
     const d = new THREE.Object3D();

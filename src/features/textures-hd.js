@@ -114,6 +114,8 @@ const S = {
   fetchedAt: [],
   failed: [],
   misses: [],
+  /** Shaders that already wore the detail when a second dressing reached them (left as they were). */
+  twice: 0,
   dirty: true,
   lastSweep: 0,
   loader: null,
@@ -418,6 +420,12 @@ function splice(src, anchor, add, kind, before = false) {
 }
 
 function patch(shader, kind) {
+  // Once a shader: a material cloned from a dressed one (aircraft/real-detail.js's "+detail" maps)
+  // carries the first patch in its own onBeforeCompile, and is then found and dressed again.
+  if (shader.vertexShader.includes('varying vec3 vHdW;')) {
+    S.twice++;
+    return;
+  }
   const K = KINDS[kind];
   const files = GROUP_FILES[K.group];
   shader.uniforms.uHdA = S.tex[files[0]];
@@ -477,7 +485,7 @@ function sources() {
   };
 }
 
-const SKIN_NAMES = /^(Real_livery|Airliner_livery|Airliner_cowl|Aircraft_(skin|wing|tail|livery_tail))$/;
+const SKIN_NAMES = /^(Real_livery|Airliner_livery|Airliner_cowl|Aircraft_(skin|wing|tail|livery_tail))(\+detail)?$/;
 /** What a material is, by the texture it wears; null if it is none of ours. */
 export function kindOf(mat, src) {
   if (!mat || !mat.isMeshStandardMaterial) return null;
@@ -815,6 +823,7 @@ export function hdState() {
     arrived: { ...ARRIVED },
     failed: [...S.failed],
     misses: [...S.misses],
+    twice: S.twice,
   };
 }
 

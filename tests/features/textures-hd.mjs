@@ -173,6 +173,20 @@ if (H) {
     ok(`${kind}: its uniforms are the shared ones (one write reaches every material)`, shader.uniforms.uHdA && shader.uniforms.uHdMix && typeof shader.uniforms.uHdMix.value === 'number' && shader.uniforms.uHdO && shader.uniforms.uHdO.value.isVector2);
     ok(`${kind}: every word it adds is its own (hd...), so it cannot clash with another patch`, !/\b(float|vec2|vec3|vec4) (?!hd|uHd|vHd)\w+ = [^;]*uHd/.test(f.split('uniform float uHdMix;')[1] || ''));
   }
+  // Dressed twice (a material cloned from a dressed one carries the first patch, aircraft/real-detail.js): the detail goes in once.
+  for (const kind of ['skin', 'runway', 'wall']) {
+    const lib = THREE.ShaderLib.physical;
+    const shader = { uniforms: {}, vertexShader: lib.vertexShader, fragmentShader: lib.fragmentShader };
+    patch(shader, kind);
+    const once = { v: shader.vertexShader, f: shader.fragmentShader };
+    patch(shader, kind);
+    const count = (s, w) => s.split(w).length - 1;
+    ok(`${kind}: a second dressing changes nothing (one vHdW, vHdN, uHdO, uHdA: no redefinition)`, shader.vertexShader === once.v && shader.fragmentShader === once.f && count(shader.vertexShader, 'varying vec3 vHdW;') === 1 && count(shader.vertexShader, 'uniform vec2 uHdO;') === 1 && count(shader.fragmentShader, 'uniform sampler2D uHdA;') === 1);
+  }
+  {
+    const src0 = { grass: {}, asphalt: {}, runway: {}, walls: new Set(), hangar: {}, roof: {}, skin: {} };
+    ok("a real model's paint with its baked detail (\"Real_livery+detail\") is still paint", H.kindOf({ isMeshStandardMaterial: true, userData: {}, name: 'Real_livery+detail', map: { source: {} } }, src0) === 'skin' && H.kindOf({ isMeshStandardMaterial: true, userData: {}, name: 'Airliner_cabin_window+detail', map: { source: {} } }, src0) === null);
+  }
   // What a material is, by the texture it wears.
   const src = { grass: {}, asphalt: {}, runway: {}, walls: new Set([{}]), hangar: {}, roof: {}, skin: {} };
   const wall = [...src.walls][0];

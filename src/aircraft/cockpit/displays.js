@@ -42,9 +42,11 @@ export function readFlight(ac, sim, out = {}, engines = 2) {
   out.tas = (ac.airspeed || 0) * KTS;
   out.gs = (ac.groundSpeed || 0) * KTS;
   out.mach = (ac.airspeed || 0) / 340.3;
-  out.alt = (ac.alt || 0) * FT;
+  // Realistic (features/realism/core.js): the altimeter as set (QNH / STD) and the needle's lag, as the HUD.
+  const rx = ac.rx;
+  out.alt = (ac.alt || 0) * FT + ((rx && rx.altErrFt) || 0);
   out.agl = (ac.agl ?? ac.alt ?? 0) * FT;
-  out.vs = (ac.vs || 0) * FPM;
+  out.vs = rx ? rx.vsShown || 0 : (ac.vs || 0) * FPM;
   out.hdg = ((ac.heading || 0) % 360 + 360) % 360;
   const fwd = typeof ac.forward === 'function' ? ac.forward(_f) : null;
   out.pitch = fwd ? Math.asin(clamp(fwd.y, -1, 1)) * R2D : 0;
@@ -1133,8 +1135,23 @@ export function paintHUD(g, W, H, d, o = {}) {
   text(g, `${d.vs >= 0 ? '+' : '-'}${Math.round(Math.abs(d.vs))}`, W - 26, H * 0.74, 20, col, 'right', 700, MONO);
   if (d.ap) text(g, 'A/P', W - 26, H * 0.8, 20, col, 'right', 700, MONO);
   if (d.gearDown && !d.onGround) text(g, 'GEAR', W - 26, H * 0.86, 20, col, 'right', 700, MONO);
+  // Realistic's take-off / approach speeds (features/realism/core.js): a short scale beside the speed box, each mark
+  // sliding to the box's middle line as the speed comes up to it (V2 brighter: the speed to fly).
+  let bugs = '';
+  if (d.vbugs) {
+    let lastY = -Infinity;
+    for (const m of d.vbugs.list) {
+      const yy = by - 1 - (m.kt - d.ias) * 3;
+      if (Math.abs(yy - by) > 110) continue;
+      line(g, 114, yy, 128, yy, col, m.id === 'v2' ? 4 : 2.5);
+      const ty = yy - lastY < 16 ? lastY + 16 : yy;
+      text(g, m.label, 132, ty, m.label.length > 1 ? 14 : 18, col, 'left', 700, MONO);
+      lastY = ty;
+      bugs += `${m.label}${m.kt} `;
+    }
+  }
   if (o.extra) o.extra(g, W, H, d, col);
-  d.shown.hud = { ias: Math.round(Math.max(0, d.ias)), alt: Math.round(d.alt), hdg: Math.round(d.hdg) % 360 };
+  d.shown.hud = { ias: Math.round(Math.max(0, d.ias)), alt: Math.round(d.alt), hdg: Math.round(d.hdg) % 360, bugs: bugs.trim() || null };
 }
 
 /* ------------------------------------------------------------------ *

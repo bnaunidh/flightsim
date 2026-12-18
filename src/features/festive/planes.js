@@ -398,7 +398,10 @@ function usable(E, hit) {
  * a decal laid there is tucked under it. So: back down the hit's own normal from 5 cm out; it must find the same spot.
  */
 function* outermost(E, hit) {
-  const v = cast(E, hit.x + hit.nx * 0.05, hit.y + hit.ny * 0.05, hit.z + hit.nz * 0.05, -hit.nx, -hit.ny, -hit.nz, 1.5);
+  // (From where skinGap looks: 5 cm out from the decal, which is LIFT off the skin. An airliner's own name is a
+  // patch 5 cm proud of its hull, fleet/extra/real-paint.js decalPatch: a decal beside it is checked past its edge.)
+  const o = 0.05 + LIFT;
+  const v = cast(E, hit.x + hit.nx * o, hit.y + hit.ny * o, hit.z + hit.nz * o, -hit.nx, -hit.ny, -hit.nz, 1.5);
   yield;
   return !!v && Math.hypot(v.x - hit.x, v.y - hit.y, v.z - hit.z) < 0.012;
 }
@@ -452,7 +455,7 @@ function* fitTop(E, role, x, z, w, h, nu, nv, Y0) {
     for (let i = 0; i <= nu; i++) {
       const hit = cast(E, x + (j / nv - 0.5) * h, Y0, z + (i / nu - 0.5) * w, 0, -1, 0);
       yield;
-      if (!hit || hit.ny < 0.45 || !usable(E, hit)) return null;
+      if (!hit || hit.ny < 0.45 || !usable(E, hit) || !(yield* outermost(E, hit))) return null;
       pts.push(hit);
     }
   }
@@ -553,7 +556,7 @@ function* fitPatch(E, role, side, y, z, w, h, nu, nv, X0, limX) {
     for (let i = 0; i <= nu; i++) {
       const hit = cast(E, side * X0, y + (j / nv - 0.5) * h, z + (i / nu - 0.5) * w, -side, 0, 0);
       yield;
-      if (!hit || hit.nx * side < 0.4 || Math.abs(hit.x) > limX || !usable(E, hit)) return null;
+      if (!hit || hit.nx * side < 0.4 || Math.abs(hit.x) > limX || !usable(E, hit) || !(yield* outermost(E, hit))) return null;
       pts.push(hit);
     }
   }
@@ -984,7 +987,9 @@ function paintSig(model, meshes) {
     if (!PAINT.test(o.name || '')) continue;
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     const c = _v.copy(o.geometry.boundingSphere.center).applyMatrix4(o.matrixWorld).applyMatrix4(_m);
-    at.push(`${Math.round(c.x * 2)},${Math.round(c.y * 2)},${Math.round(c.z * 2)},${Math.round(o.geometry.boundingSphere.radius * 2)}`);
+    // To 2 cm: two airlines' names a few centimetres apart (one painted proud of the hull, one on it) are two fits. Half
+    // metres let one airline's fit lay its title 3 cm under the other's lettering (the a350's, the 747's).
+    at.push(`${Math.round(c.x * 50)},${Math.round(c.y * 50)},${Math.round(c.z * 50)},${Math.round(o.geometry.boundingSphere.radius * 50)}`);
   }
   return at.sort().join(';');
 }

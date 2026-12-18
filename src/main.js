@@ -1524,7 +1524,7 @@ class Game {
         gear: 'Undercarriage',
       };
       const how = d.level > 0.7 ? 'badly damaged' : d.level > 0.35 ? 'damaged' : 'scraped';
-      this.hud.notify(`${WORDS[d.part] || d.part} ${how} — keep flying`, 'warn', 4.5);
+      if (!ac.hitTold) this.hud.notify(`${WORDS[d.part] || d.part} ${how} — keep flying`, 'warn', 4.5);
       this.hud.setDamage(ac.damage);
       this.rig.kick(0.5 + d.severity);
       this.audio.available && this.audio.alerts.caution && this.audio.alerts.caution();
