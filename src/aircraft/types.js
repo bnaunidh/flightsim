@@ -1086,7 +1086,7 @@ export function performanceFor(id) {
   return {
     stallClean: kt(vs(clean)),
     stallLanding: kt(vs(landing)),
-    vne: kt(a.vne),
+    vne: kt(a.top || a.vne),
     thrustToWeight: +(a.thrustMax / W).toFixed(2),
     // The published service ceiling (feet) the physics fades the air above; null when a type has none.
     ceilingFt: Number.isFinite(a.ceiling) && a.ceiling > 0 ? a.ceiling : null,

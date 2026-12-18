@@ -491,7 +491,8 @@ console.log(`INFO  the towns stand ${span(all.townGround)} above the sea: why th
   // Air Massimo is a made-up racer (21.5 m long, a 9.7 m wing: nothing real
   // to hold it to); T-Pose Harrison is a person flying with his arms out, a
   // joke, half size — neither is an aeroplane to measure.
-  const SKIP = new Set(['massimo', 'tpose']);
+  // ...and Santa's sleigh is a sleigh and eight reindeer, 13.5 m of them, 2.2 m across.
+  const SKIP = new Set(['massimo', 'tpose', 'sleigh']);
   const bad = [];
   const lines = [];
   let trainer = null;

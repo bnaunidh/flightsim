@@ -100,6 +100,8 @@ const flips = [];
  * stale when a model changes.
  */
 const { AIRCRAFT } = await import(src + 'aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await import(src + 'features/sleigh.js');
 const { createAircraftModel } = await import(src + 'aircraft/model-adapter.js');
 const { schemeFor } = await import(src + 'aircraft/liveries.js');
 const { bakeModel } = await import(src + 'world/airport-kit.js');

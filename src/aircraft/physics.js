@@ -499,7 +499,7 @@ export class Aircraft {
     const rhoRatio = this.density / RHO0;
     const simple = this.mode === 'simplified';
     // Along body -Z at the CG; update()'s thrust at u = 0 with nothing broken.
-    const thrust = this.rpm * SPEC.thrustMax * rhoRatio * (simple ? 1.12 : 1) || 0;
+    const thrust = (SPEC.pull ? 0 : this.rpm * SPEC.thrustMax * rhoRatio * (simple ? 1.12 : 1)) || 0;
     // Along body +Y; the hover assist adds no collective on the ground.
     // (In ground effect, on its skids: rotor-assist.js groundEffectFactor, the
     // same multiplier update() applies through rotorAir.)
@@ -960,7 +960,9 @@ export class Aircraft {
     }
     this._airRel.z -= wind.z + gust.z * gustScale;
 
-    const V = this._airRel.length();
+    let V = this._airRel.length();
+    // The sleigh's Mach 17 (extra/sleigh.js).
+    if (SPEC.cap) V = SPEC.cap(this, V);
     this.airspeed = V;
     // Realistic mode: the air at the temperature it really is (a hot day is thin air: density altitude).
     const rho = rx ? this.density * rx.rhoK : this.density;
@@ -1339,7 +1341,12 @@ export class Aircraft {
     }
 
     // ---- Aerodynamics -------------------------------------------------
-    const q = 0.5 * rho * V * V;
+    let q = 0.5 * rho * V * V;
+    let vq = 1;
+    if (q > SPEC.qMax) {
+      vq = Math.sqrt(SPEC.qMax / q);
+      q = SPEC.qMax;
+    }
     const S = SPEC.wingArea;
     const qS = q * S;
 
@@ -1484,6 +1491,7 @@ export class Aircraft {
     // standstill it does not blow the aeroplane backwards down the runway.
     // The forward ground speed is the ground velocity along the nose.
     if (rx) thrust *= rx.thrustK; // carburettor ice
+    if (SPEC.pull) thrust = SPEC.pull(this, mach);
     this._rollFwd = -(this._revVel || (this._revVel = new THREE.Vector3())).copy(this.vel).applyQuaternion(this._invQ).z;
     if (this.reverse > 0 && this.onGround && !SPEC.rotor && SPEC.reversers) thrust = -Math.abs(thrust) * REVERSE_EFFICIENCY * reverseShare(this._rollFwd);
 
@@ -1623,7 +1631,7 @@ export class Aircraft {
     const r = this.omega.y; // yaw rate (about Y)
     const b = SPEC.wingSpan;
     const c = SPEC.chord;
-    const vSafe = Math.max(12, V);
+    const vSafe = Math.max(12, V * vq);
 
     // Sign conventions in this body frame (-Z forward, +Y up, +X right):
     //   +X torque = nose up, +Z torque = left wing down, +Y torque = nose LEFT.
@@ -2189,6 +2197,7 @@ export class Aircraft {
       this.vel.z *= 0.5;
     }
     this.vel.addScaledVector(accel, dt);
+    if (SPEC.cap) SPEC.cap(this, void 0, dt);
     this.pos.addScaledVector(this.vel, dt);
     this.distanceFlown += this.groundSpeed * dt;
 

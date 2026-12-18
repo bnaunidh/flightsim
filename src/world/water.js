@@ -42,6 +42,8 @@ const SEA_SIZE = 56000;
  * size is seamless.
  */
 const FOLLOW_STEP = 500;
+/** The fastest eye the sea is blurred for, m/s (the sleigh at Mach 17 low down is 5,785). */
+const EYE_MAX = 6000;
 /*
  * The boat's near sea: a 360 m patch of fine ripples that follows the boat,
  * in 12 m tiles. See buildRipples().
@@ -886,7 +888,7 @@ export class Ocean {
     this.deep.position.z = Math.round(pos.z / FOLLOW_STEP) * FOLLOW_STEP;
   }
 
-  /** The eye's speed (m/s), eased over a third of a second (a camera cut fades, not snaps); the first draw of a step only. */
+  /** The eye's speed (m/s), at most EYE_MAX, eased over a third of a second (a camera cut fades, not snaps); the first draw of a step only. */
   trackEye(camera) {
     const e = camera.matrixWorld.elements;
     const o = this.u.uRenderOrigin.value;
@@ -895,7 +897,8 @@ export class Ocean {
     const z = e[14] + o.y;
     const dt = this.t - this._eyeT;
     if (this._eye && dt > 1e-4) {
-      const v = Math.min(400, Math.hypot(x - this._eye[0], y - this._eye[1], z - this._eye[2]) / dt);
+      // (Up to the sleigh's Mach 17: held at 400 m/s, every wave longer than 132 m still slid a pixel a frame under anything faster.)
+      const v = Math.min(EYE_MAX, Math.hypot(x - this._eye[0], y - this._eye[1], z - this._eye[2]) / dt);
       this.slide += (v - this.slide) * (1 - Math.exp(-dt / 0.33));
     }
     if (!this._eye || dt > 1e-4) {

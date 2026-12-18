@@ -50,6 +50,8 @@ const TERR = await import(ROOT + 'world/terrain.js');
 const SURF = await import(ROOT + 'vehicles/surface.js');
 const EXT = await import(ROOT + 'game/extensions.js');
 const TYPES = await import(ROOT + 'aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await import(ROOT + 'features/sleigh.js');
 const MA = await import(ROOT + 'aircraft/model-adapter.js');
 
 const near = (a, b, tol) => Math.abs(a - b) <= tol;

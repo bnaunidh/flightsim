@@ -82,6 +82,8 @@ export function altimeterErrorFt(setHpa, actualHpa) {
 export function classOf(spec = {}, type = {}) {
   if (spec.rotor) return 'rotor';
   const cls = type.class || '';
+  // Santa's sleigh is its own class: runners, a 4 g frame, Mach 17 for a limit (aircraft/extra/sleigh.js).
+  if (cls === 'Sleigh') return 'sleigh';
   if (cls === 'Fighter' || cls === 'Carrier' || cls === 'Racer' || cls === 'Prototype') return spec.propeller ? 'light' : 'fighter';
   if (cls === 'Airliner') return (spec.wingSpan || 0) >= 50 ? 'heavy' : spec.propeller ? 'prop' : 'airliner';
   if (spec.propeller) return (spec.mass || 0) > 5000 ? 'prop' : 'light';
@@ -96,6 +98,7 @@ export const G_LIMITS = Object.freeze({
   heavy: { pos: 2.5, neg: -1 },
   fighter: { pos: 9, neg: -3 },
   rotor: { pos: 3.5, neg: -1 },
+  sleigh: { pos: 4, neg: -2 },
 });
 
 /** The ultimate load is this many times the limit load (the certification factor of safety). */
@@ -105,6 +108,7 @@ export const ULTIMATE = 1.5;
 export function mmoFor(spec = {}, type = {}) {
   if (spec.rotor || spec.propeller || spec.reheat) return null;
   const c = classOf(spec, type);
+  if (c === 'sleigh') return 17;
   if (c === 'heavy') return 0.89;
   if (c === 'airliner') return 0.82;
   return 0.9; // the subsonic jets (the A-10's kind, the flying wing)
@@ -168,7 +172,8 @@ export function vfeAt(flaps, vfe) {
 
 /** The speed (kt over the ground) the tyres are good for: far above any proper take-off or landing. */
 export function tyreLimitKt(cls, vs0Kt) {
-  const floor = cls === 'light' ? 110 : cls === 'fighter' ? 215 : 195;
+  // (Runners, not tyres: a sleigh's are good for anything.)
+  const floor = cls === 'sleigh' ? 99999 : cls === 'light' ? 110 : cls === 'fighter' ? 215 : 195;
   return Math.round(Math.max(floor, vs0Kt * 2.3));
 }
 
@@ -314,9 +319,9 @@ export function runwayGrip({ rain = 0, snow = 0 } = {}) {
  * ------------------------------------------------------------------ */
 
 /** kg a unit of the tanks weighs in the game's scaled aeroplanes: full tanks are this share of the type's mass. */
-export const FUEL_MASS_SHARE = Object.freeze({ light: 0.1, prop: 0.16, airliner: 0.2, heavy: 0.3, fighter: 0.26, rotor: 0.14 });
+export const FUEL_MASS_SHARE = Object.freeze({ light: 0.1, prop: 0.16, airliner: 0.2, heavy: 0.3, fighter: 0.26, rotor: 0.14, sleigh: 0.02 });
 /** A full cabin or hold, as a share of the type's mass. */
-export const PAYLOAD_SHARE = Object.freeze({ light: 0.14, prop: 0.14, airliner: 0.16, heavy: 0.2, fighter: 0.06, rotor: 0.12 });
+export const PAYLOAD_SHARE = Object.freeze({ light: 0.14, prop: 0.14, airliner: 0.16, heavy: 0.2, fighter: 0.06, rotor: 0.12, sleigh: 0.2 });
 
 /**
  * The weight the aeroplane carries on top of (or under) the type's own mass,

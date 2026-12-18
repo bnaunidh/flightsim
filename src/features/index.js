@@ -72,6 +72,10 @@ import './onfoot.js';
 // After onfoot: the walker hears keys first, and ejecting hands over to it on landing.
 import './eject.js';
 import './tpose.js';
+// Santa's sleigh: its drawing, its card and its seat (the type itself is in the roster: aircraft/extra/sleigh.js).
+import './sleigh.js';
+// The ground streams instead of flashing under something very fast and low (only a model that asks: the sleigh).
+import './speed-blur.js';
 // After onfoot and eject: wasted is the GTA moment, runaway the plane that goes without you.
 import './wasted.js';
 // After wasted: anything that moves can knock you down now (a ragdoll), and WASTED shows it.

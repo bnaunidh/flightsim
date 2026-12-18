@@ -74,6 +74,11 @@ function craftOf(sim) {
   return t && t.shape && t.shape.power && t.shape.power.rotor ? 'heli' : 'plane';
 }
 
+/** A model that leaves its own wake (the sleigh's snow: aircraft/models/sleigh.js) carries no smoke tank and shows no chip. */
+function ownTrail(sim) {
+  return !!(sim.model && sim.model.userData && sim.model.userData.ownTrail);
+}
+
 function crashedNow(sim, craft) {
   if (craft === 'boat' || craft === 'car') return !!(sim.vehicle && sim.vehicle.crashed);
   return !!(sim.aircraft && sim.aircraft.crashed);
@@ -105,6 +110,7 @@ function maxPointPx(sim) {
 function toggleSmoke(sim) {
   const craft = craftOf(sim);
   if (craft !== 'plane' && craft !== 'heli') return false;
+  if (ownTrail(sim)) return false;
   if (!F.smokeOn && !F.tank.canStart()) {
     // Dry, or nearly: say so, calmly, and let it fill.
     if (F.hud) F.hud.note('The smoke tank is filling up. Give it a few seconds.', 2.5);
@@ -195,7 +201,7 @@ function update(sim, dt) {
   if (F.hud) {
     // Not for a passenger (sim.riding, Air Force One's President seat): the
     // trail belongs to whoever is flying, and nobody is flying from there.
-    const show = sim.state === 'flying' && !(sim.hud && sim.hud.hidden) && !sim.riding;
+    const show = sim.state === 'flying' && !(sim.hud && sim.hud.hidden) && !sim.riding && !ownTrail(sim);
     F.hud.setVisible(show);
     if (show) {
       F.hud.set({ smokeOk, smokeOn: F.smokeOn && smokeOk, tank: F.tank.level, dry: !F.tank.canStart(), colour: activeColour(F.data) });

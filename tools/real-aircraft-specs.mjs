@@ -70,5 +70,6 @@ export const REAL_SPECS = {
   // touchdown about 155, no flaps (so Vs0 is the clean stall at landing weight).
   sr71: { real: 'Lockheed SR-71A Blackbird (J58)', empty: 30600, mtow: 78000, engines: 2, thrust: 151, wingArea: 170, span: 16.94, vs0: 135, vr: 210, vref: 175, vmo: 450, climb: 11800, ceiling: 85000, cruise: 1800, range: 2900, approx: ['vs0', 'vr', 'climb'] },
   b52: { real: 'Boeing B-52H Stratofortress (TF33-P-3/103)', empty: 83250, mtow: 219600, engines: 8, thrust: 76, wingArea: 370, span: 56.39, vs0: 120, vr: 145, vref: 140, vmo: 390, climb: 6270, ceiling: 50000, cruise: 450, range: 7650, approx: ['vs0', 'vr', 'vref'] },
+  sleigh: { real: 'none — Santa\'s sleigh, from the stories: eight reindeer and Mach 17, the owner\'s number', fiction: true, racer: true, empty: null, mtow: null, engines: 1, thrust: null, wingArea: null, span: null, vs0: null, vr: null, vref: null, vmo: null, climb: null, ceiling: 70000, cruise: null, range: null },
   a10: { real: 'Fairchild Republic A-10C Thunderbolt II (TF34-GE-100)', empty: 11321, mtow: 23000, engines: 2, thrust: 40.3, wingArea: 47, span: 17.53, vs0: 120, vr: 140, vref: 135, vmo: 450, climb: 6000, ceiling: 45000, cruise: 300, range: 695, approx: ['vr', 'vref'] },
 };

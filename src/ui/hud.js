@@ -2096,7 +2096,7 @@ export class Hud {
      * supersonic". Knots say nothing up high, where 300 indicated is twice
      * the speed of sound.
      */
-    const machType = !rotor && !!(SPEC.reheat || (sim && sim.aircraftType && sim.aircraftType.swingWing));
+    const machType = !rotor && !!(SPEC.reheat || SPEC.pull || (sim && sim.aircraftType && sim.aircraftType.swingWing));
     const mach = machType && ac && ac.mach >= 0.5 ? Math.round(ac.mach * 100) / 100 : 0;
     const still = !!(r.onGround && r.groundKts <= 1.5);
     if (this.lastValues.ias !== ias || this.lastValues.mach !== mach || this.lastValues.still !== still || this.lastValues.back !== backKts) {

@@ -116,6 +116,7 @@ const BY_ID = {
   // chute: it lands at 155 kt with no flaps, and the real one streamed its chute on every landing.
   sr71: { escape: 'seat', uniform: 'fighter', crew: 1, dragChute: true },
   b52: { escape: 'seat', uniform: 'fighter', crew: 4 },
+  sleigh: { escape: 'none', uniform: 'racer', why: 'sleigh', runaway: false },
 };
 
 /** The words for a type that has no way out, kind and short. */
@@ -125,6 +126,7 @@ export const NONE_WHY = {
   // Air Force One's own missions (eject.js asks): the President is aboard, and so is the story.
   afo: 'Not on Air Force One — the President is counting on you. The safest way out is a good landing. You can do it!',
   heli: 'Helicopters don’t have ejection seats — the rotor is in the way! Land it, then press O to hop out.',
+  sleigh: 'Nobody jumps out of a sleigh — ease the team down and land, then press O to hop out.',
 };
 
 /** The escape profile for a roster entry (or a type id). Never null. */

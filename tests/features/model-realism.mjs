@@ -37,6 +37,8 @@ globalThis.document = {
 const SRC = new URL('../../src/', import.meta.url).href;
 const THREE = await import(SRC + 'vendor/three.module.js');
 const T = await import(SRC + 'aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await import(SRC + 'features/sleigh.js');
 const P = await import(SRC + 'aircraft/physics.js');
 const TER = await import(SRC + 'world/terrain.js');
 const A = await import(SRC + 'aircraft/model-adapter.js');
@@ -55,7 +57,8 @@ function ok(name, pass, detail = '') {
 const f2 = (v) => (Math.round(v * 100) / 100).toString();
 
 /* ---- the roster, by how each one is drawn ---- */
-const FIXED = T.AIRCRAFT.filter((t) => !/heli/i.test(t.class || '') && t.id !== 'tpose' && !(t.shape && t.shape.power && t.shape.power.rotor));
+// (Not the two that draw themselves and have no aeroplane's parts: T-Pose Harrison and Santa's sleigh.)
+const FIXED = T.AIRCRAFT.filter((t) => !/heli/i.test(t.class || '') && typeof t.buildModel !== 'function' && !(t.shape && t.shape.power && t.shape.power.rotor));
 const AIRLINER_KINDS = new Set(['airliner', 'transport']);
 const NO_SLATS = new Set(['q400', 'concorde', 'massimo']);
 

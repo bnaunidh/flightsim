@@ -39,6 +39,13 @@ export const MAX_ALPHA_REDUCED = 0.2;
 export const NIGHT_SHARE = 0.3;
 /** Seconds of airflow each streak is drawn as long as. */
 const STRETCH = 0.022;
+/*
+ * The fastest the air is drawn passing, m/s (about Mach 4.4 low down; nothing but the sleigh goes faster). Past
+ * it the field of streaks is carried along with the camera by the rest of the speed, so they pass at REL_MAX and
+ * are as long as at REL_MAX: at the sleigh's Mach 17 the camera crossed the whole box in a frame and a half, and
+ * every streak was a new 127 m line on every frame (aircraft/extra/sleigh.js).
+ */
+export const REL_MAX = 1500;
 const AHEAD = [18, 140];
 const SIDE = 26;
 const VIEWS = new Set(['chase', 'cockpit', 'wing']);
@@ -140,13 +147,19 @@ function update(sim, dt) {
   if (_r.lengthSq() < 1e-6) _r.set(1, 0, 0);
   _r.normalize();
   _u.crossVectors(_f, _r).normalize();
-  const len = speed * STRETCH;
+  const len = Math.min(speed, REL_MAX) * STRETCH;
+  const carry = Math.max(0, speed - REL_MAX) * (dt || 0);
   const first = !lines.visible;
   for (let i = 0; i < COUNT; i++) {
     const o = i * 6;
     if (first) {
       place(i, cam, flow, len, true);
       continue;
+    }
+    if (carry > 0) {
+      S.pos[o] += flow.x * carry;
+      S.pos[o + 1] += flow.y * carry;
+      S.pos[o + 2] += flow.z * carry;
     }
     // Behind the camera, or wandered out of the box (a turn): ahead again.
     _p.set(S.pos[o] - cam.position.x, S.pos[o + 1] - cam.position.y, S.pos[o + 2] - cam.position.z);

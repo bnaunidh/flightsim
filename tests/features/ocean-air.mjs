@@ -228,7 +228,7 @@ const lum = (c) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
   {
     const rich = forTier(O.OCEAN_SHADERS.FRAG, 1);
     const water = await text('src/world/water.js');
-    ok('slide: the shader fades by the eye\'s speed, and the sea measures it from the camera it is drawn for', rich.includes(`foot = max(foot, uSlide * ${O.SLIDE_S});`) && /deep\.onBeforeRender = \(renderer, scene, camera\) => this\.trackEye\(camera\)/.test(water) && /Math\.min\(400, Math\.hypot\(/.test(water));
+    ok('slide: the shader fades by the eye\'s speed, and the sea measures it from the camera it is drawn for', rich.includes(`foot = max(foot, uSlide * ${O.SLIDE_S});`) && /deep\.onBeforeRender = \(renderer, scene, camera\) => this\.trackEye\(camera\)/.test(water) && /Math\.min\(EYE_MAX, Math\.hypot\(/.test(water) && Number((/const EYE_MAX = (\d+);/.exec(water) || [])[1]) >= 5800);
     ok('slide: the reef\'s patches and the whitecaps fade the same way', /reef = smoothstep\([^;]*smoothstep\([0-9.]+, [0-9.]+, foot\)\);/.test(rich) && /float cap = [^;]*\* k3;/.test(rich));
   }
   let wMono = true;

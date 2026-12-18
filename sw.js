@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.7';
+const CACHE_VERSION = 'island-flight-v83.8';
 
 const PRECACHE = [
   './',
@@ -858,6 +858,11 @@ const PRECACHE = [
   'src/aircraft/extra/c17.js',
   'src/fleet/extra/c17.js',
   'src/aircraft/extra/strategic.js',
+  // ...and Santa's sleigh: its numbers, its drawing, its feature.
+  'src/aircraft/extra/sleigh.js',
+  'src/aircraft/models/sleigh.js',
+  'src/features/sleigh.js',
+  'src/features/speed-blur.js',
   'src/fleet/extra/sr71.js',
   'src/fleet/extra/b52.js',
   'src/features/cargo-ramp.js',

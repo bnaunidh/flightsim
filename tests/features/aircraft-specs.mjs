@@ -154,7 +154,8 @@ for (const t of types) {
 
 /* ---- 7. in-game order -------------------------------------------------- */
 {
-  const others = types.filter((t) => t.id !== 'massimo' && t.id !== 'tpose');
+  // (Santa's sleigh is no aeroplane and is not in this race: Mach 17 is the owner's own number for it.)
+  const others = types.filter((t) => t.id !== 'massimo' && t.id !== 'tpose' && t.id !== 'sleigh');
   // The SR-71's published ceiling (85,000 ft) is over Massimo's 75,000; its red line stays under (the owner asked
   // for the real one, 2026-11-27 — see tests/features/strategic.mjs).
   ok('Air Massimo has the highest red line and the highest ceiling of every type but the SR-71\'s ceiling (T-Pose Harrison flies on his numbers)',

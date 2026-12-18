@@ -452,7 +452,8 @@ export function stepRealism(sim, dt) {
   /* ---- the wing: ice, Mach, torn doors ---- */
   const mach = ac.mach || 0;
   rx.mach = mach;
-  const me = R.machEffects(mach, rx.mmo);
+  // (A type held to its limit by its own law, the sleigh at Mach 17, never passes it: no buffet at the stop.)
+  const me = R.machEffects(mach, SPEC.cap ? null : rx.mmo);
   rx.buffet = me.buffet;
   if (me.buffet > 0.3) tell(rx, 'mmo', `Mach buffet — past M ${rx.mmo.toFixed(2)} the nose tucks down and it gets worse. Power back, ease the nose up, speedbrake.`, 'warn', 6, 45);
   rx.liftK = rx.iceLiftK;
@@ -558,7 +559,7 @@ export function stepRealism(sim, dt) {
 
   /* ---- procedures ---- */
   const fast = R.speedRestriction({ iasKt, altFt, was: rx.fast250 });
-  rx.fast250 = airborne && fast && rx.cls !== 'fighter';
+  rx.fast250 = airborne && fast && rx.cls !== 'fighter' && rx.cls !== 'sleigh';
   if (rx.fast250) {
     rx.fast250T += dt;
     if (rx.fast250T > 4) tell(rx, '250', 'Speed: 250 kt is the limit below 10,000 ft. Slow down, or climb.', 'info', 5, 120);

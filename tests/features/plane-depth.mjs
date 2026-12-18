@@ -36,6 +36,8 @@ const root = new URL('../../src/', import.meta.url);
 const imp = (p) => import(new URL(p, root).href);
 const THREE = await imp('vendor/three.module.js');
 const T = await imp('aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await imp('features/sleigh.js');
 const A = await imp('aircraft/model-adapter.js');
 const R = await imp('aircraft/real-models.js');
 const D = await imp('aircraft/plane-depth.js');

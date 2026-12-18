@@ -54,6 +54,8 @@ import { readFileSync } from 'node:fs';
 const SRC = new URL('../../src/', import.meta.url).href;
 const THREE = await import(SRC + 'vendor/three.module.js');
 const { AIRCRAFT, getAircraft } = await import(SRC + 'aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await import(SRC + 'features/sleigh.js');
 const adapter = await import(SRC + 'aircraft/model-adapter.js');
 const { schemeFor } = await import(SRC + 'aircraft/liveries.js');
 const CP = await import(SRC + 'aircraft/cockpit.js');
@@ -260,7 +262,8 @@ const DEBUG = !!process.env.COCKPIT_DEBUG;
  * 1. Families
  * ------------------------------------------------------------------ */
 for (const t of AIRCRAFT) {
-  ok(`${t.id}: listed in the cockpit family table`, !!CP.FAMILY[t.id], CP.cockpitFamily(t));
+  // (...or names its own seat on its roster entry: Santa's sleigh, whose builder arrives with its feature.)
+  ok(`${t.id}: listed in the cockpit family table`, !!CP.FAMILY[t.id] || (!!t.cockpit && CP.cockpitFamily(t) === t.cockpit), CP.cockpitFamily(t));
 }
 
 /* ------------------------------------------------------------------ *
@@ -312,7 +315,7 @@ for (const t of AIRCRAFT) {
   } catch (e) {
     built = null;
   }
-  const want = fam === 'racer' ? 'jet:' : `${fam}:`;
+  const want = fam === 'racer' ? 'jet:' : fam === 'sleigh' ? 'sleigh' : `${fam}:`;
   ok(`${t.id}: is built by it, not the generic fallback`, built && String(built.userData.builder).startsWith(want), built && built.userData.builder);
 }
 ok("T-Pose Harrison's family is 'none' (his own view is another builder's)", CP.cockpitFamily(getAircraft('tpose')) === 'none');

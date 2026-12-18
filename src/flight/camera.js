@@ -1250,6 +1250,8 @@ export class CameraRig {
         this.chaseVel.y = Math.max(0, this.chaseVel.y);
       }
       cam.position.copy(this.chasePos);
+      // The lens leads its pivot by speed x CHASE_LEAD: 93 m at Mach 17. `leadMax` (features/sleigh.js) holds it, metres.
+      if (this.leadMax && speed * CHASE_LEAD > this.leadMax) cam.position.addScaledVector(ac.vel, this.leadMax / speed - CHASE_LEAD);
       shakeLens(cam.position, aimC, 0.35);
       if (SPEC.rotor) this.rotorBoom(ac, desired, dt);
       else this._boomK = 1;

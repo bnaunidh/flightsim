@@ -48,6 +48,7 @@ export const TAKEOFF_RUN_M = Object.freeze({
   a10: 290,
   sr71: 740,
   b52: 1110,
+  sleigh: 80,
 });
 
 /** Ground run to lift-off, metres (measured, or estimated from the aero for a type not in the table). */

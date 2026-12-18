@@ -34,6 +34,8 @@ global.document = {
 const SRC = new URL('../../src/', import.meta.url).href;
 const THREE = await import(SRC + 'vendor/three.module.js');
 const { AIRCRAFT, getAircraft } = await import(SRC + 'aircraft/types.js');
+// Santa's sleigh is whole only with its feature (its drawing and its seat arrive after the menu, and every flight waits for them).
+await import(SRC + 'features/sleigh.js');
 const adapter = await import(SRC + 'aircraft/model-adapter.js');
 const { schemeFor } = await import(SRC + 'aircraft/liveries.js');
 const CP = await import(SRC + 'aircraft/cockpit.js');

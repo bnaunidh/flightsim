@@ -76,7 +76,7 @@ export const UNLOCKS = [
  * you to unlock it in the hangar. The helicopter the class asked for could not
  * be reached by any route at all.
  */
-const FREE = ['skylark', 'courier', 'harrier'];
+const FREE = ['skylark', 'courier', 'harrier', 'sleigh'];
 
 /*
  * Military aircraft are NOT behind a passcode (owner, 2026-10-30: "remove

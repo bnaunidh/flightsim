@@ -50,7 +50,8 @@ export function apSpeedLimits(spec = SPEC) {
     const cl = spec.CL0 + spec.CLa * spec.alphaStall;
     const vs = Math.sqrt((2 * spec.mass * 9.80665) / (1.225 * spec.wingArea * cl)) * 1.94384;
     if (Number.isFinite(vs) && vs > 10) lo = Math.max(40, r5(vs * 1.3));
-    if (Number.isFinite(spec.vne) && spec.vne > 0) hi = Math.floor((spec.vne * 1.94384 * 0.95) / 5) * 5;
+    const top = spec.top || spec.vne;
+    if (top > 0) hi = Math.floor((top * 1.94384 * 0.95) / 5) * 5;
   } catch (e) {
     /* the old range */
   }
