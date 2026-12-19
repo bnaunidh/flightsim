@@ -1346,6 +1346,63 @@ function repairAll(ac) {
   return true;
 }
 
+/**
+ * One item of the repair, the rest left as it is: Realistic's Ground Service
+ * lists each part with its own time. The last one to go (nothing hurt left)
+ * is the whole repairAll, so the drawn aeroplane is put back as built then.
+ */
+export function repairPart(ac, part) {
+  if (!ac) return false;
+  const h = ac.hurt;
+  if (part === 'flaps') { if (h) h.flapsJam = false; }
+  else if (part === 'rudder') { if (h) h.rudderJam = null; }
+  else if (part === 'leak') { if (h) { h.leak = 0; h.leakSide = 0; } if (S.mist) S.mist.clear(); if (S.puddle) S.puddle.visible = false; }
+  else if (part === 'engines') {
+    for (const e of S.engines) e.d = 0;
+    if (h) { h.engines = null; h.thrust = 1; h.yawArm = 0; }
+    S.runKey = undefined;
+  } else if (part === 'skin') {
+    if (ac.damage) for (const k in ac.damage) if (k !== 'gear' || !(h && h.gearGone)) ac.damage[k] = 0;
+    clearMarks();
+  } else if (typeof part === 'string' && part.startsWith('leg:')) {
+    const leg = part.slice(4);
+    const g = h && h.gearGone;
+    if (g && g[leg]) {
+      const gp = (SPEC.gearPoints || []).find((p) => p.name === leg);
+      const st = h.stump ? h.stump[leg] : null;
+      if (gp && ac.onGround && Number.isFinite(st)) {
+        ac.pos.y += Math.max(0, st - gp.pos.y);
+        if (ac.vel.y < 0) ac.vel.y = 0;
+      }
+      delete g[leg];
+      if (h.stump) delete h.stump[leg];
+      if (h.gearTorn) delete h.gearTorn[leg];
+      if (!Object.keys(g).length) { h.gearGone = null; h.stump = null; h.gearTorn = null; if (ac.damage) ac.damage.gear = 0; }
+    }
+  } else return false;
+  if (!partsLeft(ac).length) return repairAll(ac);
+  if (S.sim && S.sim.hud && S.sim.hud.setDamage && S.ac === ac) S.sim.hud.setDamage(ac.damage);
+  if (S.sim) paintHud(S.sim, true);
+  return true;
+}
+
+/** What is still hurt, as repairPart's names, in the order a crew would see to it (the legs last: the drawn model goes back then). */
+export function partsLeft(ac) {
+  const out = [];
+  if (!ac) return out;
+  const h = ac.hurt;
+  if (h && h.leak > 0) out.push('leak');
+  if (h && h.flapsJam) out.push('flaps');
+  if (h && h.rudderJam != null) out.push('rudder');
+  if (S.engines.some((e) => e.d > 0) || (h && h.engines && h.engines.some((e) => e.d > 0))) out.push('engines');
+  const skin = (ac.damage && Object.keys(ac.damage).some((k) => k !== 'gear' && ac.damage[k] > 0.001)) || S.marks.length > 0 || !!ac.lost;
+  if (skin) out.push('skin');
+  const g = h && h.gearGone;
+  for (const leg of ['nose', 'left', 'right']) if (g && g[leg]) out.push(`leg:${leg}`);
+  if (!out.some((p) => p.startsWith('leg:')) && ac.damage && ac.damage.gear > 0.001) out.push('skin');
+  return [...new Set(out)];
+}
+
 function fresh() {
   S.trees = new WeakSet();
   S.brushed = new WeakMap();
@@ -1402,6 +1459,9 @@ registerExtension({
       engineXs: () => S.engines.map((e) => e.x),
       /** Ground Service's repair (features/ground-service.js): every part whole again, and the drawn aeroplane as built. */
       repair: () => repairAll(S.ac),
+      /** One item of it (features/ground-service/repair-jobs.js, Realistic's list): 'flaps' | 'rudder' | 'leak' | 'engines' | 'skin' | 'leg:left' … */
+      repairPart: (part) => repairPart(S.ac, part),
+      partsLeft: () => partsLeft(S.ac),
     };
   },
 

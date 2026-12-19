@@ -53,6 +53,8 @@ function addCss() {
 }
 
 const pct = (v) => `${Math.round(Math.max(0, Math.min(1, v || 0)) * 100)}%`;
+/** A steady progress bar: a plain width that grows with the work, nothing moving on its own (Reduce flashing). */
+const bar = (p) => `<span class="gs-bar" style="display:block;height:5px;margin:3px 0 6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden"><i style="display:block;height:100%;width:${pct(p)};background:#f2b13a"></i></span>`;
 
 /**
  * One switch. `d`: { act, wide, hold, text(v) → [name, state], lit(v), able(v), show(v), run(v) }.
@@ -333,16 +335,25 @@ function flightSection(g) {
 function serviceSection(g) {
   label(g, 'Ground Service');
   noteLine(g, (v) => {
+    if (v.gs.recovery) return `${v.gs.recovery.kind === 'tow' ? GS.RECOVERY_WORDS.towing : GS.RECOVERY_WORDS.respawn}${bar(v.gs.recovery.p)}`;
     if (v.gs.active) {
       if (v.gs.waiting) return 'The ground crew is driving out to you…';
-      return v.gs.jobs.map((j) => `${GS.ITEM_WORDS[j.id]} <b>${j.done ? 'done' : pct(j.p)}</b>`).join(' · ');
+      return v.gs.jobs.map((j) => (j.lines && j.lines.length > 1
+        ? j.lines.map((l) => `<span class="gs-line" data-part="${l.id}">${l.label} <b>${l.done ? 'done' : pct(l.p)}</b>${bar(l.p)}</span>`).join('')
+        : `<span class="gs-line" data-job="${j.id}">${GS.ITEM_WORDS[j.id]} <b>${j.done ? 'done' : pct(j.p)}</b>${bar(j.done ? 1 : j.p)}</span>`)).join('');
     }
+    if (v.spot.recovery) return `${v.spot.why}. Call the recovery crew, or restart at the airfield.`;
     if (v.spot.why) return `${v.spot.why} — then pick what you need and request it.`;
     return `Ready (${v.spot.where}). Pick what you need, then request it.`;
   });
   const item = (id, extra = {}) => button(g, {
     act: `sysSvc-${id}`,
-    text: (v) => [id === 'fuel' ? 'REFUEL' : GS.ITEM_WORDS[id].toUpperCase(), v.items[id].can ? (v.picked.has(id) ? 'PICKED' : 'tap to pick') : v.items[id].why],
+    text: (v) => {
+      const it = v.items[id];
+      // Realistic's repair says how much there is: "3 jobs, 2:25 · tap to pick".
+      const size = id === 'repair' && it.can && it.label !== GS.ITEM_WORDS.repair ? `${it.label.slice(GS.ITEM_WORDS.repair.length + 2, -1)} · ` : '';
+      return [id === 'fuel' ? 'REFUEL' : GS.ITEM_WORDS[id].toUpperCase(), it.can ? `${size}${v.picked.has(id) ? 'PICKED' : 'tap to pick'}` : it.why];
+    },
     lit: (v) => v.items[id].can && v.picked.has(id),
     able: (v) => v.items[id].can,
     why: (v) => v.items[id].why,
@@ -352,6 +363,22 @@ function serviceSection(g) {
   item('fuel');
   button(g, { act: 'sysSvc-fuelTo', text: (v) => ['FUEL TO', `${pct(v.gs.fuelTo)} (tap to change)`], run: () => GS.cycleFuelTo() });
   item('repair');
+  button(g, {
+    act: 'sysSvc-quick', show: (v) => GS.realistic(UI.sim),
+    text: (v) => ['QUICK SERVICE', v.gs.quick ? `ON · all repairs in ${GS.QUICK_SECS} s` : 'OFF · real repair times'],
+    lit: (v) => !!v.gs.quick,
+    run: () => GS.toggleQuick(),
+  });
+  button(g, {
+    act: 'sysSvc-tow', show: (v) => !!v.spot.recovery && !v.gs.recovery,
+    text: () => ['RECOVERY CREW', 'crane + low-loader to the apron'],
+    run: () => GS.requestRecovery(UI.sim, 'tow'),
+  });
+  button(g, {
+    act: 'sysSvc-respawn', show: (v) => !!v.spot.recovery && !v.gs.recovery,
+    text: () => ['RESTART AT AIRFIELD', 'set down on the apron now'],
+    run: () => GS.requestRecovery(UI.sim, 'respawn'),
+  });
   item('chute', { show: (v) => v.items.chute.why !== 'No drag chute on this type' });
   item('smoke');
   item('flares', { show: (v) => v.items.flares.why !== 'Military jets only' });
