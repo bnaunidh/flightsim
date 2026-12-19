@@ -17,8 +17,10 @@
  * mip-maps and anisotropic filter do the averaging. Standing still or taxiing it is the picture it was. At
  * speed the grain along the track runs together into the streaks you would see from a real aeroplane, while
  * across the track the lanes, the edge lines and the centreline stay where they are and stay sharp.
- * Nothing here is the speed blur (features/speed-blur.js), which averages whole frames: this leaves the
- * aeroplane, the buildings, the horizon and the HUD exactly as drawn.
+ * Nothing here averages frames (features/speed-blur.js does, lightly, and only very fast and low): this leaves the
+ * aeroplane, the horizon and the HUD exactly as drawn, every frame a still picture of its own. Since then the airfield's and
+ * the town's built faces (glazing, cladding, roofs, signs) read their textures this way too, Medium and up, and
+ * features/motion-calm.js quietens the small things and the lights.
  *
  * Fetched after the menu (features/index.js): nothing in the first load. Every tier, Low too: it is
  * arithmetic on a lookup that was already there. tests/features/ground-alias.mjs holds the law and the
@@ -59,6 +61,8 @@ export function shutterFor(speed) {
 
 /** Shared by every dressed material: the eye's velocity times the shutter (world metres). */
 const STREAM = { value: new THREE.Vector3() };
+/** The eye's own velocity (m/s, eased; nought off the flight): shared with features/motion-calm.js. */
+export const EYE = { value: new THREE.Vector3() };
 
 const S = {
   sim: null,
@@ -126,9 +130,9 @@ vec4 gcTex(sampler2D t, vec2 uv) {
 }`;
 
 /** three's own chunks that read the maps: written out, so their lookups can be changed. */
-const CHUNKS = ['map_fragment', 'normal_fragment_maps', 'roughnessmap_fragment'];
+const CHUNKS = ['map_fragment', 'normal_fragment_maps', 'roughnessmap_fragment', 'emissivemap_fragment'];
 /** The samplers whose plain lookups become stream lookups (the HD photographs' too: textures-hd.js). */
-const LOOKUP = /texture2D\(\s*(map|normalMap|roughnessMap|uHdA|uHdB|uSand|uRock|uSplat)\s*,/g;
+const LOOKUP = /texture2D\(\s*(map|normalMap|roughnessMap|emissiveMap|uHdA|uHdB|uSand|uRock|uSplat)\s*,/g;
 /** textures-hd.js works its gradients out once and hands them to textureGrad: widened where they are made. */
 const HD_GRAD = 'vec2 hdDy = dFdy(hdUv);';
 const MARK = '/*gc*/';
@@ -229,7 +233,20 @@ export function isMadeGround(mat, mesh) {
   // up (on Low it measured slower and the island there has no fine detail to sparkle). Read with its own filters:
   // 16x on every one of its maps cost Medium 7% of a frame for nothing the probe could see.
   if (mesh && mesh.parent && S.sim && mesh.parent === S.sim.terrain) return qualityRank() >= 1;
-  return sources().has(mat.map.source);
+  if (sources().has(mat.map.source)) return true;
+  // The airfield's and the town's built faces (2026-12-18, the speed blur gone): the terminal's glazing and walls,
+  // the hangars' cladding and doors, the roofs, the signs. A window grid a kilometre off at a glancing angle is a
+  // pattern finer than the pixels sliding past them; read over the ground a pixel passes, at the made ground's
+  // filter, it is the facade's own shade. Medium and up (Low keeps its own filters: no fine grid there to crawl).
+  return !!mesh && !mesh.isInstancedMesh && isBuilt(mesh) && qualityRank() >= 1;
+}
+
+/** Under the airfield's, the apron's or the scenery's own group (not an aeroplane, not a feature's). */
+const BUILT = new Set(['airport', 'apron', 'scenery']);
+function isBuilt(mesh) {
+  let top = mesh;
+  while (top.parent && top.parent.parent) top = top.parent;
+  return !!top.parent && BUILT.has(top.name);
 }
 
 function dress(mat, terrain) {
@@ -248,7 +265,7 @@ function dress(mat, terrain) {
   mat.customProgramCacheKey = function () {
     return keyOf(this, prev, prevKey) + '|gc';
   };
-  for (const k of ['map', 'normalMap']) {
+  for (const k of ['map', 'normalMap', 'emissiveMap']) {
     const t = mat[k];
     if (t && t.anisotropy < S.aniso && !terrain) {
       t.anisotropy = S.aniso;
@@ -335,6 +352,7 @@ function before(sim) {
   S.lastWall = wall;
   S.have = true;
   STREAM.value.copy(S.vel).multiplyScalar(S.force != null ? S.force : shutterFor(S.vel.length()));
+  EYE.value.copy(S.vel);
 }
 
 function wrap(sim) {
@@ -347,6 +365,7 @@ function wrap(sim) {
       // Never between the game and its picture: off for the session.
       console.warn('[ground-calm] switched off:', e);
       STREAM.value.set(0, 0, 0);
+      EYE.value.set(0, 0, 0);
       this.renderFrame = draw;
     }
     return draw.call(this, live);

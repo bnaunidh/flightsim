@@ -1,6 +1,6 @@
 /**
  * Node checks for Santa's sleigh (src/aircraft/extra/sleigh.js, src/aircraft/models/sleigh.js,
- * src/features/sleigh.js, src/features/speed-blur.js). Run from the repo root:
+ * src/features/sleigh.js). Run from the repo root:
  *
  *   node tests/features/sleigh.mjs
  *
@@ -10,12 +10,12 @@
  *      shoving it along every second (any boost); the team pulls nothing at the cap and holds back past it.
  *   3. IT FLIES LIKE SOMETHING A CHILD CAN FLY: off the runway at a trot, hands off at idle it lands
  *      itself, full back stick at idle does not drop it, no engine and it settles.
- *   4. LAZY: the drawing, the feature and the speed blur are not in the first load's static graph.
+ *   4. LAZY: the drawing and the feature are not in the first load's static graph.
  *   5. THE DRAWING: eight reindeer in pairs, runners on the ground the flight model rests it on, the gait
  *      by speed (stand, trot, gallop, tucked and still), nothing cycling at 3 Hz or more, the three
  *      effects smooth and bounded, an empty sleigh in a wreck. No "Rudolph", no red nose.
  *   6. THE REST OF THE GAME KNOWS IT: no ejection seat, its own Realistic class with Mach 17 for a limit,
- *      a V-speeds row, no new key or button, the speed blur's law.
+ *      a V-speeds row, no new key or button; the speed blur's own law (low and fast, Reduce flashing) covers it.
  *
  * The game itself is tests/features/sleigh.browser.js. Exits non-zero if anything fails.
  */
@@ -288,12 +288,12 @@ function fly({ alt = 300, thr = 1, secs = 150, mode = 'simplified', start = 60, 
   };
   walk(resolve(ROOT, 'src/main.js'));
   ok('the first load has its numbers', nodes.has('src/aircraft/extra/sleigh.js') && nodes.size > 100, `${nodes.size} modules`);
-  for (const f of ['src/aircraft/models/sleigh.js', 'src/features/sleigh.js', 'src/features/speed-blur.js']) ok(`${f} is not in the first load`, !nodes.has(f));
+  for (const f of ['src/aircraft/models/sleigh.js', 'src/features/sleigh.js']) ok(`${f} is not in the first load`, !nodes.has(f));
   ok('the roster file imports only the speed of sound', (read('src/aircraft/extra/sleigh.js').match(/^import /gm) || []).length === 1 && /from '\.\.\/reheat\.js'/.test(read('src/aircraft/extra/sleigh.js')));
   ok('the type has no builder until the features arrive', type.buildModel == null || typeof type.buildModel === 'function');
-  ok('the features list brings both', /import '\.\/sleigh\.js';/.test(read('src/features/index.js')) && /import '\.\/speed-blur\.js';/.test(read('src/features/index.js')));
+  ok('the features list brings it', /import '\.\/sleigh\.js';/.test(read('src/features/index.js')));
   const sw = read('sw.js');
-  ok('all four files are precached', ['src/aircraft/extra/sleigh.js', 'src/aircraft/models/sleigh.js', 'src/features/sleigh.js', 'src/features/speed-blur.js'].every((f) => sw.includes(`'${f}'`)));
+  ok('all three files are precached', ['src/aircraft/extra/sleigh.js', 'src/aircraft/models/sleigh.js', 'src/features/sleigh.js'].every((f) => sw.includes(`'${f}'`)));
 }
 
 /* ================================================================== *
@@ -388,7 +388,7 @@ function fly({ alt = 300, thr = 1, secs = 150, mode = 'simplified', start = 60, 
     if (o.isMesh && o.visible && o.material && o.material.emissive && o.material.emissive.getHex() !== 0) lit += /lantern/.test(o.name) ? 0 : 1;
   });
   ok('the only lamp is the lantern', lit === 0 && !!model.getObjectByName('sleigh:lantern'));
-  ok('it leaves its own wake (no smoke tank) and asks for the speed blur', ud.ownTrail === true && ud.speedBlur === true);
+  ok('it leaves its own wake (no smoke tank) and asks for no blur of its own (the speed blur\'s law is by speed and height)', ud.ownTrail === true && !('speedBlur' in ud));
   ok('the feature adds no key and no button', !/actions\s*:|key\s*\(|hudAction|addEventListener/.test(read('src/features/sleigh.js')));
   void F;
 }
@@ -413,15 +413,11 @@ function fly({ alt = 300, thr = 1, secs = 150, mode = 'simplified', start = 60, 
   ok('the airfields know it needs very little runway', TO.takeoffRunM(type) > 30 && TO.takeoffRunM(type) < 300, `${TO.takeoffRunM(type)} m`);
   const CF = await load('src/aircraft/cockpit/families.js');
   ok('its seat is its own (no trainer panel in a sleigh)', CF.cockpitFamily(type) === 'sleigh' && !!CF.builderFor(type));
-  // The speed blur's law.
+  // The speed blur (the owner, 2026-12-18: "lighter blur, low and fast only", "blur for super fast"): Mach 5 low is in it,
+  // Mach 5 up high is not, and Reduce flashing off is none (tests/features/speed-blur.mjs holds the rest).
   const SB = await load('src/features/speed-blur.js');
-  ok('speed blur: none below its start, none high up', SB.keepFor(SB.FROM, 100) === 0 && SB.keepFor(30, 100) === 0 && SB.keepFor(5000, SB.HIGH[1] + 1) === 0);
-  ok('speed blur: whole by its full speed, never more than its most', Math.abs(SB.keepFor(SB.FULL, 100) - SB.KEEP_MAX) < 1e-4 && SB.keepFor(5785, 100) <= SB.KEEP_MAX + 1e-9 && SB.KEEP_MAX < 1);
-  let mono = true;
-  for (let v = 0; v < 6000; v += 20) if (SB.keepFor(v + 20, 100) < SB.keepFor(v, 100) - 1e-9) mono = false;
-  ok('speed blur: it only grows with speed (eased in, never switched)', mono && SB.keepFor(SB.FROM + 5, 100) < 0.05);
-  ok('speed blur: the same time constant at 30 frames a second', Math.abs(SB.keepFor(5000, 100, 1 / 30) - SB.KEEP_MAX ** 2) < 1e-3);
-  ok('speed blur: its own law is for a model that asks (the others have theirs: tests/features/speed-blur.mjs)', /ud\.speedBlur/.test(read('src/features/speed-blur.js')) && SB.keepNow({ state: 'flying', reduce: false, sleigh: true, acSpeed: 5000, agl: 100 }) > 0.9 && SB.keepNow({ state: 'flying', reduce: false, sleigh: false, acSpeed: 5000, agl: 100, eyeSpeed: 5000, eyeHeight: 100 }) === 0);
+  ok('speed blur: the sleigh low and fast is held (Mach 5 to 17 at 400 ft), up high and with Reduce flashing off it is not',
+    SB.keepFor(1700, 120) > 0.9 && SB.keepFor(5780, 120) > 0.9 && SB.keepFor(5780, 3000) === 0 && SB.keepNow({ state: 'flying', reduce: false, eyeSpeed: 5780, eyeHeight: 120 }) === 0);
   // The follow view and the streaks.
   const SF = await load('src/features/speed-feel.js');
   ok('the air streaks never pass faster than their limit', SF.REL_MAX > 1400 && SF.REL_MAX <= 1500);

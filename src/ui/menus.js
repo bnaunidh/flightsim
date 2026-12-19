@@ -1915,9 +1915,11 @@ export class Menus {
           iPad or in Safari choose On.</p>
           <label class="check"><input type="checkbox" data-set="reduceFlashing"><span>Reduce flashing</span></label>
           <p class="hint">On by default. Keeps lightning, explosions, hits and strobe lights dim and soft, never more
-          than three flashes a second, calms the camera's shake and the engine's buzz in the cockpit, and blurs the
-          ground a little when you fly low and fast, so it streams past instead of flickering — for anyone who is
-          sensitive to flashing light. Switch it off for the full effects and a sharp picture at any speed.</p>
+          than three flashes a second, calms the camera's shake and the engine's buzz in the cockpit, and quietens fine ground detail, small
+          things and tiny lights that would sparkle when you fly low and fast. Only when you fly very fast and low (a
+          jet near the ground, the SR-71, the sleigh) a light blur steadies the ground rushing past; never in a light
+          aeroplane, an airliner or up high — for anyone who is sensitive to flashing light. Switch it off for the full
+          effects.</p>
           <label class="field"><span>Holiday decorations</span>
             <select data-set="festive">
               <option value="auto">Automatic — December 1st to January 6th</option>

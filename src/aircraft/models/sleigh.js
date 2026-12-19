@@ -867,8 +867,6 @@ export function buildSleigh(type, livery = null) {
   root.userData.fuselage = { nose: -2.05, tail: 1.97, halfWidth: 0.65, bottom: GROUND_Y, top: 0.92 };
   // It leaves its own wake: no smoke tank (features/fun.js).
   root.userData.ownTrail = true;
-  // Very fast and low, the ground under it streams (features/speed-blur.js).
-  root.userData.speedBlur = true;
   let riderOn = true;
   let eyes = false;
   const seat = () => {

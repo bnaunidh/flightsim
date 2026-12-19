@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.10';
+const CACHE_VERSION = 'island-flight-v83.11';
 
 const PRECACHE = [
   './',
@@ -865,6 +865,7 @@ const PRECACHE = [
   'src/features/speed-blur.js',
   // ...and the calm ground under it (the made ground's lookups, the lines thinner than a pixel).
   'src/features/ground-calm.js',
+  'src/features/motion-calm.js',
   'src/fleet/extra/sr71.js',
   'src/fleet/extra/b52.js',
   'src/features/cargo-ramp.js',

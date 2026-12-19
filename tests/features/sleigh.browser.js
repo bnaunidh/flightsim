@@ -1,6 +1,6 @@
 /**
  * Browser checks for Santa's sleigh, in the real game (src/aircraft/extra/sleigh.js, src/aircraft/models/
- * sleigh.js, src/features/sleigh.js, src/features/speed-blur.js). Run with ?mute=1 (sound is never played).
+ * sleigh.js, src/features/sleigh.js). Run with ?mute=1 (sound is never played).
  *
  *   1. THE HANGAR: on the Special shelf, yours, a card a finger can hit; tapped, it is on the podium, and
  *      "Fly this" starts a flight in it, drawn as itself.
@@ -24,6 +24,8 @@ export const id = 'sleigh';
 const wait = (ms) => new Promise((res) => setTimeout(res, ms));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const pct = (v) => `${(v * 100).toFixed(2)}%`;
+/** Seconds of steady flight before the flash probe measures (the follow view settled behind a sleigh dropped in at speed). */
+const WARM = 2.5;
 
 export async function check(sim, r, say) {
   const THREE = await import('../../src/vendor/three.module.js');
@@ -252,10 +254,10 @@ export async function check(sim, r, say) {
     })());
     place(400, 5);
     cruise(400, leverFor(5), 2);
-    r.ok('sleigh: low and fast, the ground streams (the speed blur is on)', SB.speedBlurState().keep > 0.5 && SB.speedBlurState().wrapped, JSON.stringify(SB.speedBlurState()));
+    r.ok('sleigh: low and fast, the ground streams (the light speed blur is on)', SB.speedBlurState().keep > 0.5 && SB.speedBlurState().wrapped, JSON.stringify(SB.speedBlurState()));
     place(400, 0.1);
     cruise(400, leverFor(0.1), 2);
-    r.ok('sleigh: slow, the picture is as sharp as any aeroplane’s', SB.speedBlurState().keep === 0, `keep ${SB.speedBlurState().keep}`);
+    r.ok('sleigh: slow, the picture is as sharp as any aeroplane\u2019s (no blur under the speed floor)', SB.speedBlurState().keep === 0, `keep ${SB.speedBlurState().keep}`);
 
     /* ================================================================ *
      * 4. The flash probe
@@ -266,7 +268,10 @@ export async function check(sim, r, say) {
       for (const [m, v] of speeds) {
         // Over the island for the whole measurement: it is 5.6 km across, so the faster the shorter.
         const n = Math.min(60, Math.floor((5600 / v) * 30));
-        scenes.push({ name: `${altFt} ft over the island at Mach ${m}`, altFt, speed: v, heading: 90, frames: n, at: { x: -2800 - v + Math.max(2500, (altFt / 3.28084) * 1.6), z: 0 } });
+        // Dropped in at speed, the follow view takes a second and a half to settle behind it (its lead eases in), the
+        // sleigh sliding across the picture meanwhile, and the speed blur rightly lets go of a moving aeroplane: so
+        // WARM seconds of steady flight before the island (started that much further out), as flown up to speed.
+        scenes.push({ name: `${altFt} ft over the island at Mach ${m}`, altFt, speed: v, heading: 90, frames: n, at: { x: -2800 - v * WARM + Math.max(2500, (altFt / 3.28084) * 1.6), z: 0 } });
       }
     }
     for (const [m, v] of speeds) scenes.push({ name: `400 ft over the sea at Mach ${m}`, altFt: 400, speed: v, heading: 135, frames: 60, at: { x: 8000, z: 8000 } });
@@ -281,7 +286,7 @@ export async function check(sim, r, say) {
       }
       let m;
       try {
-        m = await P.measure(sim, { frames: s.frames, fps: 30, raycast: false });
+        m = await P.measure(sim, { frames: s.frames, fps: 30, raycast: false, warm: WARM });
       } finally {
         sim.override = null;
         if (sim._flickerRestore) sim._flickerRestore();

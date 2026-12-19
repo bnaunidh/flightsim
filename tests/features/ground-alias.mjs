@@ -112,10 +112,12 @@ ok('woods: up close (a texel a pixel or more) the picture is as drawn', /smooths
 /* ---- 5. no pop ---- */
 const tile = Number((woods.match(/const TILE = (\d+)/) || [])[1]);
 const k = Number((woods.match(/\(this\.tier\.tile \|\| TILE\) \* ([0-9.]+)/) || [])[1]);
-const fadeEnd = /smoothstep\(\$\{fade\[0\]\}, \$\{fade\[1\]\}/.test(woods) && /\[this\.tier\.reach \* 0\.65, this\.tier\.reach\]/.test(woods);
+const fadeEnd = /smoothstep\(\$\{fade\[0\]\}( \* uWoodReach)?, \$\{fade\[1\]\}/.test(woods) && /\[this\.tier\.reach \* 0\.65, this\.tier\.reach\]/.test(woods);
 const lowTile = W.TIERS.low.tile;
 ok('no pop: a woods tile is switched further out than its farthest card can reach past the fade (half a diagonal)', tile > 0 && k >= Math.SQRT1_2 && fadeEnd, `TILE ${tile}, x${k}, low tile ${lowTile}`);
-ok('no pop: the cards fade out over the last third of the reach, never cut', /1\.0 - smoothstep\(\$\{fade\[0\]\}, \$\{fade\[1\]\}, length\(vViewPosition\)\)/.test(woods));
+ok('no pop: the cards fade out over the last third of the reach, never cut', /1\.0 - smoothstep\(\$\{fade\[0\]\} \* uWoodReach, \$\{fade\[1\]\} \* uWoodReach, length\(vViewPosition\)\)/.test(woods));
+// motion-calm.js only ever brings the reach in (never past the tier's own, where the tiles are switched off).
+ok('no pop: the reach is only ever brought in (WOOD.reach 1 at most)', W.WOOD.reach.value === 1);
 
 /* ---- 6. wiring ---- */
 const idx = read('src/features/index.js');

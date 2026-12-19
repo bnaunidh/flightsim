@@ -74,7 +74,8 @@ import './eject.js';
 import './tpose.js';
 // Santa's sleigh: its drawing, its card and its seat (the type itself is in the roster: aircraft/extra/sleigh.js).
 import './sleigh.js';
-// The ground streams instead of flashing under something very fast and low (only a model that asks: the sleigh).
+// A light speed blur, only very fast and low (Reduce flashing): 225 m/s and up, under 2,500 ft. Nothing for a light
+// aeroplane, an airliner or anything high up.
 import './speed-blur.js';
 // After onfoot and eject: wasted is the GTA moment, runaway the plane that goes without you.
 import './wasted.js';
@@ -231,3 +232,6 @@ import './textures-hd.js';
 // The made ground streams under a fast eye instead of sparkling: the apron's, the runway's and the roads' lookups cover the
 // ground that passes a pixel in a shutter's time (after textures-hd: its photographs' lookups stream too).
 import './ground-calm.js';
+// Small things go quiet when they cross the picture fast (Reduce flashing): clutter and lights kept at the share a
+// shutter would leave of them, crowded holiday strings at their bulbs' own size, the woods' reach in nearer.
+import './motion-calm.js';

@@ -38,7 +38,13 @@ const TINT = { 0: [1.7, 1.75, 1.3], 1: [1.75, 1.8, 1.35], 2: [1.35, 1.4, 1.2], 4
  * texels a pixel (and one more from eight), a far crown is its own shape and shade and its leaves run together, as
  * from a real aeroplane. A card near enough to show a texel a pixel is as drawn. Positive only: never sharper.
  */
-export const WOOD = { bias: { value: 2 }, far: { value: 1 } };
+export const WOOD = { bias: { value: 2 }, far: { value: 1 }, reach: { value: 1 } };
+/*
+ * WOOD.reach scales where the woods fade out (1: the tier's own reach). features/motion-calm.js brings it in when
+ * the eye is low and fast with Reduce flashing on: a wood a kilometre off passing at a few pixels a frame is a row
+ * of dark crowns on white crossing each pixel several times a second, and from there the forest floor's colour
+ * (land-look.js) carries it, as it already does past the reach.
+ */
 const TILE = 1200; // (Low's tiles are bigger: fewer draw calls)
 const BUDGET_MS = 1.5;
 // tree-cards.js species: 0 palm 1 broadleaf 2 conifer 4 birch 6 hardwood; [species, share, height m]
@@ -225,14 +231,15 @@ export class Woods {
       own(sh, r);
       sh.uniforms.uWoodBias = WOOD.bias;
       sh.uniforms.uWoodFar = WOOD.far;
-      sh.fragmentShader = `uniform float uWoodBias;\nuniform float uWoodFar;\n${sh.fragmentShader}`.replace('#include <map_fragment>', `
+      sh.uniforms.uWoodReach = WOOD.reach;
+      sh.fragmentShader = `uniform float uWoodBias;\nuniform float uWoodFar;\nuniform float uWoodReach;\n${sh.fragmentShader}`.replace('#include <map_fragment>', `
   {
     vec2 wD = max(abs(dFdx(vMapUv)), abs(dFdy(vMapUv))) * vec2(textureSize(map, 0));
     float wLod = log2(max(max(wD.x, wD.y), 1e-4));
     vec4 wS = texture(map, vMapUv, uWoodBias * smoothstep(0.0, 2.0, wLod) + uWoodFar * smoothstep(3.0, 5.0, wLod));
     diffuseColor *= wS;
   }
-  diffuseColor.a *= 1.0 - smoothstep(${fade[0]}, ${fade[1]}, length(vViewPosition));`);
+  diffuseColor.a *= 1.0 - smoothstep(${fade[0]} * uWoodReach, ${fade[1]} * uWoodReach, length(vViewPosition));`);
     };
     mat.customProgramCacheKey = () => 'tree-cards-woods-' + fade[1];
     const d = new THREE.Object3D();
