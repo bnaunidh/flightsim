@@ -182,5 +182,33 @@ for (const id of IDS) {
   }
 }
 
+/*
+ * THE COLD AND DARK START (features/realism/cold-dark.js, 2026-12-18) is Realistic's alone and parked-only: on Easy
+ * and Normal it never happens, wherever the aeroplane starts; the runway and the air are never cold on any setting;
+ * and the cockpit of a flight that never went cold reads exactly as before (no screen fade, power 1).
+ */
+if (!WRITE) {
+  const CD = await import(SRC + 'features/realism/cold-dark.js');
+  const CC = await import(SRC + 'aircraft/cockpit/common.js');
+  const kinds = [null, 'stand', 'hangar', 'apron', 'base', 'pad', 'runway', 'strip', 'water', 'hover'];
+  const flows = ['light', 'airliner', 'fighter', 'heli', 'skip'];
+  let normalCold = 0;
+  let runwayCold = 0;
+  for (const spawnKind of kinds) for (const flow of flows) for (const engineOn of [false, true]) {
+    if (CD.shouldStartCold({ realistic: false, setting: true, flow, spawnKind, engineOn })) normalCold++;
+    for (const realistic of [false, true]) {
+      if (CD.shouldStartCold({ realistic, flow, engineOn, onRunway: true })) runwayCold++;
+      if (CD.shouldStartCold({ realistic, flow, engineOn, onGround: false })) runwayCold++;
+      if (CD.shouldStartCold({ realistic, flow, engineOn, spawnKind: 'runway' })) runwayCold++;
+    }
+  }
+  ok('cold and dark: never on Easy or Normal, at any spawn, for any class', normalCold === 0, `${normalCold} cold`);
+  ok('cold and dark: never on a runway or in the air, on any setting', runwayCold === 0, `${runwayCold} cold`);
+  const envOf = (ac, blackout = 0) => CC.cockpitEnv(null, { aircraft: ac, instrumentBlackout: blackout }, {});
+  const warm = [envOf({}), envOf({ screensOff: true }), envOf({}, 1), envOf({ screensOff: false })];
+  ok('a cockpit that never went cold reads as before: blackout only from screensOff or a blackout, power 1',
+    warm.map((e) => `${e.blackout}/${e.power}`).join(' ') === 'false/1 true/1 true/1 false/1', warm.map((e) => `${e.blackout}/${e.power}`).join(' '));
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

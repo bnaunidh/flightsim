@@ -477,7 +477,7 @@ export function buildHeliCockpit(ctx) {
       painted = true;
       bus.paintAll(read, env);
     } else bus.update(dt, read, env);
-    for (const d of [map, ...screens]) d.material.emissiveIntensity = env.blackout ? 0 : 0.95 - env.panelLight * 0.35;
+    for (const d of [map, ...screens]) d.material.emissiveIntensity = env.blackout ? 0 : (0.95 - env.panelLight * 0.35) * env.power;
     const c = ac.controls || {};
     cyclic.rotation.x = ease(cyclic.rotation.x, -(c.pitch || 0) * 0.22, 12, dt);
     cyclic.rotation.z = ease(cyclic.rotation.z, -(c.roll || 0) * 0.22, 12, dt);

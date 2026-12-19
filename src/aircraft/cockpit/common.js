@@ -220,7 +220,12 @@ export function warningLamps(group, { place, placeMaster, size = [0.108, 0.042],
  */
 export function cockpitEnv(weather, sim, out = {}) {
   // No electrical power yet (a cold-and-dark start, features/aircraft-power.js) is a dark panel too.
-  out.blackout = !!(sim && (sim.instrumentBlackout > 0 || (sim.aircraft && sim.aircraft.screensOff)));
+  // A cold start's screens fade (screenPow, 0..1, eased by features/aircraft-power.js): dark only once fully down.
+  const ac = sim && sim.aircraft;
+  const faded = !!ac && Number.isFinite(ac.screenPow);
+  const pow = faded ? ac.screenPow : 1;
+  out.blackout = !!(sim && (sim.instrumentBlackout > 0 || (ac && ac.screensOff && (!faded || pow <= 0.001))));
+  out.power = pow;
   out.autopilot = !!(sim && sim.autopilot && sim.autopilot.engaged);
   const time = weather && weather.time;
   const cloud = weather && weather.cond ? weather.cond.cloud || 0 : 0;

@@ -92,6 +92,23 @@ ok('the desktop-only list is short: the parachute\'s two look keys and the hijac
   desktopOnly.join(', '));
 ok('the ways a finger reaches things are all in use', TOUCH_VIAS.filter((v) => v !== 'pill').every((v) => byVia[v]), Object.entries(byVia).map(([v, n]) => `${v} ${n}`).join(' · '));
 
+/*
+ * The cold-and-dark start (Realistic, parked) is worked entirely from its checklist card on a touch screen: the item
+ * in hand is the card's own big button (a finger's 44 px and more), QUICK START its foot button, and the START pad
+ * does the item in hand too (aircraft-power.js's pressStarter).
+ */
+{
+  const card = read('src/features/realism/cold-dark-card.js');
+  const ap = read('src/features/aircraft-power.js');
+  const minH = (sel) => {
+    const m = new RegExp(`\\${sel} \\{[^}]*min-height: (\\d+)px`).exec(card);
+    return m ? +m[1] : 0;
+  };
+  ok('cold and dark: every checklist item is the card\'s own button (data-cd="step"), a finger\'s size', /class="cd-do" data-cd="step"/.test(card) && minH('.cd-do') >= 44, `${minH('.cd-do')} px`);
+  ok('cold and dark: QUICK START is the card\'s button too, a finger\'s size', /class="cd-quick" data-cd="quick"/.test(card) && minH('.cd-quick') >= 44, `${minH('.cd-quick')} px`);
+  ok('cold and dark: the START pad does the item in hand (pressStarter answers the flow first)', /if \(P\.F && ac && !ac\.crashed && inCockpit\(this\)\)/.test(ap) && /doCurrent\(this\)/.test(ap));
+}
+
 /* ---------------- 2. the sheets ---------------- */
 
 const touch = read('src/ui/touch.js');

@@ -74,15 +74,26 @@ export const startingIndex = (p) => (p ? p.eng.findIndex((e) => e.st === 'start'
  */
 export function bus(p) {
   if (!p) return 'ac';
-  if (p.kind === 'rotor') return 'ac';
+  // A cold-and-dark helicopter (features/realism/cold-dark.js sets p.cold) has a battery like anything else.
+  if (p.kind === 'rotor') return !p.cold || p.battery ? 'ac' : 'off';
   if (p.kind === 'piston') return p.battery ? 'ac' : 'off';
-  if (p.ext || p.apu === 'on' || (p.gens && running(p))) return 'ac';
+  if (p.ext || apuUp(p) || (p.gens && running(p))) return 'ac';
   return p.battery ? 'batt' : 'off';
 }
 
+/**
+ * The APU is giving its air and power: running, and (a cold-and-dark airliner's flow) its BLEED and GEN switched
+ * on. `apuGen` is only ever false on a cold start; everywhere else it is unset and the running APU is enough.
+ */
+export const apuUp = (p) => !!p && p.apu === 'on' && p.apuGen !== false;
+
+/** This state's own times: a cold-and-dark start has real ones (p.spoolS, p.apuS); the rest the quick defaults. */
+export const spoolOf = (p) => (p && p.spoolS) || (p && p.kind === 'turbine' ? TURBINE_START_S : PISTON_START_S);
+export const apuTimeOf = (p) => (p && p.apuS) || APU_START_S;
+
 /** Bleed air to turn a turbine: the APU, ground air, a running engine, or the wind. */
 export function hasAir(p, ias = 0) {
-  return !!p && (p.apu === 'on' || p.ext || running(p) || ias >= WINDMILL_MS);
+  return !!p && (apuUp(p) || p.ext || running(p) || ias >= WINDMILL_MS);
 }
 
 /**
@@ -100,9 +111,11 @@ export function whyNotStart(p, i, ctx = {}) {
     if (!p.mags) return 'MAGS are off — set them to BOTH';
     return null;
   }
-  if (p.kind === 'rotor') return null;
+  if (p.kind === 'rotor') return p.cold && !p.battery ? 'No power — switch the BATTERY on first' : null;
   if (bus(p) === 'off') return 'No power — switch the BATTERY on first';
-  if (!hasAir(p, ctx.ias)) return 'No air to turn it — start the APU (or ask Ground Service for ground power)';
+  if (!hasAir(p, ctx.ias)) {
+    return p.apu === 'on' ? 'The APU is running but its BLEED is off — switch APU BLEED on' : 'No air to turn it — start the APU (or ask Ground Service for ground power)';
+  }
   if (!p.pumps) return 'FUEL PUMPS are off — switch them on';
   const s = startingIndex(p);
   if (s >= 0 && s !== i) return `One at a time — engine ${s + 1} is still starting`;
@@ -124,7 +137,7 @@ export function nextStep(p, ctx = {}) {
   }
   if (p.kind === 'rotor') return all ? null : 'ENGINE start';
   if (!p.battery && bus(p) === 'off') return 'BATTERY on';
-  if (!hasAir(p, ctx.ias) && !p.ext) return p.apu === 'start' ? 'APU starting…' : 'APU start (or ground power)';
+  if (!hasAir(p, ctx.ias) && !p.ext) return p.apu === 'start' ? 'APU starting…' : p.apu === 'on' ? 'APU BLEED on' : 'APU start (or ground power)';
   if (!p.pumps) return 'FUEL PUMPS on';
   const s = startingIndex(p);
   if (s >= 0) return `Engine ${s + 1} starting…`;
@@ -158,7 +171,9 @@ export function setEngine(p, i, on, ctx = {}) {
 export function quickStart(p, secs = PISTON_START_S) {
   if (!p) return p;
   Object.assign(p, { battery: true, pumps: true, gens: true, fuel: true, mixture: true, mags: true, primed: Math.max(1, p.primed) });
-  const full = p.kind === 'turbine' ? TURBINE_START_S : PISTON_START_S;
+  if (p.apuGen === false) p.apuGen = true;
+  if (p.avionics === false) p.avionics = true;
+  const full = spoolOf(p);
   for (const e of p.eng) {
     if (e.st === 'run') continue;
     e.on = true;
@@ -184,12 +199,12 @@ export function stepPower(p, dt, ctx = {}) {
   if (p.apu === 'start') {
     p.apuT += dt;
     if (!p.battery && !p.ext) p.apu = 'off';
-    else if (p.apuT >= APU_START_S) {
+    else if (p.apuT >= apuTimeOf(p)) {
       p.apu = 'on';
       out.apu = true;
     }
   }
-  const full = p.kind === 'turbine' ? TURBINE_START_S : PISTON_START_S;
+  const full = spoolOf(p);
   p.eng.forEach((e, i) => {
     if (e.st === 'start') {
       e.t += dt;

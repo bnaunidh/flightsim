@@ -809,8 +809,8 @@ export function buildFlightDeck(ctx) {
       painted = true;
       bus.paintAll(read, env);
     } else bus.update(dt, read, env);
-    for (const d of displays) if (!d.hud) d.material.emissiveIntensity = env.blackout ? 0 : 0.95 - env.panelLight * 0.35;
-    if (hud) hud.material.opacity = env.blackout ? 0 : 1;
+    for (const d of displays) if (!d.hud) d.material.emissiveIntensity = env.blackout ? 0 : (0.95 - env.panelLight * 0.35) * env.power;
+    if (hud) hud.material.opacity = env.blackout ? 0 : env.power;
     const c = ac.controls || {};
     const thr = clamp(c.throttle || 0, 0, 1);
     for (const lv of levers) lv.rotation.x = ease(lv.rotation.x, 0.5 - thr * 0.95, 8, dt);

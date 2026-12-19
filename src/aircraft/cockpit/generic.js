@@ -307,7 +307,7 @@ export function buildGenericCockpit({ highContrast = false, type = null } = {}) 
     warn.update(t, ac, env);
     // A dead panel is not repainted; it holds what it showed, dimmed.
     if (!env.blackout) panel.update(dt, ac, weather);
-    faceMat.emissiveIntensity = env.blackout ? 0.02 : 0.22;
+    faceMat.emissiveIntensity = env.blackout ? 0.02 : 0.02 + 0.2 * env.power;
     const c = ac.controls;
     // Yoke: rotate for aileron, push/pull for elevator.
     yoke.rotation.z = lerp(yoke.rotation.z, -c.roll * 0.8, clamp(dt * 10, 0, 1));

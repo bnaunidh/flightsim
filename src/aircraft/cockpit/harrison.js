@@ -100,7 +100,7 @@ export function buildHarrisonView(ctx) {
       painted = true;
       bus.paintAll(read, env);
     } else bus.update(dt, read, env);
-    hud.material.opacity = env.blackout ? 0 : 1;
+    hud.material.opacity = env.blackout ? 0 : env.power;
   };
   group.userData.displays = [hud];
   group.userData.bus = bus;

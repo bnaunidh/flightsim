@@ -60,6 +60,9 @@ export const TOUCH_COVERAGE = Object.freeze({
   // features/aircraft-power.js: the parking brake's own key (2) is the GROUND sheet's button; the SYSTEMS
   // panel's key (1) is the touch SYSTEMS pad, whose sheet carries the engines, OVERHEAD and GROUND SERVICE.
   parkingBrake: sheet('GROUND → PARKING BRAKE (and OVERHEAD → PARKING BRAKE)'),
+  // The cold-and-dark start's checklist card (Realistic, parked): every item is the card's own big button, and the
+  // START pad does the item in hand; QUICK START is the card's foot button.
+  coldQuickStart: feature('src/features/realism/cold-dark-card.js', 'the cold-and-dark checklist card → QUICK START (each item is the card\'s own big button; the START pad does the next one)', 'data-act="coldQuickStart"'),
   systemsPanel: { via: 'pad', where: 'the SYSTEMS pad; its sheet has ENG 1…, OVERHEAD and GROUND SERVICE', file: 'src/features/aircraft-power.js', needle: "'sysOverhead'" },
   drop: pad('the DROP pad, shown while something is aboard', "'drop'"),
   pause: dock('the pause button, top right'),

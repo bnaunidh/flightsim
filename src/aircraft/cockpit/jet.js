@@ -879,7 +879,7 @@ export function buildJetCockpit(ctx) {
       painted = true;
       bus.paintAll(read, env);
     } else bus.update(dt, read, env);
-    const light = env.blackout ? 0 : 1;
+    const light = env.blackout ? 0 : env.power;
     for (const d of displays) if (!d.hud) d.material.emissiveIntensity = light * (0.95 - env.panelLight * 0.35);
     const c = ac.controls || {};
     // Stick: forward and back for pitch, side to side for roll.
@@ -1131,7 +1131,7 @@ function buildBomber(ctx, C, id) {
       painted = true;
       bus.paintAll(read, env);
     } else bus.update(dt, read, env);
-    for (const d of displays) d.material.emissiveIntensity = env.blackout ? 0 : 0.95 - env.panelLight * 0.35;
+    for (const d of displays) d.material.emissiveIntensity = env.blackout ? 0 : (0.95 - env.panelLight * 0.35) * env.power;
     const c = ac.controls || {};
     for (const st of sticks) {
       st.rotation.x = ease(st.rotation.x, -(c.pitch || 0) * 0.28, 12, dt);
