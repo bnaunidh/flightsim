@@ -28,3 +28,6 @@ import './fun-missions.js';
 // After ambient (features/index.js): the highways made into highways (lane lines, a central barrier, a flyover
 // on every link, which the ambient cars drive over) and people on the pavements of the town you are near.
 import './street-life.js';
+// The sea you can hear: surf near the shore and low, water against the hull afloat (recorded, with a synth
+// under it). Only with sound on; nothing a first flight has to wait for.
+import './ocean-ambience.js';

@@ -181,6 +181,22 @@
    "edge": 0.2,
    "gain": 0.5,
    "synth": 0.6
+  },
+  "loop.surf": {
+   "file": "sea-surf.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 12.25,
+   "lazy": true,
+   "gain": 0.5
+  },
+  "loop.lapping": {
+   "file": "sea-lapping.m4a",
+   "loop": true,
+   "start": 0.25,
+   "end": 6.85,
+   "lazy": true,
+   "gain": 0.5
   }
  }
 }

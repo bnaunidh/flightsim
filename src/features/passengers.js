@@ -905,6 +905,10 @@ export const passengers = {
   get state() {
     return PAX;
   },
+  /** A cabin door is open (the sea and the apron come in: features/ocean-ambience.js). */
+  get doorsOpen() {
+    return S.doorsOpen;
+  },
   get comfort() {
     return S.comfort;
   },

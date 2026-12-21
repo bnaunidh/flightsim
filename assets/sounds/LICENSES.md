@@ -3,7 +3,8 @@
 Every file here is cut from the recording named below: trimmed, high-passed, made mono,
 levelled and (for a loop) cross-faded into itself, then encoded as AAC. Nothing else was
 done to them. The cuts are reproducible: `flightsim-models-inbox/sounds/_build/build_sounds.py`
-lists every source and every second, and `BATCH-10-SOUNDS.md` beside it logs each download.
+lists every source and every second, and `BATCH-10-SOUNDS.md` beside it logs each download
+(the sea's two loops: `BATCH-11-SEA.md`).
 
 **Nobody working on this game has heard any of them.** They were chosen and checked as data
 (spectrograms, levels, a speech-like-modulation check, frames of the source video to see what
@@ -34,6 +35,8 @@ Only CC0, public domain and CC BY. The CC BY ones are credited in the game's Cre
 | `loop.turboprop` | turboprop-cabin.m4a | "Twin Otter Takeoff - Solomon Airlines - Fera, Solomon Islands", skilled_methodz (YouTube, via Wikimedia Commons) | CC BY 3.0 (YouTube CC BY; not yet reviewed by a Commons licence reviewer) | https://commons.wikimedia.org/wiki/File:Twin_Otter_Takeoff_-_Solomon_Airlines_-_Fera,_Solomon_Islands.webm | 22.5-27.5 | DHC-6 cabin beside the engine, climb power |
 | `loop.jet` | jet-takeoff.m4a | "DHL (ABX Air) N775AX 767-200 Takeoff Portland Airport (PDX)", PDX Aviation - HD(ish) Plane Spotting (YouTube, via Wikimedia Commons) | CC BY 3.0 (YouTube review 2020-02-13) | https://commons.wikimedia.org/wiki/File:DHL_(ABX_Air)_N775AX_767-200_Takeoff_Portland_Airport_(PDX).ogv | 4.9-8.9 | a 767 spooling up for take-off, from beside the runway |
 | `loop.rotor` | rotor.m4a | "2 helicopters, start and takeoff #2", Joseph Sardin (BigSoundBank #2733) | CC0 1.0 | https://bigsoundbank.com/2-helicopters-start-and-takeoff-2-s2733.html | 178.8-183.8 | an SA342 Gazelle (by its 18.96 Hz blade rate) hovering |
+| `loop.surf` | sea-surf.m4a | "Sea Waves", Joseph Sardin (BigSoundBank #0698) | CC0 1.0 | https://bigsoundbank.com/sea-waves-s0698.html | 79.0-92.5 | waves at the edge of the Atlantic between Soulac-sur-Mer and Lacanau; one swell rising and running back, a 12 s loop (1.5 s cross-fade) |
+| `loop.lapping` | sea-lapping.m4a | "Pontoon, marina", Joseph Sardin (BigSoundBank #1444) | CC0 1.0 | https://bigsoundbank.com/pontoon-marina-s1444.html | 104.75-111.95 | ripples against a floating pontoon at Deauville, standing in for water against a hull; high-passed at 250 Hz (a harbour's hum sits under it), a 6.6 s loop |
 
 ## The cockpit's aural alerts (`aural/`)
 
@@ -68,6 +71,9 @@ whose copyright is the avionics maker's, so the licence cannot be relied on) and
 
 ## Not used, and why
 
+- Gulls (BigSoundBank #2573 "Gulls on the Harbor", CC0): a fishing port's soundscape, not isolated cries, and a
+  harbour's voices could not be ruled out without hearing it. The sea has no gulls.
+- BigSoundBank #0915 "Slightly Agitated Sea" (CC0): its own description says "laughter and voices".
 - Freesound: needs an account, so none of the BATCH-8 list was fetched.
 - Wikimedia's CC BY-SA recordings (many Cessna Citation and airport clips): share-alike is not one of the allowed licences.
 - NASA's DC-8 "water salute" taxi: the best real CFM56 idle found, but the recording is clipped (4 % of samples at full scale).

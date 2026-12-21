@@ -1,12 +1,7 @@
 /**
- * Audio mixer.
- *
- * All sound in this simulator is synthesised live with the Web Audio API —
- * there are no audio files to download, so the game sounds exactly the same
- * offline as it does online, and every sample is original to the project.
- *
- * Five independent buses (engine, environment, ATC, alerts, music) hang off a
- * master gain, matching the five sliders in the settings screen.
+ * Audio mixer: five buses (engine, environment, ATC, alerts, music) off a
+ * master gain, one per settings slider. Synthesised live; the recordings come
+ * later, with sound on (features/sound-samples.js).
  */
 
 export const BUSES = ['engine', 'environment', 'atc', 'alerts', 'music'];

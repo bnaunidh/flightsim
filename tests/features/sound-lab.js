@@ -68,19 +68,20 @@ export function seeded(seed) {
   };
 }
 
-export async function renderAudio({ seconds = 4, rate = 44100, fps = 30, setup = null, frame = null, GameAudio = null, seed = 20261125 } = {}) {
+export async function renderAudio({ seconds = 4, rate = 44100, fps = 30, setup = null, frame = null, GameAudio = null, seed = 20261125, channels = 1 } = {}) {
   const random = Math.random;
   if (seed != null) Math.random = seeded(seed);
   try {
-    return await render({ seconds, rate, fps, setup, frame, GameAudio });
+    return await render({ seconds, rate, fps, setup, frame, GameAudio, channels });
   } finally {
     Math.random = random;
   }
 }
 
-async function render({ seconds, rate, fps, setup, frame, GameAudio }) {
+async function render({ seconds, rate, fps, setup, frame, GameAudio, channels = 1 }) {
   const GA = GameAudio || (await import('../../src/audio/index.js')).GameAudio;
-  const offline = new OfflineAudioContext(1, Math.ceil(seconds * rate), rate);
+  // One channel (everything is measured in mono); two for a render somebody will listen to (`right` is its other side).
+  const offline = new OfflineAudioContext(channels, Math.ceil(seconds * rate), rate);
   const Real = window.AudioContext;
   window.AudioContext = function StandIn() {
     return offline;
@@ -115,7 +116,7 @@ async function render({ seconds, rate, fps, setup, frame, GameAudio }) {
   tick();
   const t0 = performance.now();
   const buf = await offline.startRendering();
-  return { data: buf.getChannelData(0), rate, audio, ms: performance.now() - t0 };
+  return { data: buf.getChannelData(0), right: buf.numberOfChannels > 1 ? buf.getChannelData(1) : null, rate, audio, ms: performance.now() - t0 };
 }
 
 /** A roster entry with just what the sound reads, one per engine family (audio/profile.js). */

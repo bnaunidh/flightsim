@@ -24,9 +24,12 @@
  */
 
 export const MAX_FILE = 200 * 1024;
-export const MAX_TOTAL = 600 * 1024;
+// 600 KB until the sea (v83.14): its two loops are longer than an engine's (a wave takes seconds), 126 KB between them.
+export const MAX_TOTAL = 720 * 1024;
 export const MAX_SECONDS = 40;
 const MAX_VOICES = 6;
+/** How long a lazy slot that would not load waits before it is tried again. */
+export const RETRY_MS = 20000;
 
 export class SoundSamples {
   constructor(mixer, base = 'assets/sounds/') {
@@ -40,6 +43,8 @@ export class SoundSamples {
     this.files = new Map();
     this.fetched = new Set();
     this.pending = new Map();
+    /** slot -> when it may be asked for again (ms since 1970). */
+    this.refused = new Map();
     this.loaded = false;
     this.loading = null;
     this.bytes = 0;
@@ -119,11 +124,17 @@ export class SoundSamples {
   want(slot) {
     if (this.slots.has(slot)) return true;
     if (!this.loaded || !this.defs.has(slot) || this.pending.has(slot) || !this.mixer.ctx) return false;
+    // A slot that would not load (no decode room left, a dead file) is left alone for a while: asked every frame, it
+    // was fetched and decoded again every time the last try finished, which on Low (20 s of room) is most of a flight.
+    if ((this.refused.get(slot) || 0) > Date.now()) return false;
     this.pending.set(
       slot,
       this._slot(slot)
         .catch(() => false)
-        .then(() => this.pending.delete(slot))
+        .then((ok) => {
+          this.pending.delete(slot);
+          if (!ok) this.refused.set(slot, Date.now() + RETRY_MS);
+        })
     );
     return false;
   }
@@ -143,6 +154,8 @@ export class SoundSamples {
       this.loops.delete(slot);
     }
     this.slots.delete(slot);
+    // Room has come free: whatever was refused for want of it may ask again.
+    this.refused.clear();
     for (const [file, f] of this.files) {
       if (!f.users.delete(slot) || f.users.size) continue;
       this.seconds -= f.buf.duration;

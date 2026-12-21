@@ -74,7 +74,9 @@ const worst = Math.max(...engines.map((f) => once([...eager, ...forFam(f), 'loop
 ok(`any one aeroplane's whole set (one-shots, its engines, cabin, rain) fits ${MAX_SECONDS} s decoded`, worst <= MAX_SECONDS, `${worst.toFixed(2)} s at worst`);
 
 /* ---- tuning ---- */
-for (const s of slots.filter((k) => man[k].loop && k !== 'loop.cabin' && k !== 'loop.rain')) {
+// (the engine beds: the cabin, the rain and the sea's two loops are not tuned to anything)
+const AMBIENT = ['loop.cabin', 'loop.rain', 'loop.surf', 'loop.lapping'];
+for (const s of slots.filter((k) => man[k].loop && !AMBIENT.includes(k))) {
   const d = man[s];
   ok(`${s}: says what it was recorded at (hz, n1, or fixed) and where it plays (rpm)`, (d.hz > 0 || d.n1 != null || d.fixed === true) && Array.isArray(d.rpm) && d.rpm[0] < d.rpm[1]);
 }

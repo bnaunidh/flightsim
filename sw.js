@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.13';
+const CACHE_VERSION = 'island-flight-v83.14';
 
 const PRECACHE = [
   './',
@@ -759,6 +759,9 @@ const PRECACHE = [
   'src/audio/profile.js',
   'src/features/flight-sound.js',
   'src/features/sound-samples.js',
+  'src/features/ocean-ambience.js',
+  'src/features/ocean/maths.js',
+  'src/features/ocean/sea.js',
   'src/features/soundscape.js',
   'src/features/soundscape/layers.js',
   'src/features/soundscape/maths.js',
