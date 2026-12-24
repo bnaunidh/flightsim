@@ -1955,9 +1955,30 @@ function onConnector(x, z, cx, half) {
   return Math.abs(x - cx) < half + 12 && w > f.halfWidth - 8 && w < f.twW - f.twHalf + 4;
 }
 
+/**
+ * The player's crew (features/copilot/captain.js) is turning off the runway at connector `x`: until `secs` from now
+ * nobody is sent to hold at it or to turn off at it (holdBusy). She asks again while she is on it; null gives it up.
+ * They used to meet nose to nose on it — the one holding short for the runway she was on, she for it — and after a
+ * minute she taxied through it (measured: 197 of 496 arrivals).
+ */
+export function claimExit(x, secs = 30) {
+  T.exitClaim = x == null ? null : { x, until: T.time + secs };
+}
+
+/** May she turn off at connector `x` (half-span `half`): nobody holding at it, heading for it, turning off at it or standing on it. */
+export function exitFree(x, half = 20) {
+  if (!T.field || !T.field.ok) return true;
+  for (const o of T.list) {
+    if (o.depConn === x || o.exitX === x) return false;
+    if (o.onGround && onConnector(o.x, o.z, x, half + o.perf.span / 2)) return false;
+  }
+  return true;
+}
+
 /** Someone else is heading for, holding at, turning off at or standing on connector `x`. */
 function holdBusy(x, c) {
   const half = c ? c.perf.span / 2 : 10;
+  if (T.exitClaim && T.exitClaim.x === x && T.time < T.exitClaim.until) return true;
   for (const o of T.list) {
     if (o === c) continue;
     if (o.depConn === x || o.exitX === x) return true;
@@ -2580,7 +2601,24 @@ function follow(sim, c, dt) {
   if (L.kind === 'takeoff' && c.s < 2 && T.crossing && T.crossing !== c) c.holdT = Math.max(c.holdT, 0.5);
   if (c.holdT > 0) vCmd = 0;
   // A disaster: hold position — everything on the ground stops, except a take-off already too fast to stop.
-  if (T.ctx.disaster && (onGroundLeg || L.kind === 'pushback') && c.onGround && !(L.kind === 'takeoff' && c.v > 25)) vCmd = 0;
+  if (T.ctx.disaster && (onGroundLeg || L.kind === 'pushback') && c.onGround && !(L.kind === 'takeoff' && c.v > 25)) {
+    /*
+     * ...but never ON the runway: a tower's "hold position" is for the ones off it. One rolling out or on its
+     * way off goes on to its holding point; one lining up or lined up gives the departure up and leaves by the
+     * nearest exit (cancelDeparture). It used to stop where it stood: at Ember, a Tempest on the centreline for
+     * the 245 s the ash lasted, and whoever was on final went round and round for it (v83.14, a passenger flight).
+     */
+    const dep = (L.kind === 'lineup' || L.kind === 'takeoff') && isOnRunway(c.x, c.z, c.perf.span / 2 + 2);
+    if (dep && T.time >= (c.prioAt || 0)) {
+      c.prioAt = T.time + 0.5;
+      if (cancelDeparture(sim, c, L)) {
+        follow(sim, c, dt);
+        return;
+      }
+    }
+    // (Backtracking with no way off yet: on to the end of the line-up, where the exits are ahead of it.)
+    if (L.kind !== 'vacate' && !(L.kind === 'approach' && c.s >= L.sTD) && !(dep && L.kind === 'lineup')) vCmd = 0;
+  }
   if (L.kind === 'approach' && L.par && L.sLock != null && c.s >= L.sLock && T.parOwner !== c) {
     // The parallel's own: only somebody landing on the parallel keeps it from this one.
     if (!T.parOwner) T.parOwner = c;
@@ -2782,6 +2820,8 @@ function cancelDeparture(sim, c, L) {
     c.depConn = X;
   }
   c.cancelled = true;
+  // Told to vacate for traffic on final: briskly along the runway (hurryCap slows it for the turn off), not at taxi speed.
+  c.hurry = 15;
   T.prio.stats.cancelled++;
   return true;
 }
@@ -4305,6 +4345,7 @@ function sceneResources(sim) {
 }
 
 function clearAll(sim, dispose = true) {
+  T.exitClaim = null;
   if (dispose) {
     // Out of the scene first, so what is left is what must be kept.
     for (const c of T.list) {

@@ -232,6 +232,9 @@ export function speakable(text) {
   return t;
 }
 
+/** Seconds of speech made ahead of the clock (a throttled timer comes once a second). */
+const AHEAD = 1.6;
+
 export class Radio {
   constructor(mixer) {
     this.mixer = mixer;
@@ -241,6 +244,8 @@ export class Radio {
     this.backgroundChatter = true;
     this.busyUntil = 0;
     this.queue = [];
+    /** Sounds still to be made: [when, make] (_say). */
+    this.coming = [];
     this.onSubtitle = null;
     /** 'radio' (default, no TTS) | 'speech' (browser TTS) | 'recordings'. */
     this.mode = 'radio';
@@ -550,6 +555,33 @@ export class Radio {
   }
 
   /**
+   * What waits, made AHEAD seconds before it is heard. Built whole as it was spoken, some 12 nodes a syllable, 40 s of
+   * waiting radio was more than the audio thread could work through: its clock crawled and all sound broke up for good.
+   */
+  _say() {
+    clearTimeout(this._sayT);
+    const now = this.ctx.currentTime;
+    this.coming = this.coming.filter(([when, make]) => {
+      if (when > now + AHEAD) return true;
+      if (when >= now) make();
+      return false;
+    });
+    if (this.coming.length) this._sayT = setTimeout(() => this._say(), 250);
+  }
+
+  /** A new flight: the last one's calls still waiting are not said. */
+  drop() {
+    if (!this.built || !this.coming.length) return;
+    this.coming = [];
+    const t = this.ctx.currentTime;
+    this.busyUntil = t + AHEAD;
+    for (const [p, v] of [[this.staticGain.gain, 0], [this.chainIn.gain, 1]]) {
+      p.cancelScheduledValues(t);
+      p.setTargetAtTime(v, t, 0.1);
+    }
+  }
+
+  /**
    * Transmit a message. Returns the duration in seconds so the caller can time
    * the subtitle.
    */
@@ -579,15 +611,16 @@ export class Radio {
     const dry = !!this.ctx.__asleep;
     const start = dry ? 0 : Math.max(this.ctx.currentTime + 0.05, this.busyUntil + 0.28);
 
+    const at = (when, make) => dry || this.coming.push([when, make]);
     // Carrier opens.
-    if (!dry) {
+    at(start, () => {
       this.click(start, 0.14 * level);
       this.squelch(start + 0.02, 0.11, 0.18 * level * v.radio);
-    }
-    if (urgency > 0.5 && !dry) {
-      this.beep(start + 0.1, 1180, 0.08, 0.1);
-      this.beep(start + 0.22, 1480, 0.08, 0.1);
-    }
+      if (urgency > 0.5) {
+        this.beep(start + 0.1, 1180, 0.08, 0.1);
+        this.beep(start + 0.22, 1480, 0.08, 0.1);
+      }
+    });
 
     let t = start + (urgency > 0.5 ? 0.38 : 0.16);
     const baseDur = 0.108 / v.rate;
@@ -598,7 +631,8 @@ export class Radio {
       // Declarative pitch fall across the phrase, with a lift on stress.
       const progress = i / Math.max(1, syl.length - 1);
       const contour = 1 - progress * 0.14 + (s.stressed ? 0.05 : 0);
-      if (!dry) this.syllable(t, dur, f0 * contour, s.vowel, s.stressed, v.radio, v.spread);
+      const when = t;
+      at(when, () => this.syllable(when, dur, f0 * contour, s.vowel, s.stressed, v.radio, v.spread));
       t += dur;
       if (s.wordEnd) t += 0.035 + this.rnd() * 0.03;
       if (s.punct === ',') t += 0.12;
@@ -628,7 +662,7 @@ export class Radio {
         sg.setValueAtTime(0.02 + 0.05 * v.radio, dt);
         sg.linearRampToValueAtTime(0.11 * v.radio, dt + 0.05);
         sg.linearRampToValueAtTime(0.02 + 0.05 * v.radio, dt + 0.22);
-      } else {
+      } else at(dt, () => {
         // Heterodyne whistle drifting through the channel.
         const osc = this.ctx.createOscillator();
         osc.type = 'sine';
@@ -642,13 +676,16 @@ export class Radio {
         g.connect(this.mixer.bus('atc'));
         osc.start(dt);
         osc.stop(dt + 0.55);
-      }
+      });
     }
     sg.linearRampToValueAtTime(0.0001, speechEnd + 0.22);
 
     // Carrier closes.
-    this.squelch(speechEnd + 0.04, 0.16, 0.22 * level * v.radio);
-    this.click(speechEnd + 0.16, 0.1 * level);
+    at(speechEnd, () => {
+      this.squelch(speechEnd + 0.04, 0.16, 0.22 * level * v.radio);
+      this.click(speechEnd + 0.16, 0.1 * level);
+    });
+    this._say();
 
     this.busyUntil = speechEnd + 0.3;
     this.amLfo.frequency.setValueAtTime(0.4 + this.rnd() * 1.4, start);

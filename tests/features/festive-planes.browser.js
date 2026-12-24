@@ -3,7 +3,7 @@
  *
  *   node one-check-named.mjs 'http://127.0.0.1:PORT/?mute=1' ./tests/features/festive-planes.browser.js check "" 1
  *
- *   - EACH TYPE (a trainer, three airliners, a freighter giant, a fighter, two
+ *   - EACH TYPE (a trainer, three airliners, a freighter giant, two fighters, two
  *     helicopters, flown as the player's own, in whatever skin the game gives
  *     it): the livery layer is on it — a snowflake and a title — and it is ON
  *     THE SKIN: every decal vertex has hull under it, 12 mm away (a ray back
@@ -30,7 +30,7 @@
  */
 export const id = 'festive-planes';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-export const TYPES = ['skylark', 'a320', 'b737', 'b747', 'a380', 'c5', 'f22', 'harrier', 'uh60', 'bell407'];
+export const TYPES = ['skylark', 'a320', 'b737', 'b747', 'a380', 'c5', 'f22', 'fa18', 'harrier', 'uh60', 'bell407'];
 /** The airliners: each must wear the whole crown dress (what the camera behind it sees). */
 export const AIRLINERS = ['a320', 'b737', 'b747', 'a380'];
 /** ...and these at least something on the hull's back. */
@@ -124,12 +124,15 @@ export async function check(sim, r, say = () => {}) {
         };
         let worst = 0;
         let over = 0;
+        let hidden = 0;
         for (const [c, f, g, air] of [[{ pitch: 1, roll: 1, yaw: 1 }, 1, 1, false], [{ pitch: -1, roll: -1, yaw: -1 }, 0, 1, false], [{ pitch: 0.5, roll: 0, yaw: 0 }, 0.3, 1, true]]) {
           drive(c, f, g, air);
           // (Twice: a part found moving is struck off, and the decal laid again clear of it.)
           PL.flush(sim);
           drive(c, f, g, air);
           PL.flush(sim);
+          // (The F/A-18's flaps out swap its skin for the cut one: the dress went with it.)
+          if (!(PL.lieOn(sim.model) || {}).shown) hidden++;
           const g2 = PL.skinGap(sim.model);
           if (g2) {
             worst = Math.max(worst, g2.maxGap);
@@ -140,8 +143,8 @@ export async function check(sim, r, say = () => {}) {
         PL.flush(sim);
         const g3 = PL.skinGap(sim.model);
         const T2 = PL.debug().tracked.find((t) => t.model === sim.model);
-        r.ok(`festive-planes: ${type} — with the rudder, the elevator and the ailerons hard over (both ways), the flaps run, and lifted off its wheels, every decal is still on the skin: none lies on a part that moves, and all ride with the airframe`, over === 0 && worst < 0.02 && !!g3 && g3.misses === 0 && g3.maxGap < 0.02 && !!T2 && T2.dressed && T2.patches.length >= 2,
-          `worst ${(worst * 1000).toFixed(1)} mm deflected, ${g3 ? (g3.maxGap * 1000).toFixed(1) : '-'} mm back at neutral, ${over} over nothing; ${T2 ? T2.patches.length : 0} decals; struck off: ${PL.debug().avoided.filter((x) => x.startsWith(type + '|')).join('; ') || 'none'}`);
+        r.ok(`festive-planes: ${type} — with the rudder, the elevator and the ailerons hard over (both ways), the flaps run, and lifted off its wheels, every decal is still on the skin: none lies on a part that moves, and all ride with the airframe, drawn throughout`, over === 0 && hidden === 0 && worst < 0.02 && !!g3 && g3.misses === 0 && g3.maxGap < 0.02 && !!T2 && T2.dressed && T2.patches.length >= 2,
+          `worst ${(worst * 1000).toFixed(1)} mm deflected, ${g3 ? (g3.maxGap * 1000).toFixed(1) : '-'} mm back at neutral, ${over} over nothing, hidden ${hidden} of 3 times; ${T2 ? T2.patches.length : 0} decals; struck off: ${PL.debug().avoided.filter((x) => x.startsWith(type + '|')).join('; ') || 'none'}`);
       }
       // WHERE THE CHASE CAMERA LOOKS: the hull's back.
       {

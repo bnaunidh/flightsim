@@ -85,6 +85,7 @@
  */
 import * as THREE from '../vendor/three.module.js';
 export * from './real-gear.js';
+export * from './real-flaps.js';
 
 /** How far (m) a retracted device may sit off the real model's surface, and the share of its points that must. */
 export const FIT_TOL = 0.2;

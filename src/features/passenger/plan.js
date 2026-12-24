@@ -239,6 +239,7 @@ export function paxPhase(cap, ctx = {}) {
       return ctx.descending ? 'descent' : 'cruise';
     case 'reposition':
     case 'approach':
+    case 'divert':
     case 'recover':
       return 'approach';
     case 'final':

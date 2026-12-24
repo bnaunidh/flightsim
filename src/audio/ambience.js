@@ -1,9 +1,4 @@
-/**
- * Environment sound: slipstream, rain, thunder, tyres, gear and cabin ambience.
- *
- * Wind is the important one — it is the main speed cue a pilot has. Its level
- * and brightness both track airspeed, so 120 knots genuinely sounds fast.
- */
+/* Notes on this file: git show release/v83.14:src/audio/ambience.js */
 
 import { clamp, lerp } from '../core/noise.js';
 import { MAP, isPaved } from '../world/terrain.js';
@@ -15,9 +10,7 @@ export class Ambience {
     this.built = false;
     this.interior = false;
     this.t = 0;
-    /** How much airframe to hear: 0 a Cessna, 1 a 747 (profile.js `heavy`). */
     this.heavy = 0;
-    /** The first-load rain's share while a recording of it plays (features/flight-sound.js). */
     this.rainDuck = 1;
     this._rolled = 0;
   }
@@ -29,7 +22,6 @@ export class Ambience {
     this.ctx = ctx;
     const env = m.bus('environment');
 
-    /* ---- Slipstream ---- */
     this.windSrc = m.noiseSource(true);
     this.windFilter = ctx.createBiquadFilter();
     this.windFilter.type = 'bandpass';
@@ -41,12 +33,10 @@ export class Ambience {
     this.windFilter.connect(this.windGain);
     this.windGain.connect(env);
 
-    // High whistle around the airframe at speed.
     this.whistleSrc = m.noiseSource(false);
     this.whistleFilter = ctx.createBiquadFilter();
     this.whistleFilter.type = 'bandpass';
     this.whistleFilter.frequency.value = 2600;
-    // Q 5.5 made it a thin, singing whistle (the eerie sound of the set); 1.8 is air rushing past.
     this.whistleFilter.Q.value = 1.8;
     this.whistleGain = ctx.createGain();
     this.whistleGain.gain.value = 0;
@@ -54,7 +44,6 @@ export class Ambience {
     this.whistleFilter.connect(this.whistleGain);
     this.whistleGain.connect(env);
 
-    /* ---- Rain ---- */
     this.rainSrc = m.noiseSource(false);
     this.rainHP = ctx.createBiquadFilter();
     this.rainHP.type = 'highpass';
@@ -70,7 +59,6 @@ export class Ambience {
     this.rainBP.connect(this.rainGain);
     this.rainGain.connect(env);
 
-    // Drumming on the windscreen — low-frequency companion to the hiss.
     this.rainBodySrc = m.noiseSource(true);
     this.rainBodyFilter = ctx.createBiquadFilter();
     this.rainBodyFilter.type = 'bandpass';
@@ -82,7 +70,6 @@ export class Ambience {
     this.rainBodyFilter.connect(this.rainBodyGain);
     this.rainBodyGain.connect(env);
 
-    /* ---- Tyre roll ---- */
     this.rollSrc = m.noiseSource(true);
     this.rollFilter = ctx.createBiquadFilter();
     this.rollFilter.type = 'bandpass';
@@ -93,7 +80,6 @@ export class Ambience {
     this.rollSrc.connect(this.rollFilter);
     this.rollFilter.connect(this.rollGain);
     this.rollGain.connect(env);
-    // Rubber on concrete has a top end (a hiss rising with speed); grass has none.
     this.hissFilter = ctx.createBiquadFilter();
     this.hissFilter.type = 'bandpass';
     this.hissFilter.frequency.value = 2800;
@@ -104,7 +90,6 @@ export class Ambience {
     this.hissFilter.connect(this.hissGain);
     this.hissGain.connect(env);
 
-    /* ---- Buffet: gear, flaps, spoilers and a stalling wing shaking the air ---- */
     this.buffetSrc = m.noiseSource(true);
     this.buffetFilter = ctx.createBiquadFilter();
     this.buffetFilter.type = 'bandpass';
@@ -118,7 +103,6 @@ export class Ambience {
     this.buffetFilter.connect(this.buffetShake);
     this.buffetShake.connect(this.buffetGain);
     this.buffetGain.connect(env);
-    // The judder: noise below 14 Hz shaking the level, deeper as the wing lets go.
     this.shakeSrc = m.noiseSource(false);
     this.shakeLp = ctx.createBiquadFilter();
     this.shakeLp.type = 'lowpass';
@@ -129,12 +113,10 @@ export class Ambience {
     this.shakeLp.connect(this.shakeDepth);
     this.shakeDepth.connect(this.buffetShake.gain);
 
-    /* ---- Cabin ambience (structure creak + airflow) ---- */
     this.cabinSrc = m.noiseSource(true);
     this.cabinFilter = ctx.createBiquadFilter();
     this.cabinFilter.type = 'bandpass';
     this.cabinFilter.frequency.value = 420;
-    // A dark, quiet bed (Q 0.35 let a hiss up into the kilohertz band, over the instruments' own sounds).
     this.cabinFilter.Q.value = 0.6;
     this.cabinGain = ctx.createGain();
     this.cabinGain.gain.value = 0;
@@ -149,17 +131,10 @@ export class Ambience {
     this.interior = inside;
   }
 
-  /** How long the crash sound may last, seconds (tests/features/tomm1z.mjs holds playCrash to it). */
   static get CRASH_SOUND_SECONDS() {
     return 1.0;
   }
 
-  /**
-   * Wheels meeting the ground: the struts taking the weight, then a chirp from
-   * each main gear a moment apart (a firm arrival closes the gap), then the
-   * rubber's scrub. The chirp is a narrow band of noise sweeping down, not a
-   * tone, which was a synth blip on the end of every landing.
-   */
   playTouchdown(impact = 0.5, surface = 'paved') {
     const m = this.mixer;
     if (!m.ctx) return;
@@ -186,7 +161,6 @@ export class Ambience {
     m.noiseBurst({ bus: 'environment', duration: 0.55 + hard * 0.5, gain: 0.05 + hard * 0.14, freq: 2300, q: 1.1, attack: 0.02 });
   }
 
-  /** A motor running for `dur`: held, not decaying, with its pitch moving under load. */
   _motor(f0, f1, dur, gain, cut) {
     const m = this.mixer;
     const ctx = m.ctx;
@@ -211,13 +185,6 @@ export class Ambience {
     osc.stop(t + dur + 0.05);
   }
 
-  /**
-   * The undercarriage: 2.4 s in the flight model (physics.js gearPos), so the
-   * lock lands when the picture does. A small aeroplane's electric pump is
-   * high and thin; an airliner's hydraulics are lower, with the doors thudding
-   * first. On the audio clock now: the lock was on a timer and went off behind
-   * the pause menu.
-   */
   playGear(down) {
     const m = this.mixer;
     if (!m.ctx) return;
@@ -232,7 +199,6 @@ export class Ambience {
     m.noiseBurst({ bus: 'environment', when: t + 2.25, duration: 0.08, gain: 0.16, freq: 1300, q: 1.4, attack: 0.002 });
   }
 
-  /** The flap motor, and the jack stopping. */
   playFlaps() {
     const m = this.mixer;
     if (!m.ctx || m.sampled('flaps', {})) return;
@@ -243,7 +209,6 @@ export class Ambience {
     m.noiseBurst({ bus: 'environment', when: m.time + dur - 0.05, duration: 0.14, gain: 0.16, freq: 420, q: 1.3, attack: 0.004 });
   }
 
-  /** Distant thunder: a long low rumble with a couple of reflections. */
   playThunder(distance = 0.5) {
     const m = this.mixer;
     if (!m.ctx) return;
@@ -269,19 +234,10 @@ export class Ambience {
     src.start(t);
     src.stop(t + dur + 0.2);
     if (near > 0.55) {
-      // A sharp crack arrives with a close strike.
       m.noiseBurst({ bus: 'environment', duration: 0.5, gain: 0.4, type: 'highpass', freq: 900, attack: 0.002 });
     }
   }
 
-  /**
-   * The crash: a thump, a crunch and a little debris, all over inside a
-   * second. It was a 1.1 s square-wave growl sweeping 120 Hz down to 40 Hz
-   * with five "tearing metal" screeches (narrow bandpass noise, 700-3100 Hz)
-   * queued on timers after it — which is what Tomm1z heard at 3:00 when he
-   * clipped the terminal: "that's scary ... is this like a horror game?".
-   * No tone, nothing on a timer, nothing past CRASH_SOUND_SECONDS.
-   */
   playCrash() {
     const m = this.mixer;
     if (!m.ctx) return;
@@ -293,7 +249,6 @@ export class Ambience {
     }
   }
 
-  /** Every loop to nothing: the menus and the debrief (audio/index.js hush). */
   silence() {
     if (!this.built) return;
     const t = this.ctx.currentTime;
@@ -309,12 +264,6 @@ export class Ambience {
     }
   }
 
-  /**
-   * The sea: a body-blow, water thrown up and coming down, and then the bubbles
-   * as it goes under. Was the loudest thing in the game (peak -3.8 dBFS) and,
-   * at 8 kHz, a hiss. The bubbles are little rising sines: that is what one
-   * physically is, a pocket of air ringing as it shrinks.
-   */
   playSplash() {
     const m = this.mixer;
     if (!m.ctx || m.sampled('splash', {})) return;
@@ -334,32 +283,22 @@ export class Ambience {
     const t = this.ctx.currentTime;
     const inside = this.interior;
 
-    /*
-     * Slipstream: level and brightness rise with the air on the airframe.
-     * Indicated, because wind noise is dynamic pressure: the thin air at 35,000
-     * ft is quieter than the speed sounds. Past 200 kt it keeps rising, more
-     * slowly: it used to stop dead there, and 900 kt measured the same as 200.
-     */
     const v = Number.isFinite(ac.ias) ? ac.ias : ac.airspeed;
     const s = v / 75;
     const speedN = s < 1.4 ? s : 1.4 + 0.75 * Math.log(s / 1.4);
     const gustMod = 1 + Math.sin(this.t * 1.7) * 0.12 * weather.cond.turb;
     const windLevel = (0.012 + Math.pow(speedN, 1.55) * (inside ? 0.26 : 0.38)) * gustMod;
-    // On the ground with the engine off you still hear the breeze.
     const ambientBreeze = clamp(weather.windSpeedKts / 40, 0, 1) * (inside ? 0.035 : 0.09);
     const far = this.mixer.view.gain;
     this.windGain.gain.setTargetAtTime(windLevel * far + ambientBreeze, t, 0.1);
     this.windFilter.frequency.setTargetAtTime((260 + speedN * 900) * (inside ? 0.7 : 1), t, 0.15);
-    // Broad at every speed: a narrow band of noise is a howl, not a slipstream.
     this.windFilter.Q.setTargetAtTime(0.5 + Math.min(0.35, speedN * 0.2), t, 0.2);
 
     this.whistleGain.gain.setTargetAtTime(Math.pow(clamp((v - 42) / 55, 0, 1), 2) * (inside ? 0.02 : 0.045) * far, t, 0.2);
     this.whistleFilter.frequency.setTargetAtTime(1800 + speedN * 1500, t, 0.25);
 
-    /* Buffet: the dirty aeroplane sounds it. Rises with dynamic pressure. */
     const q = clamp(v / 85, 0, 1.5);
     const dirty = (ac.gearPos || 0) * 0.3 + (ac.flaps || 0) * 0.16 + (ac.spoilerPos || 0) * 0.42;
-    // The wing shakes a little before it lets go (the warning a pilot feels), then hard once it has.
     let near = 0;
     if (!ac.onGround && v > 8) {
       try {
@@ -372,12 +311,8 @@ export class Ambience {
     this.buffetGain.gain.setTargetAtTime((dirty * q * q + shaking) * (inside ? 1 : 0.75) * (ac.onGround ? 0.4 : 1), t, 0.2);
     this.shakeDepth.gain.setTargetAtTime(ac.stalled ? 2.6 : near * 1.6, t, 0.3);
 
-    /* Rain: louder inside (it drums on the shell) and faster when flying fast. */
-    // On a snow map (Nunatak Reach, `precip: 'snow'`) the same weather falls
-    // as snow, and snow is quiet: a blizzard must not hiss like a downpour.
     const rain = MAP && MAP.precip === 'snow' ? 0 : weather.cond.rain;
     const rainSpeed = 1 + clamp(v / 60, 0, 1.2);
-    // No rain, no rain synth: off the graph, an unconnected node is not computed.
     const wet = rain > 0.002 || this.rainGain.gain.value > 0.002;
     if (wet !== this._wet) {
       this._wet = wet;
@@ -393,32 +328,26 @@ export class Ambience {
     this.rainBP.frequency.setTargetAtTime(2600 + rain * 1800, t, 0.3);
     this.rainBodyGain.gain.setTargetAtTime(inside ? rain * 0.16 * rainSpeed : rain * 0.07, t, 0.3);
 
-    /* Tyres. */
     const rolling = ac.onGround && ac.groundSpeed > 0.3;
     const speedRoll = clamp(ac.groundSpeed / 45, 0, 1);
     this.rollGain.gain.setTargetAtTime(rolling ? (0.05 + speedRoll * 0.34) * far : 0, t, 0.08);
     const paved = !!(ac.pos && isPaved(ac.pos.x, ac.pos.z));
     this.rollFilter.frequency.setTargetAtTime((120 + speedRoll * 520) * (paved ? 1 : 0.7), t, 0.12);
-    // Braking tightens it a little (Q 3.4 was a hum under every landing); grass is lower and looser.
     this.rollFilter.Q.setTargetAtTime(ac.controls.brakes > 0.5 ? 1.6 : paved ? 1.1 : 0.7, t, 0.15);
     this.hissGain.gain.setTargetAtTime(rolling && paved ? speedRoll * speedRoll * 0.06 * far * (inside ? 0.4 : 1) : 0, t, 0.1);
-    // The joints in the concrete, a soft thud per slab; grass has none.
     this._rolled = rolling ? this._rolled + ac.groundSpeed * dt : 0;
     if (this._rolled > 15 && paved) {
       this.mixer.noiseBurst({ bus: 'environment', duration: 0.1, gain: (inside ? 0.09 : 0.05) + speedRoll * 0.12, freq: 240, q: 1.2, attack: 0.004 });
     }
-    // Grass is uneven: a soft bump now and then, more often the faster it goes.
     if (rolling && !paved && this._rolled > 3 && Math.random() < dt * 3 * speedRoll) {
       this.mixer.noiseBurst({ bus: 'environment', duration: 0.14, gain: (inside ? 0.08 : 0.05) * (0.4 + speedRoll), type: 'lowpass', freq: 160, q: 0.7, attack: 0.01, pink: true });
       this._rolled = 0;
     }
     if (this._rolled > 15) this._rolled = 0;
 
-    /* Cabin bed. */
     this.cabinGain.gain.setTargetAtTime(inside ? 0.09 + ac.rpm * 0.05 + clamp(v / 130, 0, 1) * 0.2 : 0.0, t, 0.3);
     this.cabinFilter.frequency.setTargetAtTime(300 + ac.rpm * 160 + clamp(v / 130, 0, 1) * 260, t, 0.3);
 
-    /* Cloud whiteout adds a muffled hush. */
     if (cloudImmersion > 0.2) {
       this.windFilter.Q.setTargetAtTime(0.35, t, 0.3);
     }

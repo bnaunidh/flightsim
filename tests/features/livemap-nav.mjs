@@ -283,7 +283,7 @@ for (const c of CLASSES) {
     const h = T.heightAt(x, z);
     if (h > best.h) best = { h, x, z };
   }
-  const overRidge = (id, kts) => {
+  const overRidge = (id, kts, climbTo = 0) => {
     PH.applyAircraft(id);
     const ac = new PH.Aircraft();
     ac.mode = 'simplified';
@@ -296,6 +296,11 @@ for (const c of CLASSES) {
     const wp = { x: best.x + 9000, z: best.z };
     const ap = new AP.Autopilot();
     ap.nav = { steer: () => wp, label: () => 'PIN', onHeadingSelected() {} };
+    if (climbTo) {
+      ap.setMode('level');
+      ap.setSelectedAlt(climbTo);
+      ap.setSelectedVs(300);
+    }
     ap.setEngaged(true, ac);
     const held = ap.targetAltFt;
     let minClear = Infinity;
@@ -318,6 +323,12 @@ for (const c of CLASSES) {
     ok(`NAV over a ridge higher than the height it holds (${id}, ${Math.round(f.startFt)} ft at Fjord's ${Math.round(f.ridgeFt)} ft): it climbs over it ("TERRAIN" on the mode line), clear by 150 ft and more, never near the stall`,
       !f.ac.crashed && f.minClear > 46 && f.sawTerrain && f.minIas > AP.stallMs(PH.SPEC) * KT * 1.05,
       `crashed ${f.ac.crashed}, closest ${Math.round(f.minClear * 3.28084)} ft, slowest ${Math.round(f.minIas)} kt (stall ${Math.round(AP.stallMs(PH.SPEC) * KT)}), TERRAIN shown ${f.sawTerrain}`);
+  }
+  // The same ridge on the way up to a dialled height over it: the climb was left at the dial's rate, into the hill.
+  for (const [id, kts] of [['a320', 230], ['b747', 230]]) {
+    const f = overRidge(id, kts, 9000);
+    ok(`NAV climbing to a dialled 9,000 ft at 300 fpm with the ridge ahead (${id}): the terrain climb takes over, clear by 150 ft and more`,
+      !f.ac.crashed && f.minClear > 46 && f.sawTerrain, `crashed ${f.ac.crashed}, closest ${Math.round(f.minClear * 3.28084)} ft, TERRAIN shown ${f.sawTerrain}`);
   }
   T.applyMap('kestrel');
   // Over the open sea, nothing changes: the held height, no TERRAIN.

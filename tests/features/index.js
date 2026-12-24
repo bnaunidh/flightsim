@@ -53,6 +53,7 @@ import { check as menus } from './menus.browser.js';
 import { check as hangar } from './hangar.browser.js';
 import { check as planePaint } from './plane-paint.browser.js';
 import { check as realModels } from './real-models.browser.js';
+import { check as realFlaps } from './real-flaps.browser.js';
 import { check as planeDepth } from './plane-depth.browser.js';
 import { check as realLivery } from './real-livery.browser.js';
 import { check as real747Steady } from './real-747-steady.browser.js';
@@ -220,6 +221,7 @@ export const CHECKS = [
   { id: 'plane-paint', check: planePaint },
   // After the hangar: the real airliner models — worn when picked, off from the seat and in a crash, on the podium, offline, Low's cost.
   { id: 'real-models', check: realModels },
+  { id: 'real-flaps', check: realFlaps },
   // The shade and the small parts on the aeroplanes the game draws itself (Medium up).
   { id: 'plane-depth', check: planeDepth },
   // Every real model wears a livery, not a white shell (wave 18: "the 747 real model is plain white").

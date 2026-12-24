@@ -2760,6 +2760,7 @@ class Game {
       this.hud.notify('Autopilot needs you to be flying first', 'warn', 2.6);
       return false;
     }
+    if (!want) this.autopilot.handBack(this.aircraft);
     const on = this.autopilot.setEngaged(want, this.aircraft);
     this.hud.setAutopilot(on, null, this.autopilot);
     if (on) {

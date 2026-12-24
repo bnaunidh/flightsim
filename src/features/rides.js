@@ -69,6 +69,8 @@ const R = {
   resets: 0,
   rides: 0,
   lastRide: null,
+  /** The ride being started: resolves true once the aeroplane stands where the ride stood. */
+  starting: null,
 };
 
 function notify(sim, text, kind = 'info', secs = 3) {
@@ -383,8 +385,8 @@ async function openSeats(sim, ride, type) {
     closeSeats();
     if (seat === 'pilot') takeRide(sim, ride);
     else if (seat === 'copilot') {
-      if (takeRide(sim, ride)) flyAsCopilot(sim, { from: 'ride', wait: true, typeId: type.id });
-    } else if (seat === 'passenger') offerPass(sim, { from: 'ride', typeId: type.id, airline: ride.paint || null, gate: ride.gate, go: () => takeRide(sim, ride) });
+      if (takeRide(sim, ride)) R.starting.then((ok) => ok && flyAsCopilot(sim, { from: 'ride', wait: true, typeId: type.id }));
+    } else if (seat === 'passenger') offerPass(sim, { from: 'ride', typeId: type.id, airline: ride.paint || null, gate: ride.gate, go: () => takeRide(sim, ride) && R.starting });
   };
   el.addEventListener('pointerdown', (ev) => {
     ev.stopPropagation();
@@ -513,8 +515,18 @@ export function takeRide(sim, ride) {
   opts.rideFrom = { x: at.x, z: at.z, headingDeg: at.headingDeg != null ? at.headingDeg : ride.headingDeg || 0, where: ride.where || '', name: type.name };
   R.rides++;
   R.lastRide = { typeId: type.id, where: ride.where || '' };
+  /*
+   * The start is not done when startMode returns: the aeroplane is put on its
+   * usual start, the game waits up to 1.5 s for the new type's drawing, and
+   * only then is it stood where the ride stood (placeRide). A seat taken in
+   * between was taken in an aeroplane on the runway, 300 m away: whoever
+   * seats you waits for R.starting.
+   */
   try {
-    sim.startMode('free', opts);
+    R.starting = Promise.resolve(sim.startMode('free', opts)).then(() => true, (e) => {
+      console.warn('[rides] could not start the ride', e);
+      return false;
+    });
   } catch (e) {
     console.warn('[rides] could not start the ride', e);
     return false;

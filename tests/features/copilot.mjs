@@ -123,5 +123,93 @@ const css = (ui.match(/const CSS = `([\s\S]*?)`/) || [])[1] || '';
 ok('nothing on the card animates or blinks (its CSS has no animation or transition)', css.length > 200 && !/animation|@keyframes|transition/.test(css), `${css.length} chars of CSS`);
 ok('the right seat: pilot.js builds a first officer from the mirrored eye', /seat === 'right'/.test(src('src/features/cockpit-plus/pilot.js')) && /export function seatEye/.test(src('src/features/cockpit-plus/pilot.js')));
 
+/* ---- 7. round again: the missed approach ---- */
+{
+  const TR = await load('src/world/terrain.js');
+  const MP = await load('src/world/maps.js');
+  const NF = await load('src/world/navfield.js');
+  const was = TR.MAP.id;
+  /*
+   * A go-around at every field, either way, as the captain plans it (captain.js _reposition), flown on paper by an
+   * aeroplane whose engine is running rough: from 200 m over the threshold she climbs straight ahead at 5 in 100
+   * (the A320 at 45% thrust makes 6), and turns when she is at the height the lowest way round needs.
+   */
+  const fly = (f, dir) => {
+    const F = { ...f, dir };
+    const thr = NF.thresholdOf(F);
+    const R = 1100;
+    let ahead = Infinity;
+    for (let d = 0; d <= 60000; d += 100) {
+      const x = thr.x + dir * d;
+      const y = Math.min(3600, F.elev + 200 + d * 0.05);
+      ahead = Math.min(ahead, y - TR.heightAt(x, F.cz));
+      let best = null;
+      for (const off of CAP.MISS_OFFS) {
+        for (const side of [1, -1]) {
+          const legs = CAP.missedLegs(F, side, off, x + dir * R);
+          const top = CAP.corridorTop([{ x, z: F.cz }, { x: x + dir * 2 * R, z: F.cz }, ...legs], Math.max(CAP.MISS_HALF, R * 1.4));
+          const need = Math.max(F.elev + 460, top + CAP.MISS_MARGIN);
+          if (!best || need < best.need - 30) best = { need, top, side, off, legs };
+        }
+      }
+      if (y >= best.need - 15) return { turn: d, ahead, ...best };
+    }
+    return { turn: null, ahead };
+  };
+  const fields = [];
+  for (const m of MP.MAPS.filter((q) => !q.game || q.game === 'flight')) {
+    TR.applyMap(m.id);
+    const A = TR.AIRPORT;
+    if (!A || !A.runway) continue;
+    for (const dir of [1, -1]) fields.push({ name: `${m.id} ${dir > 0 ? '09' : '27'}`, map: m.id, ...fly({ cx: A.runway.cx, cz: A.runway.cz, elev: A.elev, length: A.runway.length }, dir) });
+  }
+  TR.applyMap(PV.previewDef());
+  for (const ap of PV.AIRPORTS) {
+    for (const dir of [1, -1]) fields.push({ name: `${ap.code} ${dir > 0 ? '09' : '27'}`, map: 'world', ...fly({ cx: ap.x, cz: ap.z, elev: ap.elev, length: ap.length }, dir) });
+  }
+  const lost = fields.filter((q) => q.turn == null || q.turn > 30000);
+  ok('round again: at every field, either way (the island maps and the World Map\'s sixteen), a way round is found within 30 km straight ahead, even on a rough engine', fields.length >= 40 && !lost.length,
+    `${fields.length} runways; ${lost.map((q) => q.name).join(', ') || 'none lost'}; the farthest turn ${Math.max(...fields.map((q) => q.turn || 0)) / 1000} km`);
+  const low = fields.filter((q) => q.ahead < 100);
+  ok('round again: straight ahead on the runway\'s heading clears the ground by 100 m or more all the way to the turn', !low.length, low.map((q) => `${q.name} ${Math.round(q.ahead)} m`).join(', ') || `least ${Math.round(Math.min(...fields.map((q) => q.ahead)))} m`);
+  const thin = fields.filter((q) => q.turn != null && q.need - q.top < CAP.MISS_MARGIN - 0.5);
+  ok(`round again: the way round is flown ${CAP.MISS_MARGIN} m (1,000 ft) or more over the highest ground within ${CAP.MISS_HALF} m of it, and never under the approach\'s platform`, CAP.MISS_MARGIN >= 300 && CAP.MISS_HALF >= 1000 && !thin.length, thin.map((q) => q.name).join(', ') || 'all');
+  // Why: the old way (from over the runway, a turn of a kilometre's radius on to the base leg, at the platform's 474 m) is through Fjord's walls.
+  TR.applyMap('fjord');
+  const FJ = { cx: 0, cz: 0, elev: 14, length: 1100, halfWidth: 17, dir: 1 };
+  const oldTop = Math.min(...[1, -1].map((side) => CAP.corridorTop([{ x: 0, z: 0 }, { x: 1000, z: side * 1000 }, { x: 0, z: side * 2000 }, ...CAP.approachLegs(FJ, side)], 300)));
+  const fj = fields.find((q) => q.name === 'fjord 09');
+  ok('round again: Fjord: the old base leg was through 500 m of hill at 474 m; the new way round goes outside the walls', oldTop > 474 && fj && fj.top < oldTop - 200 && fj.off > 4000, `old leg's ground ${Math.round(oldTop)} m; new: ${fj && fj.off / 1000} km out, ground ${fj && Math.round(fj.top)} m, flown at ${fj && Math.round(fj.need)} m`);
+  // Ember: the ash column over the cone counts as ground (peak + 1,400 m), so no way round crosses it.
+  TR.applyMap('ember');
+  const cone = TR.MAP.islands.find((i) => i.name === 'Mount Ember');
+  const em = fields.filter((q) => q.map === 'ember');
+  const near = (q) => Math.min(...q.legs.slice(0, -1).map((a, i) => { const b = q.legs[i + 1]; let m = Infinity; for (let k = 0; k <= 50; k++) m = Math.min(m, Math.hypot(a.x + ((b.x - a.x) * k) / 50 - cone.cx, a.z + ((b.z - a.z) * k) / 50 - cone.cz)); return m; }));
+  ok('round again: Ember: the ash column over the cone counts as ground, and no way round goes within its reach', CAP.groundAt(cone.cx, cone.cz) >= cone.peak + 1400 && em.length === 2 && em.every((q) => q.legs && near(q) > cone.radius * 0.7 + CAP.MISS_HALF * 0.9),
+    em.map((q) => `${q.name}: ${q.legs ? Math.round(near(q)) : '-'} m from the cone`).join('; '));
+  const capSrc = src('src/features/copilot/captain.js');
+  ok('round again: the climb is flown for the speed at full power (no rate of climb is chased), and the Autopilot\'s climb is held back when she is slow', /climbOut\(ac, hdg, vT/.test(capSrc) && /o\.throttle = 1;/.test(capSrc) && /guardSpeed\(ac\)/.test(capSrc) && /this\.navEnd\(dt\);\n    this\.guardSpeed\(ac\);/.test(capSrc));
+  // Handed back (YOU HAVE CONTROL, then back) on the way round, or after the captain took it back in a recovery: the missed
+  // approach is planned afresh from where she is (not its old legs and height with the Autopilot off), and a leg of the way
+  // round is never taken for the climb to cruise.
+  {
+    const legs = CAP.missedLegs({ cx: 0, cz: 0, elev: 14, length: 1100, halfWidth: 17, dir: 1 }, 1, 6500, 3000);
+    const back = (phase, wp) => {
+      const c = Object.create(CAP.Captain.prototype);
+      Object.assign(c, { sim: { aircraft: { onGround: false, gearDown: false, agl: 400, readouts: () => ({ altFt: 2000 }) } }, ap: { setEngaged() {}, setMode() {} }, flags: {}, log: [], t: 0, pt: 40, phase, wp, landed: false, trip: { route: legs, cruiseFt: 6000 }, miss: { stage: 'route', alt: 900 } });
+      c.resume();
+      return c;
+    };
+    const a = back('reposition', 0);
+    const b = back('recover', 2);
+    ok('round again: handed back on the way round, the missed approach starts again from where she is; after a recovery a leg of it is still the way round, not the climb to cruise',
+      legs.length === 3 && legs.every((q) => q.miss) && a.phase === 'reposition' && a.miss === null && b.phase === 'reposition' && b.miss === null,
+      `on the way round: ${a.phase} miss ${JSON.stringify(a.miss)}; from a recovery at the fix: ${b.phase}`);
+    const capSrc2 = src('src/features/copilot/captain.js');
+    ok('round again: the first officer is not asked for the flaps a second time while the last ask is still open (co-pilot: one card)', /if \(!was \|\| this\.C\.isClosed\(was\)\)/.test(capSrc2));
+  }
+  TR.applyMap(was);
+}
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

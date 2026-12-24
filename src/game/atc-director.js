@@ -138,6 +138,7 @@ export class AtcDirector {
      */
     this._radioField = this.field;
     setRadioField(this._radioField);
+    if (this.sim && this.sim.audio) this.sim.audio.radio.drop();
     this.said = {};
     this.cool = 0;
     this.landingCall = 0;

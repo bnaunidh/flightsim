@@ -213,6 +213,8 @@ export class Aircraft {
     this.flaps = 0;
     this.flapsTarget = 0;
     this.trim = 0;
+    /** Seconds the autopilot's mark has left to run (flight/autopilot.js sets it each frame it flies). */
+    this.apFlying = 0;
     /*
      * What the winch has picked up, kilograms.
      *
@@ -438,6 +440,7 @@ export class Aircraft {
     this.flaps = 0;
     this.flapsTarget = 0;
     this.trim = 0;
+    this.apFlying = 0;
     this.lights = defaultLights();
     this.speedbrake = 0;
     this.spoilersArmed = true;
@@ -1012,6 +1015,12 @@ export class Aircraft {
      * assist and still applies.)
      */
     const planeAssist = simple && !SPEC.rotor;
+    // The autopilot is flying (flight/autopilot.js marks the aeroplane each frame; it runs out in
+    // 0.25 s). The wing leveller, the height hold and the trim assist all work on "the stick is
+    // centred", which an autopilot's nearly is: they cut in and out under it. So they stand down,
+    // as the helicopter's assist does (`autopilotOn`); the stall guard and the rudder stay.
+    const apFlying = this.apFlying > 0;
+    if (apFlying) this.apFlying -= dt;
 
     /*
      * Hover assist — the helicopter's stability assist.
@@ -1069,6 +1078,8 @@ export class Aircraft {
     const manualTrim = Math.abs(this.controls.trim || 0) > 0.001;
     if (manualTrim) {
       this.trim = clamp(this.controls.trim * 0.45, -0.45, 0.45);
+    } else if (apFlying && !SPEC.rotor && !this.onGround) {
+      // The autopilot's: it leaves the wheel where it found it and hands it back set (Autopilot.setEngaged).
     } else if (!simple && !SPEC.rotor && !this.onGround && Math.abs(this.controls.pitch) < 0.05 && V > 20) {
       this.trim = clamp(this.trim + (-this.omega.x * 1.1 - this.vs * 0.006) * dt * 0.55, -0.45, 0.45);
     } else if (this.onGround || simple || SPEC.rotor) {
@@ -1123,7 +1134,7 @@ export class Aircraft {
        * of ground speed rather than arguing across the whole band.
        */
       const wingShare = 1 - hoverAuth;
-      if (!this.onGround && V > 14 && wingShare > 0.001) {
+      if (!this.onGround && V > 14 && wingShare > 0.001 && !apFlying) {
         if (Math.abs(this.controls.roll) < 0.06) {
           // Wings level.
           //
@@ -1492,6 +1503,9 @@ export class Aircraft {
     // The forward ground speed is the ground velocity along the nose.
     if (rx) thrust *= rx.thrustK; // carburettor ice
     if (SPEC.pull) thrust = SPEC.pull(this, mach);
+    // For the autopilot's _navLook: the thrust now, and the drag that is not lift's.
+    this.thrustNow = thrust;
+    this.cdParasite = CD - SPEC.k * geInduced * CL * CL + (H ? H.drag : 0);
     this._rollFwd = -(this._revVel || (this._revVel = new THREE.Vector3())).copy(this.vel).applyQuaternion(this._invQ).z;
     if (this.reverse > 0 && this.onGround && !SPEC.rotor && SPEC.reversers) thrust = -Math.abs(thrust) * REVERSE_EFFICIENCY * reverseShare(this._rollFwd);
 

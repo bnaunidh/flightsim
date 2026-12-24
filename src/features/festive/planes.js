@@ -359,6 +359,25 @@ function partAt(model, place) {
   return n;
 }
 
+/**
+ * A real skin with flaps cut out of its wing (aircraft/real-flaps.js): with the flaps out the whole wing mesh -- on a
+ * fighter, the whole airframe -- is swapped for its cut copy. The skin a decal lies on is still there then, so a wing
+ * hidden for its other half has not gone; but nothing may lie on a panel, which moves.
+ */
+const swapped = (n) => !!(n.userData.flapWhole || n.userData.flapSet);
+function onFlap(E, hit) {
+  const skin = E.model.userData.realSkin;
+  const set = skin && skin.children.find((c) => c.userData.flapSet);
+  if (!set) return false;
+  frame(E);
+  skin.worldToLocal(_v.set(hit.x, hit.y, hit.z).applyMatrix4(_M));
+  return set.children.some((g) => {
+    const f = g.userData.flap;
+    if (!f || _v.x * f.side < f.x0 - 0.1 || _v.x * f.side > f.x1 + 0.1 || Math.abs(_v.y - f.pivot[1]) > 0.5 * f.chord) return false;
+    return (_v.x - f.pivot[0]) * f.aft[0] + (_v.z - f.pivot[2]) * f.aft[2] > -0.15;
+  });
+}
+
 /** A part's matrix in the airframe node's own frame (what changes when it moves on the airframe, and only then). */
 function relOf(F, o, out) {
   return out.copy(F.matrixWorld).invert().multiply(o.matrixWorld);
@@ -389,7 +408,7 @@ function usable(E, hit) {
     a = { place, rel: relOf(E.F, hit.obj, new THREE.Matrix4()).toArray(), no: place == null || movesByName(E.model, hit.obj) || (E.avoid && E.avoid.has(place)) };
     E.parts.set(hit.obj, a);
   }
-  return !a.no;
+  return !a.no && !onFlap(E, hit);
 }
 
 /**
@@ -943,7 +962,7 @@ function moved(E) {
   E.model.updateWorldMatrix(true, true);
   for (const a of E.anchors) {
     if (!a.obj) return a.place;
-    for (let n = a.obj; n !== E.model; n = n.parent) if (!n || !n.visible) return 'gone';
+    for (let n = a.obj; n !== E.model; n = n.parent) if (!n || !(n.visible || swapped(n))) return 'gone';
     if (!E.F.parent && E.F !== E.model) return 'gone';
     if (!a.obj.layers.isEnabled(0)) return 'gone';
     const e = relOf(E.F, a.obj, _m).elements;

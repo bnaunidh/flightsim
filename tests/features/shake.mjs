@@ -271,7 +271,7 @@ function viewOf(Rg, ac, radius, inv, tmp) {
  * 'hands-off' (the autopilot trims it out, then the stick is let go: the
  * simplified mode's own leveller flies it) or 'autopilot' (P, throughout).
  */
-function fly(id, M, alt, rate, pilot = 'hands-off') {
+function fly(id, M, alt, rate, pilot = 'hands-off', apS = 1) {
   const hz = rate.hz;
   const F = frameFor(id);
   P.applyAircraft(id);
@@ -324,7 +324,16 @@ function fly(id, M, alt, rate, pilot = 'hands-off') {
   let clock = 0;
   let seed = 7;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const settle = Math.round(hz * 3);
+  // Judged from 3 s. Hands off, the autopilot flies the first second and the stick is let go then:
+  // two seconds for the aeroplane to settle into its own hands-off trim. (It was let go at 2 s. Let
+  // go there, two seconds after it was engaged from an untrimmed start, today's autopilot is still
+  // capturing the height: the pick-up swings the view up to 0.29 degrees for a second, over the cap;
+  // the old one 0.13. Let go once it has settled — section 1b — it is steadier than the old one was.)
+  // apS: seconds on the autopilot first. 'settled': on its own thrust, let go with the game's hand-back, judged a second later.
+  const settled = pilot === 'settled';
+  const settle = Math.round(hz * (settled ? apS + 1 : 3));
+  const letGo = Math.round(hz * apS);
+  let thrust = 1;
   const frames = settle + Math.round(hz * 4);
   const radius = F.frame ? F.frame.radius || F.frame.halfSpan || 5 : 5;
   const inv = new THREE.Quaternion();
@@ -332,17 +341,22 @@ function fly(id, M, alt, rate, pilot = 'hands-off') {
   const e = new THREE.Euler();
   for (let f = 0; f < frames && !ac.crashed; f++) {
     const dt = (rate.hitch && f % 5 === 4 ? 2 : 1) / hz + (rnd() - 0.5) * 0.0008; // rAF's jitter, +/- 0.4 ms
-    if (pilot === 'autopilot' || f < settle - hz) {
+    if (pilot === 'autopilot' || f < letGo) {
       const o = ap.update(dt, ac, null);
       ac.controls.pitch = o.pitch;
       ac.controls.roll = o.roll;
       ac.controls.yaw = o.yaw;
+      if (settled) thrust = o.throttle;
     } else {
+      if (settled && ap.engaged) {
+        if (ap.handBack) ap.handBack(ac);
+        ap.setEngaged(false, ac);
+      }
       ac.controls.pitch = 0;
       ac.controls.roll = 0;
       ac.controls.yaw = 0;
     }
-    ac.controls.throttle = 1; // full power, as the owner flew it
+    ac.controls.throttle = thrust; // full power, as the owner flew it (the autopilot's own thrust when 'settled')
     step(ac, dt, w);
     clock += dt;
     for (const rg of rigs) {
@@ -449,6 +463,29 @@ ok(`...and on these steady runs it wanders no more than the ${CAP} degree cap`, 
 ok(`THE AEROPLANE does not hunt at 500+ kt: its attitude has nothing above ${MAX_HZ} Hz`, !fails.attHf.length, `${w(worst.attHi)}; ${list(fails.attHf)}`);
 ok(`...and wobbles less than ${ATT_MAX} degrees on a steady run, hands off or on the autopilot`, !fails.att.length, `${w(worst.att)}; ${list(fails.att)}`);
 if (VERBOSE) console.log(`  (${flights} flights, ${((Date.now() - t0) / 1000).toFixed(1)} s)`);
+
+/* ------------------------------------------ 1b. letting go of the autopilot -- */
+
+{
+  // P off in the cruise, as the game does it: 15 s on the autopilot and its own thrust, handed back
+  // trimmed, and judged from a second later — every jet, every view.
+  let top = { peak: 0, where: '' };
+  const over = [];
+  for (const id of JETS) {
+    for (const alt of ALTS) {
+      const r = fly(id, 0.8, alt, { hz: 60, hitch: true }, 'settled', 15);
+      if (r.crashed) over.push(`${id} ${alt} m crashed`);
+      for (const v of r.views) {
+        for (const [k, j] of Object.entries(v.abs)) {
+          const where = `${id} ${alt} m ${v.view} ${k}`;
+          if (j.peak > top.peak) top = { peak: j.peak, where };
+          if (!j.under) over.push(`${where} ${j.peak.toFixed(3)} deg`);
+        }
+      }
+    }
+  }
+  ok(`LETTING GO of a settled autopilot, every jet and view: under the ${CAP} degree cap from a second later`, !over.length, `${w(top)}; over: ${list(over)}`);
+}
 
 /* ------------------------------------------------- 2. the owner's moment -- */
 

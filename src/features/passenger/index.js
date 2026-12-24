@@ -52,7 +52,7 @@ import { doorsFor } from '../../aircraft/extra/airliners.js';
 import { quickStart } from '../aircraft-power.js';
 import { onServicesPrompt } from '../airport-services.js';
 import { onFoot } from '../onfoot.js';
-import { Captain, islandRoute, worldRoute, groundField, routeTop } from '../copilot/captain.js';
+import { Captain, islandRoute, worldRoute, groundField, routeTop, wayInNow } from '../copilot/captain.js';
 import { hasSeats, paxWhy } from './hook.js';
 import * as P from './plan.js';
 import { PaxCabin, paxCabin, rowsOf } from './cabin.js';
@@ -555,6 +555,12 @@ export async function start(sim, opts = {}) {
   S.from = opts.from || '';
   S.trip = await planTrip(sim, pass);
   if (whyNot(sim)) return false;
+  // A flight that comes back to this field, or goes to one on this map, with no safe way in for this aeroplane
+  // (captain.js wayIn): not boarded. (Another map's field is looked at when it is there: update(), the diversion.)
+  if (!S.trip.hop && !wayInNow(sim, S.trip.F).ok) {
+    tell(sim, `No flight today: the ${type.name} cannot land safely at ${pass.to.name}`, 'warn', 5);
+    return false;
+  }
   S.t = 0;
   S.since = 0;
   S.folded = false;
@@ -573,6 +579,8 @@ export async function start(sim, opts = {}) {
   S.hopping = false;
   S.hopped = false;
   S.hopErr = '';
+  S.diverted = null;
+  S.divertAt = 0;
   S.descending = false;
   S.doneT = 0;
   S.arrived = false;
@@ -622,10 +630,17 @@ export function end(sim, why = 'left') {
   S.endWhy = why;
   const ac = sim.aircraft;
   if (sim.override === S.ctrl) sim.override = S.prevOverride || null;
-  if (S.cap && ac) S.cap.ap.setEngaged(false, ac);
+  // Handed the aeroplane in the air (no way in): in trim, with the power she had, the speedbrakes in. Not idle at 1,500 ft.
+  const flying = why === 'no way in' && ac && !ac.onGround;
+  if (S.cap && ac) {
+    if (flying) S.cap.ap.handBack(ac);
+    S.cap.ap.setEngaged(false, ac);
+  }
+  if (flying) ac.speedbrake = 0;
   if (ac && sim.input) {
-    sim.input.throttleTarget = 0;
-    if (sim.input.out) sim.input.out.throttle = 0;
+    const th = flying ? ac.controls.throttle || 0 : 0;
+    sim.input.throttleTarget = th;
+    if (sim.input.out) sim.input.out.throttle = th;
   }
   ride(sim, false);
   unclipModel(sim);
@@ -805,13 +820,52 @@ async function hop(sim, why = '') {
   return true;
 }
 
+/** Why the crew cannot land, for the cabin. */
+const NO_WAY = { hill: 'high ground on the approach', wind: 'the wind on the runway', short: 'the runway is too short for us' };
+
+/**
+ * The crew cannot land here (captain.js: `divert` says why, and she is flying the way round at a safe height). The
+ * cabin is told why and where to, and a few seconds later the flight crosses to that field as any crossing does.
+ * Nowhere to go (the World Map, or no other field long enough): you are told, and it is your aeroplane.
+ */
+function divertTick(sim) {
+  if (S.hopping) return;
+  if (!S.divertAt) {
+    const why = NO_WAY[S.cap.divert] || NO_WAY.hill;
+    const type = sim.aircraftType;
+    const from = { id: MAP && MAP.id };
+    // (Once: a second field that cannot be landed at is not a third crossing.)
+    const alt = worldMapOn() || S.diverted ? null : P.destinations(from, islandPlaces(), needFor(type, false)).sort((a, b) => b.len - a.len)[0] || null;
+    // (The longest runway there is: the one most sure to take her.)
+    if (!alt) {
+      end(sim, 'no way in');
+      tell(sim, `The crew cannot land here — ${why}. You are in the pilot's seat`, 'warn', 6);
+      return;
+    }
+    S.diverted = { from: S.pass.to.name, to: alt.name, why: S.cap.divert };
+    pa(sim, { who: 'Flight deck', text: `From the flight deck: we cannot land at ${S.pass.to.name} — ${why}. We are diverting to ${alt.name}.` });
+    tell(sim, `Diverting to ${alt.name} — ${why}`, 'warn', 6);
+    S.pass.to = alt;
+    S.divertTo = alt;
+    S.divertAt = S.t + 6;
+  } else if (S.t > S.divertAt) {
+    S.divertAt = 0;
+    S.trip.hop = S.divertTo;
+    S.hopped = false;
+    hop(sim, 'divert');
+  }
+}
+
 /** On the destination's approach: 11.5 km out on the centreline at the approach's height, configured, and the crew carrying on. */
 function onApproach(sim) {
   const ac = sim.aircraft;
   const w = sim.weather || {};
-  const dir = (w.windSpeedKts || 0) < 3 ? 1 : landingDir(w.windDirDeg ?? 90);
+  let dir = (w.windSpeedKts || 0) < 3 ? 1 : landingDir(w.windDirDeg ?? 90);
   const r = AIRPORT.runway;
   const F = { cx: r.cx, cz: r.cz, elev: AIRPORT.elev, length: r.length, halfWidth: r.halfWidth, dir };
+  // (On the side she will land from: captain.js wayIn.)
+  const way = wayInNow(sim, F);
+  if (way.ok) dir = F.dir = way.dir;
   const thr = thresholdOf(F);
   // 18 km out on the centreline, a little above the approach's height: the descent to the fix, then the approach.
   const x = thr.x - dir * 18000;
@@ -1495,6 +1549,7 @@ function update(sim, dt) {
     }
   }
   if (S.cap) S.cap.update(dt);
+  if (S.cap && S.cap.divert) divertTick(sim);
   phaseTick(sim);
   // The trip's line folds away after a read, as a pilot's does (the HUD keeps a rider's open: hud.js _riding).
   if (S.since > 9 && !S.folded && sim.hud && typeof sim.hud.foldObjective === 'function') {
@@ -1679,6 +1734,7 @@ export function state() {
     hopping: S.hopping,
     hopErr: S.hopErr,
     hopWhy: S.hopWhy || '',
+    diverted: S.diverted || null,
     skips: S.skips,
     skipMoved: S.skipMoved || 0,
     view: S.view,

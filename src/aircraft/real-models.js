@@ -326,6 +326,8 @@ function dress(model, id, tpl) {
     d.meshed = !!geo;
     if (geo) patches.push([geo, d]);
   }
+  // Its flaps, cut out of its own wing the first time (real-flaps.js).
+  if (fitApi) fitApi.cutFlaps(id, tpl);
   const skin = tpl.root.clone();
   skin.name = 'Real model';
   // bakeReal: airport-kit.js bakes the skin, each mesh in its plain material (userData.bake).
@@ -524,15 +526,8 @@ function hookUpdate(model, rm) {
     const out = inner.call(this, dt, ac, weather);
     if (ac && typeof ac.crashed === 'boolean') rm.wrecked = ac.crashed;
     setSkin(rm, wants(model, rm, ac));
-    // The flaps, once they are out, drawn by the procedural model below the real wing.
-    const flapsOut = rm.on && (ac.flaps || 0) > 0.02;
-    if (flapsOut !== rm.flapsOut) {
-      rm.flapsOut = flapsOut;
-      for (const o of rm.flaps) {
-        if (flapsOut) o.layers.set(0);
-        else if (rm.on) o.layers.set(HIDDEN_LAYER);
-      }
-    }
+    // Its flaps: the real wing's own, or the game's drawn below it (real-flaps.js).
+    if (fitApi) fitApi.driveFlaps(model, rm, ac);
     return out;
   };
 }

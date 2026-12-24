@@ -20,10 +20,9 @@
  *               round the last waypoint (a helicopter hovers over it). At an
  *               airport, the offer of the approach (the autopilot's own).
  *
- * The terrain and the warnings keep priority: in NAV the autopilot looks a
- * minute ahead along the route and climbs over high ground in the way
- * (flight/autopilot.js NAV_TERRAIN_LOOK_S), its 500 ft floor stays, the
- * stick still takes it back, and a PULL UP still shuts the map.
+ * The terrain and the warnings keep priority: in NAV the autopilot climbs over
+ * high ground ahead or turns aside (flight/autopilot.js _navLook), its 500 ft
+ * floor stays, the stick takes it back, and a PULL UP still shuts the map.
  */
 
 import * as THREE from '../../vendor/three.module.js';

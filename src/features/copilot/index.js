@@ -33,6 +33,8 @@ import { isKey, keyName } from '../../flight/input.js';
 import * as THREE from '../../vendor/three.module.js';
 import { VOICES } from '../../audio/atc.js';
 import { AIRPORT, MAP } from '../../world/terrain.js';
+import { MAPS } from '../../world/maps.js';
+import { isBigJet } from '../../world/spawns.js';
 import { landingDir } from '../../world/navfield.js';
 import { standAt } from '../../world/airport-layout.js';
 import { SPEC } from '../../aircraft/physics.js';
@@ -42,7 +44,7 @@ import { quickStart } from '../aircraft-power.js';
 import { atcPlusReady } from '../pilot-systems.js';
 import { onServicesPrompt } from '../airport-services.js';
 import { buildPilot, seatEye, OUTFIT } from '../cockpit-plus/pilot.js';
-import { Captain, islandRoute, worldRoute, groundField, routeTop } from './captain.js';
+import { Captain, islandRoute, worldRoute, groundField, routeTop, wayInNow } from './captain.js';
 import { makeLines, CAPTAINS, CHECKLISTS } from './lines.js';
 import { buildCard, syncCard, removeCard, cardEl } from './ui.js';
 import { multiCrew } from './hook.js';
@@ -218,7 +220,7 @@ function radioAsked() {
 const jobOf = (id) => String(id).split(':')[0];
 
 /** The captain asks for a job (once a trip). */
-function ask(id, delay = 0) {
+function ask(id, delay = 0, window = 0) {
   if (!S.active || S.tasks.has(id) || !JOBS[jobOf(id)]) return;
   const J = JOBS[jobOf(id)];
   const ac = S.sim.aircraft;
@@ -231,7 +233,7 @@ function ask(id, delay = 0) {
       /* asked fresh */
     }
   }
-  const task = { id, state: delay > 0 ? 'soon' : 'open', t: -delay, window: J.window, at: 0, items: J.list ? CHECKLISTS[J.list].items : null };
+  const task = { id, state: delay > 0 ? 'soon' : 'open', t: -delay, window: window || J.window, at: 0, items: J.list ? CHECKLISTS[J.list].items : null };
   S.tasks.set(id, task);
   S.order.push(id);
   if (delay <= 0) openTask(task, ac);
@@ -472,11 +474,14 @@ function youTake(sim) {
     if (sim.input.out) sim.input.out.throttle = th;
   }
   if (S.cap) {
+    S.cap.ap.handBack(ac);
     S.cap.ap.setEngaged(false, ac);
     // On the ground he was walking her along a taxiway: she rolls on, yours now.
     S.cap.ground = null;
   }
   ac.parkingBrake = false;
+  // Hers on a steep final (captain.js steepBrake): in, or you are left sinking with them out.
+  if (!ac.onGround) ac.speedbrake = 0;
   say('youHave', null, { urgent: true });
   if (sim.hud && sim.hud.notify) sim.hud.notify(`You have control — ${touch() ? 'tap YOU HAVE CONTROL' : `${kn('copilotControl')}`} gives it back`, 'info', 3.5);
   return true;
@@ -581,7 +586,8 @@ async function planTrip(sim) {
       if (a.id === dep.id || a.length < need) continue;
       const d = Math.hypot(a.x - dep.x, a.z - dep.z);
       if (d < 12000 || d > 90000) continue;
-      if (d < bd) {
+      // (and a way in for this aeroplane: captain.js wayIn)
+      if (d < bd && wayInNow(sim, { cx: a.x, cz: a.z, elev: a.elev, length: a.length, halfWidth: a.halfWidth }).ok) {
         bd = d;
         best = a;
       }
@@ -642,6 +648,57 @@ export function whyNot(sim) {
   return '';
 }
 
+/** Why there is no way in, in a few plain words. */
+export const NO_WAY = { hill: 'hills on both approaches', wind: 'not in this wind', short: 'the runway is too short' };
+
+/** Island maps with an airport this type can be flown round from (not this one): the nearest in kind first, three at most. */
+export function elsewhere(type, hereId = MAP && MAP.id) {
+  const need = isBigJet(type) ? 2300 : 1000;
+  return MAPS.filter((m) => m.id !== hereId && (!m.game || m.game === 'flight') && !/airbase|nunatak/.test(m.id)
+    && ((m.airport && m.airport.runway && m.airport.runway.length) || 1100) >= need).slice(0, 3);
+}
+
+/**
+ * The trip is refused before it starts: the captain says why, and offers the airfields this aeroplane can be flown
+ * from instead (buttons: a tap does it). Nothing has been started, so "Not now" is the flight you were in.
+ */
+function refuse(sim, why) {
+  const type = sim.aircraftType;
+  const here = (S.trip && (S.trip.dest ? S.trip.destName : S.trip.to)) || 'this airfield';
+  const alts = MAP && MAP.id === 'world-preview' ? [] : elsewhere(type);
+  S.refused = { why, here, alts: alts.map((m) => m.id) };
+  const back = () => {
+    sim.menus.hide();
+    if (sim.hud) sim.hud.setVisible(true);
+    sim.state = 'flying';
+    if (sim.clock && sim.clock.getDelta) sim.clock.getDelta();
+  };
+  if (!sim.menus || !sim.menus.showDebrief) {
+    if (sim.hud && sim.hud.notify) sim.hud.notify(`Co-pilot: no safe way in to ${here} — ${NO_WAY[why]}`, 'warn', 5);
+    return;
+  }
+  sim.state = 'debrief';
+  if (sim.hud) sim.hud.setVisible(false);
+  sim.menus.showDebrief({
+    title: 'No safe way in',
+    kind: 'bad',
+    body: `<p>The captain will not fly the ${type.name} back in to ${here}: ${NO_WAY[why]}.</p>${alts.length ? '<p>Fly it as co-pilot from another airfield?</p>' : ''}`,
+    actions: [
+      ...alts.map((m, i) => ({
+        label: m.name,
+        primary: i === 0,
+        onClick: async () => {
+          back();
+          sim.setMap(m.id);
+          await sim.startMode('free', { aircraft: type.id, startAt: 'gate', taxi: false, airborne: false });
+          start(sim, { from: 'refused', wait: true, typeId: type.id });
+        },
+      })),
+      { label: 'Not now', primary: !alts.length, onClick: back },
+    ],
+  });
+}
+
 /** Into the right-hand seat. Resolves true once the captain has the aeroplane. */
 export async function start(sim, opts = {}) {
   if (S.active) return true;
@@ -661,6 +718,12 @@ export async function start(sim, opts = {}) {
   S.perf = performanceFor(sim.aircraftType.id);
   S.trip = await planTrip(sim);
   if (whyNot(sim)) return false;
+  // No safe way in at the other end for this aeroplane (captain.js wayIn): said now, not found out on the approach.
+  const way = wayInNow(sim, S.trip.F);
+  if (!way.ok) {
+    refuse(sim, way.why);
+    return false;
+  }
   try {
     S.plus = await atcPlusReady(sim);
   } catch (e) {
@@ -720,6 +783,7 @@ export function end(sim, why = 'seat') {
   S.endWhy = why;
   const ac = sim.aircraft;
   if (sim.override === S.ctrl) sim.override = S.prevOverride || null;
+  if (S.cap && ac && why === 'seat') S.cap.ap.handBack(ac);
   if (S.cap) S.cap.ap.setEngaged(false, ac);
   if (ac && sim.input && why === 'seat') {
     const th = ac.controls.throttle || 0;
@@ -847,6 +911,14 @@ function update(sim, dt) {
   const cap = S.cap;
   if (!S.you) cap.update(dt);
   else monitor(sim, dt);
+  // No way in, found out in the air (the wind came round; you flew her somewhere): she says so and it is yours.
+  // (A passenger's flight crosses to another field: passenger/index.js. Here there is a pilot in the other seat.)
+  if (cap.divert && !S.you) {
+    const why = NO_WAY[cap.divert] || NO_WAY.hill;
+    cap.divert = null;
+    youTake(sim);
+    if (sim.hud && sim.hud.notify) sim.hud.notify(`No safe way in — ${why}. You have control: land elsewhere, or by hand`, 'warn', 7);
+  }
   if (ac.lastTouchdown && !S.landing && cap.departed && ac.onGround) {
     S.landing = ac.lastTouchdown;
     S.landedBy = S.you ? 'you' : 'captain';
@@ -917,6 +989,7 @@ export function state() {
     takeovers: S.takeovers,
     handovers: S.handovers,
     trafficHolds: S.cap ? S.cap.trafficHolds || 0 : 0,
+    refused: S.refused || null,
     said: S.said.slice(-12),
     log: S.cap ? S.cap.log.slice(-30) : [],
     debrief: S.debrief,

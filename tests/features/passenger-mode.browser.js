@@ -407,7 +407,14 @@ export async function check(sim, r, say) {
         const typeId = cand.id.split(':')[1];
         bs[2].dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, pointerType: 'touch' }));
         await untilP(shown);
+        // A slow device: the new type's drawing takes its whole 1.2 s. (The seat used to be taken meanwhile, in an aeroplane still on the runway.)
+        const warm = sim.awaitModelWarm;
+        sim.awaitModelWarm = async function slowWarm() {
+          await wait(1200);
+          return warm.call(this);
+        };
         const ok = await boardShown(M);
+        sim.awaitModelWarm = warm;
         sim.prog.unlocked.length = 0;
         sim.prog.unlocked.push(...unl);
         r.ok('passenger: plane: BOARD seats you in that aeroplane where it stands', ok && sim.aircraftType.id === typeId && Math.hypot(sim.aircraft.pos.x - spot.x, sim.aircraft.pos.z - spot.z) < 60, `${sim.aircraftType && sim.aircraftType.id}/${typeId}; boarded ${ok}; ${Math.round(Math.hypot(sim.aircraft.pos.x - spot.x, sim.aircraft.pos.z - spot.z))} m from where you stood; ${M.state().ended || ''} ${JSON.stringify(M.state().pass)}`);
