@@ -352,7 +352,10 @@ export function reefLight(weather) {
   const night = !!(weather && weather.isNight);
   const sunset = !!(weather && weather.time === 'sunset');
   const cloud = (weather && weather.cond && weather.cond.cloud) || 0;
-  return (night ? 0.1 : sunset ? 0.42 : 1) * (1 - cloud * 0.35);
+  // By night it is the moon's light, so by how much of the moon is lit (as the sea's own shelf, water.js): a full
+  // moon is the 0.1 it was, a moonless night a fifth of it. Day and sunset as they were.
+  const moon = night ? 0.2 + 0.8 * (Number.isFinite(weather.moonPhase) ? weather.moonPhase : 1) : 1;
+  return (night ? 0.1 : sunset ? 0.42 : 1) * (1 - cloud * 0.35) * moon;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1430,6 +1433,24 @@ export class MapFeatures {
 
   /* ------------------------------------------------------------ update -- */
 
+  /**
+   * Tell the (unlit) reef the hour. On its own as well as in update(), because the boat game runs its own loop
+   * and never called update(): out in a boat at night the shoals stayed as bright as at noon.
+   */
+  lightReef(weather) {
+    if (!this.reefMats.length) return;
+    const k = reefLight(weather);
+    const sunset = !!(weather && weather.time === 'sunset');
+    if (k === this._reefK && sunset === this._reefSunset) return;
+    this._reefK = k;
+    this._reefSunset = sunset;
+    for (const m of this.reefMats) {
+      m.color.copy(m.userData.day);
+      if (sunset) m.color.lerp(_reefDusk, 0.3);
+      m.color.multiplyScalar(k);
+    }
+  }
+
   update(dt, weather) {
     this.t += dt;
     if (this.windmills) this.windmills.update(dt, weather && weather.cond ? (weather.cond.wind ?? 0.6) : 0.6);
@@ -1459,18 +1480,7 @@ export class MapFeatures {
       c.light.intensity = c.base * (0.18 + dark * 1.5) * (0.85 + Math.sin(this.t * 0.8) * 0.15);
     }
 
-    if (this.reefMats.length) {
-      const k = reefLight(weather);
-      if (k !== this._reefK) {
-        this._reefK = k;
-        const sunset = weather && weather.time === 'sunset';
-        for (const m of this.reefMats) {
-          m.color.copy(m.userData.day);
-          if (sunset) m.color.lerp(_reefDusk, 0.3);
-          m.color.multiplyScalar(k);
-        }
-      }
-    }
+    this.lightReef(weather);
 
     // Falling water scrolls downwards.
     for (const t of this.fallMaps) t.offset.y = (t.offset.y - dt * 1.4) % 1;

@@ -982,6 +982,15 @@ export class Ocean {
       if (sunset) u.uShallow.value.multiplyScalar(0.78);
     }
     u.uSandy.value.copy(SANDY);
+    // The shelf's colour, and the pale bed's, is sunlight scattered back up through shallow water:
+    // by night there is only the moon's, by how much of it is lit (a full moon: as it was).
+    // (It took the night's body light alone, and a bright turquoise an eighth as bright is still
+    // a lit green sea on a moonless night.) Day and sunset are as they were.
+    const moonlit = night ? (0.2 + 0.8 * (Number.isFinite(weather.moonPhase) ? weather.moonPhase : 1)) : 1;
+    if (night) {
+      u.uShallow.value.multiplyScalar(moonlit);
+      u.uSandy.value.multiplyScalar(moonlit);
+    }
     u.uFoamColor.value.copy(p.horizon).lerp(WHITE, night ? 0.2 : 0.75).multiplyScalar(night ? 0.35 : 1);
     u.uCaps.value = THREE.MathUtils.smoothstep(turb, 0.3, 1) * 0.55 + THREE.MathUtils.smoothstep(weather.windSpeedKts, 14, 32) * 0.3;
 
@@ -1023,7 +1032,8 @@ export class Ocean {
          * blue at night: the waves glint round her without turning night
          * into day.
          */
-        if (weather.isNight) this.rippleMat.emissive.copy(NIGHT_CRESTS);
+        // (moonlight: so by how much moon there is. Never under four tenths, or a moonless night is the black sea again.)
+        if (weather.isNight) this.rippleMat.emissive.copy(NIGHT_CRESTS).multiplyScalar(0.4 + 0.6 * (Number.isFinite(weather.moonPhase) ? weather.moonPhase : 1));
         else if (weather.time === 'sunset') this.rippleMat.emissive.copy(NIGHT_CRESTS).multiplyScalar(0.3);
         else this.rippleMat.emissive.setScalar(0);
       }
@@ -1051,6 +1061,8 @@ export class Ocean {
     for (const f of this.foamMats) {
       f.tex.offset.y = (this.t * 0.06) % 1;
       f.mat.opacity = (0.3 + 0.18 * Math.sin(this.t * 1.3) + weather.cond.turb * 0.25) * (night ? 0.35 : 1);
+      // (unlit, so it has to be told how dark it is: white foam under no moon is grey at most)
+      f.mat.color.setScalar(night ? 0.25 + 0.75 * moonlit : 1);
     }
   }
 }

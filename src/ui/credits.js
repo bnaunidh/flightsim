@@ -102,6 +102,9 @@ export const CREDITS_HTML = `
         <tr><td>Country houses in the villages and towns</td><td>&ldquo;House&rdquo; by SpatialNeglect (@jeandiz)</td><td><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></td><td><a href="https://sketchfab.com/3d-models/e70c4aebc911429ba9a894b38146892c" target="_blank" rel="noopener">sketchfab.com</a></td></tr>
         <tr><td>Yachts at sea and on the harbour moorings</td><td>&ldquo;Sailboat&rdquo; by Sergei (@sergeif)</td><td><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></td><td><a href="https://sketchfab.com/3d-models/76d0b1e24be14d2f9a524bfce3001aeb" target="_blank" rel="noopener">sketchfab.com</a></td></tr>
         <tr><td>Wind pumps on the farmland</td><td>&ldquo;Vintage Wind Turbine - GameAsset - Free Download&rdquo; by DavidFalke (@davidfalke)</td><td><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a></td><td><a href="https://sketchfab.com/3d-models/3e0ca3c6fdf14badbb5750220e6ca7ee" target="_blank" rel="noopener">sketchfab.com</a></td></tr>
+        <tr><td>Sea life</td><td>&ldquo;Whale&rdquo; by Quaternius</td><td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></td><td><a href="https://poly.pizza/m/JGFwp6xWgk" target="_blank" rel="noopener">poly.pizza</a></td></tr>
+        <tr><td>Sea life</td><td>&ldquo;Dolphin&rdquo; by Poly by Google</td><td><a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a></td><td><a href="https://poly.pizza/m/6hMLIu8wZP8" target="_blank" rel="noopener">poly.pizza</a></td></tr>
+        <tr><td>Geese</td><td>&ldquo;Canada geese&rdquo;, a photograph by Alex Galt, U.S. Fish and Wildlife Service</td><td>U.S. Government work, no copyright</td><td><a href="https://commons.wikimedia.org/wiki/File:Canada_geese_(6701322403).jpg" target="_blank" rel="noopener">commons.wikimedia.org</a></td></tr>
       </tbody>
     </table>
     <p class="tiny">Changed for the game: textures replaced by one colour per triangle (no lettering, logos or insignia survive), except the trees&rsquo; leaves, which keep a small cut-out picture; interiors and ground planes removed; scaled and turned to the game (<code>tools/real-models/scenery.py</code>). Loaded only at Medium graphics and up, after the menu; Low keeps the game&rsquo;s own. Details in <code>assets/models/LICENSES.md</code>.</p>
@@ -157,6 +160,18 @@ export const CREDITS_HTML = `
       <thead><tr><th>In the game</th><th>Texture and creator</th><th>Licence</th><th>Source</th></tr></thead>
       <tbody>
         <tr><td>The runway, apron, grass, sand, rock, snow, walls, roofs and paint, as detail over the game&rsquo;s own textures</td><td>&ldquo;Asphalt 031&rdquo;, &ldquo;Asphalt 010&rdquo;, &ldquo;Concrete 031&rdquo;, &ldquo;Concrete 034&rdquo;, &ldquo;Concrete 048&rdquo;, &ldquo;Concrete 049&rdquo;, &ldquo;Grass 004&rdquo;, &ldquo;Ground 054&rdquo;, &ldquo;Rock 030&rdquo;, &ldquo;Snow 006&rdquo;, &ldquo;Metal 027&rdquo; and &ldquo;Painted Metal 004&rdquo; by ambientCG (Lennart Demes)</td><td><a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0</a></td><td><a href="https://ambientcg.com" target="_blank" rel="noopener">ambientcg.com</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="credit-block">
+    <h3>The night sky</h3>
+    <table class="credit-table">
+      <thead><tr><th>In the game</th><th>Data and creator</th><th>Licence</th><th>Source</th></tr></thead>
+      <tbody>
+        <tr><td>The stars: their places, brightnesses and colours</td><td>The Bright Star Catalogue, 5th revised edition (D. Hoffleit and W. H. Warren Jr., Yale University Observatory), NASA HEASARC&rsquo;s copy</td><td>Public data</td><td><a href="https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html" target="_blank" rel="noopener">heasarc.gsfc.nasa.gov</a></td></tr>
+        <tr><td>The Milky Way</td><td>&ldquo;Deep Star Maps 2020&rdquo;, NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC</td><td>A work of NASA: free to use, credit asked</td><td><a href="https://svs.gsfc.nasa.gov/4851" target="_blank" rel="noopener">svs.gsfc.nasa.gov/4851</a></td></tr>
+        <tr><td>The moon&rsquo;s face</td><td>&ldquo;CGI Moon Kit&rdquo;, NASA&rsquo;s Scientific Visualization Studio (Lunar Reconnaissance Orbiter camera)</td><td>A work of NASA: free to use, credit asked</td><td><a href="https://svs.gsfc.nasa.gov/4720" target="_blank" rel="noopener">svs.gsfc.nasa.gov/4720</a></td></tr>
       </tbody>
     </table>
   </div>

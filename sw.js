@@ -13,7 +13,7 @@
  * Bump CACHE_VERSION when you change any game file.
  */
 
-const CACHE_VERSION = 'island-flight-v83.15';
+const CACHE_VERSION = 'island-flight-v83.16';
 
 const PRECACHE = [
   './',
@@ -553,6 +553,17 @@ const PRECACHE = [
   'src/features/wx-map.js',
   // The weather team: live weather, weather emergencies, the weather radar, the seasons.
   'src/features/weather-live.js',
+  'src/features/geese.js',
+  'src/features/sea-life.js',
+  'src/features/sealife/draw.js',
+  'src/features/sealife/models.js',
+  'src/features/sealife/plan.js',
+  'src/features/sealife/run.js',
+  'src/features/skein/plan.js',
+  'src/features/skein/run.js',
+  'src/features/stir.js',
+  'src/features/stir/plan.js',
+  'src/features/stir/run.js',
   'src/features/realism.js',
   'src/features/realism/core.js',
   'src/features/realism/rules.js',
@@ -699,6 +710,17 @@ const PRECACHE = [
   // Added by tools/sync-precache.mjs.
   'src/features/cloud-layer.js',
   'src/world/cloud-deck.js',
+  // THE REAL NIGHT SKY: the code only. Its three files (assets/textures/sky/: the star catalogue, the Milky Way, the
+  // moon's face, 310 KB together) are fetched after the menu and kept by the cache-first handler below; without
+  // them the dome draws its own stars.
+  'src/features/night-sky.js',
+  'src/features/night-sky/astro.js',
+  // THE GLORY and the aeroplane's shadow on the cloud tops.
+  'src/features/glory.js',
+  'src/features/glory/optics.js',
+  'src/features/contrails.js',
+  'src/features/contrails/rules.js',
+  'src/features/contrails/liner.js',
   'src/features/life/landside-look.js',
   'src/features/life/landside-plan.js',
   // Added by tools/sync-precache.mjs.

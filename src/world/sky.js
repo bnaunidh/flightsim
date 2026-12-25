@@ -47,6 +47,9 @@ const fragmentShader = /* glsl */ `
   uniform float uMoon;
   uniform float uMoonPhase;
   uniform float uMoonWax;
+  // The moon's real face (features/night-sky.js): one grey texel and 0 until its picture has come.
+  uniform sampler2D uMoonMap;
+  uniform float uMoonFace;
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + vec3(0.71, 0.113, 0.419));
@@ -108,21 +111,31 @@ const fragmentShader = /* glsl */ `
      * round it grows with how full it is. A full moon also washes the
      * fainter stars out (uStars, update()).
      */
+    float moonHide = 0.0;
     if (uMoon > 0.001) {
       vec3 mDir = normalize(-uSunDir);
       float md = max(dot(dir, mDir), 0.0);
+      vec3 mRight = normalize(cross(mDir, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0));
+      vec3 mUp = cross(mRight, mDir);
+      vec2 q = vec2(dot(dir, mRight), dot(dir, mUp)) / 0.036;
+      // Its face, north up: looked up out here, where every pixel of the night sky takes this path, so the lookup has its mip level.
+      // (Exposed with a shoulder: the seas about 0.3, the highlands 0.5, the brightest rays short of white.)
+      vec3 face = mix(vec3(0.9), 1.0 - exp(-1.6 * texture2D(uMoonMap, q * 0.49 + 0.5).rgb), uMoonFace);
+      // Its glow is the lit part's light in the air: none at new moon. It lies over the unlit part too (that is sky).
+      col += vec3(0.5, 0.55, 0.7) * pow(md, 300.0) * 0.5 * uMoon * uMoonPhase;
+      // (The edge's width in pixels is worked out here, outside the branch: a derivative taken inside one is anything at its border.)
+      float r = length(q);
+      float aa = clamp(fwidth(r), 0.002, 0.08);
       if (md > 0.99) {
-        vec3 mRight = normalize(cross(mDir, vec3(0.0, 1.0, 0.0)) + vec3(1e-5, 0.0, 0.0));
-        vec3 mUp = cross(mRight, mDir);
-        vec2 q = vec2(dot(dir, mRight), dot(dir, mUp)) / 0.036;
-        float r = length(q);
-        float discM = smoothstep(1.0, 0.8, r);
+        float discM = 1.0 - smoothstep(1.0 - aa, 1.0 + aa, r);
         float edge = (1.0 - 2.0 * uMoonPhase) * sqrt(max(0.0, 1.0 - q.y * q.y));
-        float lit = smoothstep(edge - 0.1, edge + 0.1, q.x * uMoonWax);
-        col = mix(col, col * 0.35, discM * uMoon);
-        col += vec3(0.85, 0.88, 1.0) * discM * (lit * 2.2 + 0.05) * uMoon;
+        float lit = smoothstep(edge - 0.07, edge + 0.07, q.x * uMoonWax) * smoothstep(0.0, 0.04, uMoonPhase);
+        // The unlit part is the sky that is there plus a hint of earthshine (most at new moon): never darker than the sky round it.
+        vec3 dark = col + vec3(0.5, 0.56, 0.72) * mix(vec3(0.6), face, 0.3) * 0.04 * (1.0 - uMoonPhase);
+        // The lit part is the moon's own face, not added to the glow: the seas and the rays keep their greys.
+        col = mix(col, mix(dark, vec3(0.8, 0.82, 0.86) * face, lit), discM * uMoon);
+        moonHide = discM;
       }
-      col += vec3(0.5, 0.55, 0.7) * pow(md, 300.0) * 0.5 * uMoon * (0.25 + 0.75 * uMoonPhase);
     }
 
     // Star field: quantise the direction into cells and light a few of them.
@@ -136,7 +149,7 @@ const fragmentShader = /* glsl */ `
         float star = smoothstep(0.34, 0.0, d);
         float twinkle = 0.65 + 0.35 * sin(r * 90.0);
         col += vec3(0.85, 0.9, 1.0) * star * twinkle * uStars *
-               smoothstep(-0.02, 0.25, h) * 1.6;
+               smoothstep(-0.02, 0.25, h) * 1.6 * (1.0 - moonHide);
       }
     }
 
@@ -161,6 +174,10 @@ const _awayFog = new THREE.Color();
 const _hazeFog = new THREE.Color();
 const _sunHaze = new THREE.Color();
 const _wo = new THREE.Color();
+
+/** One grey texel: the moon's face until the real one arrives (features/night-sky.js). */
+const GREY = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1);
+GREY.needsUpdate = true;
 
 function smooth(e0, e1, x) {
   const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
@@ -191,6 +208,8 @@ export class SkyDome {
       uMoon: { value: 0 },
       uMoonPhase: { value: 1 },
       uMoonWax: { value: 1 },
+      uMoonMap: { value: GREY },
+      uMoonFace: { value: 0 },
     };
 
     const geo = new THREE.SphereGeometry(1, 40, 24);
@@ -451,7 +470,8 @@ export class SkyDome {
     this.uniforms.uMoon.value = moonUp;
     this.uniforms.uMoonPhase.value = phase;
     this.uniforms.uMoonWax.value = weather.moonWaxing === false ? -1 : 1;
-    this.uniforms.uStars.value = moonUp * (0.35 + 0.65 * (1 - phase));
+    // The drawn star field steps aside as the real stars come in (features/night-sky.js sets realStars, 0..1).
+    this.uniforms.uStars.value = moonUp * (0.35 + 0.65 * (1 - phase)) * (1 - (this.realStars || 0));
     this.uniforms.uOvercast.value = Math.max(over, this.veil || 0, inCloud);
     // Lightning washes the whole sky and the sunlight: the biggest flash in
     // the game, so with Reduce flashing on it is a fraction of the strength.

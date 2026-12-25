@@ -31,3 +31,7 @@ import './street-life.js';
 // The sea you can hear: surf near the shore and low, water against the hull afloat (recorded, with a synth
 // under it). Only with sound on; nothing a first flight has to wait for.
 import './ocean-ambience.js';
+// Life in the open sea (only the door: the rest is fetched once a flight is under way, the models when an animal is near).
+import './sea-life.js';
+import './geese.js';
+import './stir.js';

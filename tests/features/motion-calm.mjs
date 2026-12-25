@@ -102,6 +102,44 @@ ok('which: not the trees (their own law), not a hangar-sized thing, not a see-th
   !M.isClutter(inst('trees:woods', 6)) && !M.isClutter(inst('big', M.MAX_R + 5)) && !M.isClutter(inst('glass', 2, std({ transparent: true }))) && !M.isClutter(Object.assign(new THREE.Mesh(box(2), std()), { name: 'x' })));
 ok('which: PointsMaterial lights, not shader-drawn points (snow, fire)', M.isLights(new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial())) && !M.isLights(new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial())));
 
+/* ---- 4b. one number for a geometry, whoever draws it; and our dressing left where it is ---- */
+{
+  const geo = box(3);
+  const eight = new THREE.InstancedMesh(geo, std(), 8);
+  const nine = new THREE.InstancedMesh(geo, std(), 9);
+  geo.computeBoundingSphere();
+  M.radiusAttr(eight);
+  const a = geo.getAttribute('mcR');
+  ok('size: a geometry two meshes share has a number for every instance of either (Kestrel: nine houses with numbers for eight)', a.isInstancedBufferAttribute && a.count * a.meshPerAttribute >= nine.count && a.count * a.meshPerAttribute >= 1e6 && Math.abs(a.array[0] - 3) < 1e-6, `${a.count} x ${a.meshPerAttribute}`);
+  M.radiusAttr(nine);
+  ok('size: and the second mesh leaves it as it is', geo.getAttribute('mcR') === a);
+  // The two calmers sweep a scene in turn: ground-calm on top, ours under it, and neither takes it off the other again.
+  const mat = std({ map: new THREE.Texture() });
+  mat.map.wrapS = mat.map.wrapT = THREE.RepeatWrapping;
+  const doors = Object.assign(new THREE.InstancedMesh(geo, mat, 4), { name: 'hangar-doors' });
+  const scene = new THREE.Scene().add(doors);
+  const gl = { getContextAttributes: () => ({ antialias: true }) };
+  const fake = { scene, renderer: { getContext: () => gl, capabilities: { isWebGL2: true, getMaxAnisotropy: () => 16 } } };
+  M.motionCalmSweep(fake);
+  const other = mat.onBeforeCompile;
+  const key = mat.customProgramCacheKey;
+  mat.onBeforeCompile = function (s, r) { other.call(this, s, r); };
+  mat.customProgramCacheKey = function () { return key.call(this) + '|gc'; };
+  const v = mat.version;
+  const k = mat.customProgramCacheKey();
+  for (let i = 0; i < 5; i++) M.motionCalmSweep(fake);
+  ok('dressing: under somebody else\'s it is left there (the hangars were compiled again every two seconds of a flight)', mat.version === v && mat.customProgramCacheKey() === k && /\|mca\|gc$/.test(k), k.slice(-12));
+  mat.onBeforeCompile = () => {};
+  mat.customProgramCacheKey = () => 'somebody|new';
+  M.motionCalmSweep(fake);
+  ok('dressing: thrown off, it goes back on', mat.version > v && /\|mca$/.test(mat.customProgramCacheKey()));
+  const piece = Object.assign(new THREE.InstancedMesh(geo, std(), 2), { name: 'Fan blades' });
+  const wreck = Object.assign(new THREE.Group(), { name: 'breakup:pieces' }).add(piece);
+  scene.add(wreck);
+  M.motionCalmSweep(fake);
+  ok('which: not a piece broken off an aeroplane (its metal was compiled again just after the hit)', piece.material.version === 0);
+}
+
 /* ---- 5. wiring ---- */
 ok('wiring: fetched after the menu (features/index.js, after ground-calm), not from main.js',
   /import '\.\/motion-calm\.js';/.test(idx) && idx.indexOf("import './ground-calm.js';") < idx.indexOf("import './motion-calm.js';") && !/motion-calm/.test(read('src/main.js')));

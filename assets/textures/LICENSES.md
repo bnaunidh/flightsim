@@ -35,6 +35,24 @@ drawn by the script.
 drawn by `tools/interiors/make-textures.py`. Game licence (`LICENSE`, credit
 thankdapro).
 
+## `sky/` — the real night sky
+
+Three files, about 310 KB together, fetched after the menu
+(`src/features/night-sky.js`), never in the first load; without them the sky
+keeps the stars it draws itself. All three are made by `tools/sky/make-sky.py`
+from public sources, none of which is changed in meaning: only cut down.
+
+| File | What | Source | Licence |
+|---|---|---|---|
+| `sky/stars.bin` | 9,096 stars: right ascension, declination, V magnitude and B-V colour, six bytes each | The Bright Star Catalogue, 5th revised edition (Hoffleit & Warren, Yale University Observatory; CDS V/50), from NASA HEASARC's table `bsc5p`: https://heasarc.gsfc.nasa.gov/W3Browse/star-catalog/bsc5p.html | Public astronomical data; credited |
+| `sky/milkyway.jpg` | The Milky Way without the catalogue's stars, 2048 x 1024, celestial coordinates | "Deep Star Maps 2020" (the `milkyway_2020_4k` layer), NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC. https://svs.gsfc.nasa.gov/4851 | Public domain (NASA); credited |
+| `sky/moon.jpg` | The moon's near side as it is seen, 512 x 512 | "CGI Moon Kit" (`lroc_color_2k`), NASA's Scientific Visualization Studio, from Lunar Reconnaissance Orbiter Camera data. https://svs.gsfc.nasa.gov/4720 | Public domain (NASA); credited |
+
+**Changes made for the game:** the catalogue is cut to four numbers a star and
+sorted by brightness; the Milky Way is halved in size, the sky's even glow is
+taken off and its light is square-rooted for eight bits; the moon map is drawn
+as the disc seen from the Earth and scaled to an average of one half.
+
 ## `hd/` — HD detail for the world and the aircraft (Medium, High and Ultra)
 
 Nine JPGs: `hd/1k/` (Medium) and `hd/2k/` (High and Ultra) hold the three a

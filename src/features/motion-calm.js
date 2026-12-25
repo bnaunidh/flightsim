@@ -187,11 +187,11 @@ export function patchPointsFragment(f) {
 
 const KINDS = /^(MeshStandardMaterial|MeshPhysicalMaterial|MeshLambertMaterial|MeshPhongMaterial|MeshBasicMaterial)$/;
 
-/** Inside the player's own aeroplane (or anything that flies itself about: the traffic)? */
+/** Inside the player's own aeroplane, or a piece broken off one (dressing those recompiled the wreck's metal just after the hit), or anything that flies itself about (the traffic)? */
 function own(sim, o) {
   for (let p = o; p; p = p.parent) {
     if (p === sim.model) return true;
-    if (p.name && /^ext:traffic$|^traffic:/.test(p.name)) return true;
+    if (p.name && /^ext:traffic$|^traffic:|^contrail-liner:|^breakup:/.test(p.name)) return true;
   }
   return false;
 }
@@ -239,14 +239,29 @@ function dress(mat, points) {
   S.dressed.add(mat);
 }
 
-function radiusAttr(o) {
+/**
+ * Is ours still on under somebody else's (every dresser hands the key on: keyOf)? Then it is left there. ground-calm.js
+ * wants to be the last hand on a shader; this took the top back at every sweep, and so did that: what both dress (the
+ * hangars' cladding, walls and doors in one material) was compiled again every two seconds of a flight, 50-130 ms a time.
+ */
+export function wornUnder(mat) {
+  return S.dressed.has(mat) && /\|mc[pac](\||$)/.test(mat.customProgramCacheKey());
+}
+
+/**
+ * The size of what this geometry draws, one number for however many instances. (It was a number an instance, as many as
+ * the mesh being swept had. But a loaded model's geometry is shared: Kestrel's second lot of country houses drew nine
+ * with the first lot's eight until the next sweep, which is a GL error and no houses.)
+ */
+export function radiusAttr(o) {
   const g = o.geometry;
-  const n = o.instanceMatrix ? o.instanceMatrix.count : 1;
   const r = g.boundingSphere.radius;
   const a = g.getAttribute('mcR');
-  if (a && a.count >= n && a.array[0] === r) return;
-  g.setAttribute('mcR', new THREE.InstancedBufferAttribute(new Float32Array(Math.max(1, n)).fill(r), 1));
+  if (a && a.array[0] === r) return;
+  g.setAttribute('mcR', new THREE.InstancedBufferAttribute(new Float32Array([r]), 1, false, EVERY));
 }
+/** Instances to one entry of it: more than any mesh has. */
+const EVERY = 1 << 24;
 
 function sweep(sim) {
   S.dirty = false;
@@ -263,7 +278,7 @@ function sweep(sim) {
     if (own(sim, o)) return;
     const mat = o.material;
     if (!lights) radiusAttr(o);
-    if (S.wraps.get(mat) === mat.onBeforeCompile) return;
+    if (S.wraps.get(mat) === mat.onBeforeCompile || wornUnder(mat)) return;
     dress(mat, lights);
     if (lights) S.points++;
     else S.meshes++;

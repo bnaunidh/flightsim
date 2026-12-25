@@ -153,3 +153,42 @@ and UVs removed, one plain material.
 | `scenery/quiver-tree.glb` | "Quiver Tree 01" | Rico Cilliers, James Ray Cock, Dario Barresi | https://polyhaven.com/a/quiver_tree_01 |
 | `scenery/pier-section.glb` | "Modular Wooden Pier" (section 02) | Rico Cilliers | https://polyhaven.com/a/modular_wooden_pier |
 | `scenery/utility-pole.glb` | "Modular Electricity Poles" (pole, crossarm, insulators, cap) | James Ray Cock | https://polyhaven.com/a/modular_electricity_poles |
+
+## Sea life (`real/sealife/`) — CC0 1.0 and CC BY 3.0
+
+Two models from Poly Pizza (<https://poly.pizza>, no account needed), built by
+`tools/sealife/build.sh` (Blender, then meshopt + KTX2). The credit is also on the in-game
+Credits screen (`src/ui/credits.js`) and inside each file (`extras` on its root node).
+
+| File | Model | Creator | Licence | Source |
+|---|---|---|---|---|
+| `real/sealife/whale.glb` | "Whale" (a humpback) | Quaternius | CC0 1.0 (<https://creativecommons.org/publicdomain/zero/1.0/>) | https://poly.pizza/m/JGFwp6xWgk |
+| `real/sealife/dolphin.glb` | "Dolphin" | Poly by Google | CC BY 3.0 (<https://creativecommons.org/licenses/by/3.0/>) | https://poly.pizza/m/6hMLIu8wZP8 |
+
+**Changes made for the game, both:** the whale's rig and animation left out (the game bends the
+body itself); turned nose to +X, centred on the body's own middle line and scaled to the real
+length (13.5 m, 2.25 m); welded, subdivided (the sources are 447 and 406 triangles) and shaded
+smooth; unwrapped; a simpler copy added (LOD 1); packed (meshopt, KTX2).
+
+**The colour maps are painted here, not the sources':** both downloads are coloured by flat
+swatches (two materials on the whale; a 32 x 32 palette on the dolphin), so there is no picture
+of theirs to keep. `tools/sealife/build_models.py` paints each from the animal's real colouring:
+a North Atlantic humpback (slate-black above, pleated pale throat, white flippers, flukes white
+beneath inside a black edge) and a short-beaked common dolphin (dark cape dipping to a V under
+the fin, ochre flank ahead of it, pale grey behind, white belly).
+
+Downloads (kept out of the repo, `~/Desktop/flightsim-models-inbox/`), sha256 of `model.glb`:
+`whale-quaternius` 153d6814c67039378fce22d4c347ed35d7febf2bedac866de91cf9b5dd7945f2,
+`dolphin-polygoogle` 42f8a6e2b7a5b6bc02681e46aac30c8fde790c41a2f26718f499431fab759242.
+
+## Geese (`real/geese/`) — public domain photograph
+
+| File | Picture | Creator | Licence | Source |
+|---|---|---|---|---|
+| `real/geese/geese.webp` | "Canada geese" | Alex Galt, U.S. Fish and Wildlife Service | Public domain (a work of the U.S. federal government); its page also carries the agency's CC BY 2.0 (<https://creativecommons.org/licenses/by/2.0/>), so its author is credited in the game too | https://commons.wikimedia.org/wiki/File:Canada_geese_(6701322403).jpg |
+
+Eight Canada geese cut from the one photograph by `tools/geese/build_atlas.py`, in the order of
+a wingbeat, each turned to one size with its bill at one place; the sky is taken out of their
+edges. Nothing is painted. Download (kept out of the repo,
+`~/Desktop/flightsim-models-inbox/geese-usfws-photo/`), sha256
+710c03db53048807cad278aa424b6da01c00b29c298726337ee4dfa54e559a59.

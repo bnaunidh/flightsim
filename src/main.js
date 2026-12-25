@@ -5553,6 +5553,8 @@ class Game {
         this.scenery.update(dt, this.weather);
         if (this.scenery.lod) this.scenery.lod(this.camera.position);
       }
+      // (the shoals' colour only: they are unlit and were noon-bright all night from a boat)
+      if (this.features && this.features.lightReef) this.features.lightReef(this.weather);
       updateSurfaces(this.weather, dt);
       if (this.clouds) this.clouds.update(dt, this.weather, this.camera.position);
       if (this.rain) this.rain.update(dt, this.weather, this.camera.position, v.vel);

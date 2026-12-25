@@ -33,6 +33,28 @@ function loader() {
   return ktx2;
 }
 
+/**
+ * One KTX2 picture as a texture (features/real-textured.js: a model's own colour map), through the
+ * same loader and worker as the detail maps. Resolves to null when it cannot be decoded.
+ */
+export function ktx2Texture(bytes) {
+  return new Promise((res) => {
+    try {
+      loader().parse(bytes.slice().buffer, (t) => res(t), () => res(null));
+    } catch (e) {
+      res(null);
+    }
+  });
+}
+
+/**
+ * The transcoder itself (vendor/basis: a 515 KB download the first time), ready. A caller that
+ * times its decodes waits for this first, so a slow first download is not taken for a bad file.
+ */
+export function ktx2Ready() {
+  return loader().init();
+}
+
 const KIND = { normal: 'normalMap', occlusion: 'aoMap', mr: 'roughnessMap' };
 /** How much of the DIRECT (sun) light the AO map may take away where it is dark (0: three.js's own, ambient only). */
 export const DIRECT_AO = 0.7;

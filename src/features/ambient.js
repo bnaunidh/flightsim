@@ -666,6 +666,11 @@ export function ambientState() {
   };
 }
 
+/** The boats on the water now (their own records: px, pz, hidden), for anything that keeps clear of them. */
+export function ambientBoats() {
+  return A.boats ? A.boats.boats : [];
+}
+
 /** The flyers, for a test that wants to walk them. */
 export function ambientFlyers() {
   return A.flyers;

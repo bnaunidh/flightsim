@@ -22,6 +22,12 @@ import '../ui/hud-drive.js';
 import './airport-chart.js';
 // The cloud layer to 10,000 ft (world/cloud-deck.js).
 import './cloud-layer.js';
+// The real night sky: the catalogue's stars, the Milky Way and the moon's face, turning with the hour and the latitude.
+import './night-sky.js';
+// The glory: rainbow rings round the aeroplane's shadow on the cloud tops, with the sun behind you (after cloud-layer: it reads its field).
+import './glory.js';
+// Contrails that age: your own and the high traffic's, in air cold enough for them (reads the sky's list of aircraft).
+import './contrails.js';
 import './airport-services.js';
 // The airfield's dressing, fetched after the world (world/airport-dress.js).
 import './airport-real.js';
